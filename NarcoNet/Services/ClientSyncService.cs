@@ -441,7 +441,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
     /// <summary>
     ///     Apply incremental changes from the server changelog
     /// </summary>
-    public async Task<(SyncPathFileList added, SyncPathFileList updated, SyncPathFileList removed)>
+    public Task<(SyncPathFileList added, SyncPathFileList updated, SyncPathFileList removed)>
         ApplyIncrementalChangesAsync(
             ChangesResponse changesResponse,
             List<SyncPath> enabledSyncPaths,
@@ -516,7 +516,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
 
         logger.LogInfo($"Changes: {totalAdded} added, {totalUpdated} updated, {totalRemoved} removed");
 
-        return (addedFiles, updatedFiles, removedFiles);
+        return Task.FromResult((addedFiles, updatedFiles, removedFiles));
     }
 
     private void LogFileChanges(string changeType, SyncPathFileList changes)

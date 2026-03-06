@@ -10,6 +10,11 @@
         <TarkovBepInExPatchersDir>$(TarkovDir)BepInEx\patchers\</TarkovBepInExPatchersDir>
     </PropertyGroup>
 
+    <!--- make sure the full build pathname is NOT included in the dll -->
+    <PropertyGroup>
+      <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
+    </PropertyGroup>
+
     <PropertyGroup>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>
@@ -25,7 +30,7 @@
         <Authors>MadManBeavis</Authors>
 
         <!-- Version Info -->
-        <VersionPrefix>1.0.2</VersionPrefix>
+        <VersionPrefix>1.0.3</VersionPrefix>
         <AssemblyVersion>1.0.0.0</AssemblyVersion>
         <FileVersion>1.0.0.0</FileVersion>
     </PropertyGroup>

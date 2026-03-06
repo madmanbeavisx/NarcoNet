@@ -5,6 +5,7 @@ dotnet = "9.0"
 DEPLOY_AFTER_BUILD = "false"
 CONFIGURATION = "Release"
 DOTNET_COMMON = "-c {{env.CONFIGURATION}} -p:DeployAfterBuild={{env.DEPLOY_AFTER_BUILD}}"
+DOTNET_NODEPS = "--no-dependencies -c {{env.CONFIGURATION}} -p:DeployAfterBuild={{env.DEPLOY_AFTER_BUILD}}"
 
 # ── Individual project builds ─────────────────────────────────────────────────
 
@@ -15,34 +16,34 @@ run = "dotnet build NarcoNet.Utilities/NarcoNet.Utilities.csproj $DOTNET_COMMON"
 [tasks."build:ui"]
 description = "Build NarcoNet.UI (shared UI components, net472)"
 depends = ["build:utilities"]
-run = "dotnet build NarcoNet.UI/NarcoNet.UI.csproj $DOTNET_COMMON"
+run = "dotnet build NarcoNet.UI/NarcoNet.UI.csproj $DOTNET_NODEPS"
 
 [tasks."build:server"]
 description = "Build NarcoNet.Server (SPT server mod, net9.0)"
 depends = ["build:utilities"]
-run = "dotnet build NarcoNet.Server/NarcoNet.Server.csproj $DOTNET_COMMON"
+run = "dotnet build NarcoNet.Server/NarcoNet.Server.csproj $DOTNET_NODEPS"
 
 [tasks."build:client"]
 description = "Build NarcoNet client (BepInEx plugin, net472)"
 depends = ["build:utilities", "build:ui"]
-run = "dotnet build NarcoNet/NarcoNet.csproj $DOTNET_COMMON"
+run = "dotnet build NarcoNet/NarcoNet.csproj $DOTNET_NODEPS"
 
 [tasks."build:updater"]
 description = "Build NarcoNet.Updater (standalone Avalonia exe, net9.0)"
 depends = ["build:utilities"]
-run = "dotnet build NarcoNet.Updater/NarcoNet.Updater.csproj $DOTNET_COMMON"
+run = "dotnet build NarcoNet.Updater/NarcoNet.Updater.csproj $DOTNET_NODEPS"
 
 # ── Tests ──────────────────────────────────────────────────────────────────────
 
 [tasks."build:tests"]
 description = "Build NarcoNet.Tests (net9.0)"
 depends = ["build:client", "build:server"]
-run = "dotnet build NarcoNet.Tests/NarcoNet.Tests.csproj $DOTNET_COMMON"
+run = "dotnet build NarcoNet.Tests/NarcoNet.Tests.csproj $DOTNET_NODEPS"
 
 [tasks."build:updater-tests"]
 description = "Build NarcoNet.Updater.Tests (net9.0)"
 depends = ["build:updater"]
-run = "dotnet build NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj $DOTNET_COMMON"
+run = "dotnet build NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj $DOTNET_NODEPS"
 
 [tasks.test]
 description = "Run all tests"
@@ -80,7 +81,7 @@ run = [
 [tasks."publish:updater"]
 description = "Publish NarcoNet.Updater as a self-contained Windows exe"
 depends = ["build:utilities"]
-run = "dotnet publish NarcoNet.Updater/NarcoNet.Updater.csproj -c $CONFIGURATION -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DeployAfterBuild=false"
+run = "dotnet publish NarcoNet.Updater/NarcoNet.Updater.csproj --no-dependencies -c $CONFIGURATION -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DeployAfterBuild=false"
 
 [tasks.package]
 description = "Build and package release artifacts into dist/"
@@ -90,27 +91,27 @@ set -e
 
 VERSION=$(xmllint --xpath 'string(//VersionPrefix)' Directory.Build.props 2>/dev/null \
   || sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' ')
-DIST="dist/NarcoNet-v${VERSION}"
+STAGING="dist/staging"
 rm -rf dist/
-mkdir -p "$DIST/BepInEx/plugins/MadManBeavis-NarcoNet"
-mkdir -p "$DIST/user/mods/NarcoNet-Server"
+mkdir -p "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
+mkdir -p "$STAGING/SPT/user/mods/NarcoNet-Server"
 
 # Client plugin DLLs
-cp NarcoNet/bin/Release/NarcoNet.dll                     "$DIST/BepInEx/plugins/MadManBeavis-NarcoNet/"
-cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll               "$DIST/BepInEx/plugins/MadManBeavis-NarcoNet/"
-cp NarcoNet.Utilities/bin/Release/NarcoNet.Utilities.dll "$DIST/BepInEx/plugins/MadManBeavis-NarcoNet/"
+cp NarcoNet/bin/Release/NarcoNet.dll                     "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll               "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
 
 # Server mod
-cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.dll  "$DIST/user/mods/NarcoNet-Server/" 2>/dev/null || true
-cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.json "$DIST/user/mods/NarcoNet-Server/" 2>/dev/null || true
+cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.dll  "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
+cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.json "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
 
 # Updater standalone exe (self-contained single-file)
 PUBLISH_DIR="NarcoNet.Updater/bin/Release/win-x64/publish"
-cp "$PUBLISH_DIR/NarcoNet.Updater.exe" "$DIST/"
+cp "$PUBLISH_DIR/NarcoNet.Updater.exe" "$STAGING/"
 
-# Create archive
-cd dist/
-zip -qr "NarcoNet-v${VERSION}.zip" "NarcoNet-v${VERSION}/"
+# Create archive (flat — no root directory)
+cd "$STAGING"
+zip -qr "../../dist/NarcoNet-v${VERSION}.zip" .
 echo "Packaged: dist/NarcoNet-v${VERSION}.zip"
 '''
 

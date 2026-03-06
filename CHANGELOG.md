@@ -1,3 +1,10 @@
+# Changelog
+
+## [1.0.3] - 2026/03/06
+
+VerifyLocalEnforcedFiles now compares hashes to make sure a local file is valid
+instead of relying on the sole name.
+
 Sequence saved before downloads complete (NarcoPlugin.cs)
   - Added _pendingSequence field to defer saving until after SyncMods() completes successfully
   - Removed early SaveSyncState() calls from both incremental and full sync paths
@@ -41,3 +48,9 @@ Server re-hashes on every request (SyncService.cs)
   - Added _hashCache field with SemaphoreSlim for thread-safe computation
   - Only one hash computation runs at a time; concurrent requests share the result
   - Cache is invalidated on startup change detection
+
+Dependencies:
+  - switched to avalonia UI instead of Winforms, this allows building the binary
+    from a Linux machine (and thus easier CI builds). This also may allow better
+    Linux client support (I do not use a Linux client to play so can't say
+    for sure)

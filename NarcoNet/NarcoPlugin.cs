@@ -776,12 +776,14 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
-    ///     Verifies that all enforced remote files exist locally. Adds missing files to _addedFiles
-    ///     so they get re-downloaded. This catches local-side drift (deleted/corrupted files).
+    ///     Verifies that all enforced remote files exist locally with matching hashes.
+    ///     Missing files are added to _addedFiles, hash-mismatched files to _updatedFiles.
+    ///     This catches local-side drift (deleted, corrupted, or stale files).
     /// </summary>
     private void VerifyLocalEnforcedFiles(SyncPathModFiles localModFiles)
     {
         int missingCount = 0;
+        int mismatchCount = 0;
 
         foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.Enforced))
         {
@@ -792,26 +794,41 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             localModFiles.TryGetValue(syncPath.Path, out var localFiles);
 
-            foreach (var (filePath, modFile) in remoteFiles)
+            foreach (var (filePath, remoteModFile) in remoteFiles)
             {
-                if (modFile.Directory) continue;
+                if (remoteModFile.Directory) continue;
 
-                // Check if file exists in local hash set
-                bool existsLocally = localFiles != null &&
-                    localFiles.ContainsKey(filePath);
+                // Find local file (case-insensitive)
+                string? localKey = localFiles?.Keys.FirstOrDefault(
+                    k => string.Equals(k, filePath, StringComparison.OrdinalIgnoreCase));
 
-                if (!existsLocally && !_addedFiles[syncPath.Path].Contains(filePath, StringComparer.OrdinalIgnoreCase))
+                if (localKey == null)
                 {
-                    _addedFiles[syncPath.Path].Add(filePath);
-                    missingCount++;
-                    Logger.LogWarning($"Enforced file missing locally, will re-download: {filePath}");
+                    // File missing locally
+                    if (!_addedFiles[syncPath.Path].Contains(filePath, StringComparer.OrdinalIgnoreCase))
+                    {
+                        _addedFiles[syncPath.Path].Add(filePath);
+                        missingCount++;
+                        Logger.LogWarning($"Enforced file missing locally, will re-download: {filePath}");
+                    }
+                }
+                else if (!string.IsNullOrEmpty(remoteModFile.Hash) &&
+                         localFiles![localKey].Hash != remoteModFile.Hash)
+                {
+                    // File exists but hash doesn't match
+                    if (!_updatedFiles[syncPath.Path].Contains(filePath, StringComparer.OrdinalIgnoreCase))
+                    {
+                        _updatedFiles[syncPath.Path].Add(filePath);
+                        mismatchCount++;
+                        Logger.LogWarning($"Enforced file hash mismatch, will re-download: {filePath}");
+                    }
                 }
             }
         }
 
-        if (missingCount > 0)
+        if (missingCount > 0 || mismatchCount > 0)
         {
-            Logger.LogInfo($"Found {missingCount} missing enforced files that will be re-downloaded");
+            Logger.LogInfo($"Local drift detected: {missingCount} missing, {mismatchCount} hash-mismatched enforced files will be re-downloaded");
         }
     }
 
