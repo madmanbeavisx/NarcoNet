@@ -50,7 +50,7 @@ public class ConfigService
                                                # Client-side mods (game folder - one level up)
                                                - ../BepInEx/plugins
                                                - ../BepInEx/patchers
-                                               - ../BepInEx/config
+                                               # - ../BepInEx/config    # Disabled by default — client configs are personal preference
 
                                                # Server-side mods (in server folder)
                                                - name: "(Optional) Server mods"
