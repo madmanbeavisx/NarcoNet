@@ -28,25 +28,27 @@ public class ClientUIService : IClientUIService
     private int _downloadCount;
     private int _totalDownloadCount;
     private Action? _currentCancelAction;
-    private Action? _currentAcceptAction;
+    private Action<bool>? _currentAcceptAction;
     private Action? _currentSkipAction;
     private Action? _currentRestartAction;
     private Action? _currentQuitAction;
     private string _updateChanges = "";
+    private bool _hasRemovedFiles;
 
     /// <inheritdoc/>
     public bool IsAnyWindowActive =>
         _updateWindow.Active || _progressWindow.Active || _restartWindow.Active || _downloadErrorWindow.Active;
 
     /// <inheritdoc/>
-    public void ShowUpdateWindow(List<string> optional, List<string> required, Action onAccept, Action? onSkip)
+    public void ShowUpdateWindow(List<string> optional, List<string> required, Action<bool> onAccept, Action? onSkip, bool hasRemovedFiles)
     {
         _updateChanges = (optional.Count != 0 ? string.Join("\n", optional) : "")
             + (optional.Count != 0 && required.Count != 0 ? "\n\n" : "")
-            + (required.Count != 0 ? "[Enforced]\n" + string.Join("\n", required) : "");
+            + (required.Count != 0 ? string.Join("\n", required) : "");
 
         _currentAcceptAction = onAccept;
         _currentSkipAction = onSkip;
+        _hasRemovedFiles = hasRemovedFiles;
         _updateWindow.Show();
     }
 
@@ -113,7 +115,7 @@ public class ClientUIService : IClientUIService
 
         if (_updateWindow.Active && _currentAcceptAction != null)
         {
-            _updateWindow.Draw(_updateChanges, _currentAcceptAction, _currentSkipAction);
+            _updateWindow.Draw(_updateChanges, _currentAcceptAction, _currentSkipAction, _hasRemovedFiles);
         }
 
         if (_downloadErrorWindow.Active && _currentQuitAction != null)

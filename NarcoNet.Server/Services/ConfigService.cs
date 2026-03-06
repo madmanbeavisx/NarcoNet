@@ -87,7 +87,6 @@ public class ConfigService
                                                # Note: These exclusions are automatically added but shown here for reference
                                                - NarcoNet.Updater.exe
                                                - ../BepInEx/plugins/MadManBeavis-NarcoNet/**
-                                               - ../BepInEx/patchers/MadManBeavis-NarcoNet-Patcher.dll
 
                                                # Common client mod data folders - in game folder
                                                - ../BepInEx/plugins/DanW-SPTQuestingBots/log
@@ -203,8 +202,7 @@ public class ConfigService
         var builtInExclusions = new List<string>
         {
             "NarcoNet.Updater.exe",
-            "../BepInEx/plugins/MadManBeavis-NarcoNet/**",
-            "../BepInEx/patchers/MadManBeavis-NarcoNet-Patcher.dll"
+            "../BepInEx/plugins/MadManBeavis-NarcoNet/**"
         };
         exclusions = exclusions.Concat(builtInExclusions).Distinct().ToList();
 

@@ -13,7 +13,7 @@ public interface IClientUIService
     /// <summary>
     ///     Shows the update confirmation window with the list of changes
     /// </summary>
-    void ShowUpdateWindow(List<string> optional, List<string> required, Action onAccept, Action? onSkip);
+    void ShowUpdateWindow(List<string> optional, List<string> required, Action<bool> onAccept, Action? onSkip, bool hasRemovedFiles);
 
     /// <summary>
     ///     Shows the download progress window

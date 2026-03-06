@@ -120,12 +120,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             .Where(syncPath => syncPath.Enforced)
             .SelectMany(syncPath =>
                 _addedFiles[syncPath.Path]
-                    .Select(file => $"ADDED {file}")
-                    .Concat(_updatedFiles[syncPath.Path].Select(file => $"UPDATED {file}"))
+                    .Select(file => $"ADDED {file} [enforced]")
+                    .Concat(_updatedFiles[syncPath.Path].Select(file => $"UPDATED {file} [enforced]"))
                     .Concat(_configService.DeleteRemovedFiles.Value
-                        ? _removedFiles[syncPath.Path].Select(file => $"REMOVED {file}")
+                        ? _removedFiles[syncPath.Path].Select(file => $"REMOVED {file} [enforced]")
                         : [])
-                    .Concat(_createdDirectories[syncPath.Path].Select(file => $@"CREATED {file}\"))
+                    .Concat(_createdDirectories[syncPath.Path].Select(file => $@"CREATED {file}\ [enforced]"))
             )
             .ToList();
 
@@ -141,6 +141,27 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     .Concat(_createdDirectories[syncPath.Path])
             )
             .ToList();
+
+    /// <summary>
+    ///     Whether there are non-enforced removed files that the user could choose to keep.
+    /// </summary>
+    private bool HasRemovableFiles =>
+        _configService.DeleteRemovedFiles.Value &&
+        EnabledSyncPaths.Any(sp =>
+            !sp.Enforced &&
+            _removedFiles.TryGetValue(sp.Path, out var files) &&
+            files.Count > 0);
+
+    /// <summary>
+    ///     Returns a removed files list containing only enforced-path removals.
+    ///     Used when the user checks "Keep deleted files" — non-enforced removals are skipped
+    ///     while enforced removals are still applied.
+    /// </summary>
+    private SyncPathFileList FilterEnforcedRemovals() =>
+        EnabledSyncPaths.ToDictionary(
+            sp => sp.Path,
+            sp => sp.Enforced ? _removedFiles[sp.Path] : new List<string>(),
+            StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     Unity lifecycle - registers console command
@@ -223,8 +244,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 _uiService.ShowUpdateWindow(
                     Optional,
                     Required,
-                    () => Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories)),
-                    Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods
+                    (keepDeletedFiles) => Task.Run(() => SyncMods(
+                        _addedFiles, _updatedFiles, _createdDirectories,
+                        keepDeletedFiles ? FilterEnforcedRemovals() : null!)),
+                    Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods,
+                    HasRemovableFiles
                 );
             }
         }
@@ -273,6 +297,10 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
         else
         {
+            // Update PreviousSync.json even when skipping, so the client's view of
+            // remote state stays current. Without this, excluded/removed files would
+            // trigger the update dialog on every restart.
+            _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
             _pluginFinished = true;
             _uiService.HideAllWindows();
         }
@@ -285,7 +313,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         SyncPathFileList directoriesToCreate, SyncPathFileList filesToRemove = null!)
     {
         _uiService.HideAllWindows();
-        
+
+        var effectiveRemovedFiles = filesToRemove ?? _removedFiles;
 
         if (!_configService.IsHeadless())
         {
@@ -304,7 +333,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 filesToAdd,
                 filesToUpdate,
                 directoriesToCreate,
-                filesToRemove ?? _removedFiles,
+                effectiveRemovedFiles,
                 EnabledSyncPaths,
                 _configService.DeleteRemovedFiles.Value,
                 PendingUpdatesDir,
@@ -332,8 +361,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
                 else
                 {
-                    // Write the update manifest for the updater to process
-                    _syncService.WriteUpdateManifest(_addedFiles, _updatedFiles, _createdDirectories, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value, PendingUpdatesDir, _remoteModFiles);
+                    // Write the update manifest for the updater to process (use effectiveRemovedFiles
+                    // so "keep deleted files" is respected by the updater too)
+                    _syncService.WriteUpdateManifest(_addedFiles, _updatedFiles, _createdDirectories, effectiveRemovedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value, PendingUpdatesDir, _remoteModFiles);
 
                     if (!_configService.IsHeadless())
                     {
@@ -629,7 +659,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                                 _remoteModFiles = remoteHashesTask.Result;
 
                                 // Verify enforced files exist locally; re-download missing ones
-                                VerifyLocalEnforcedFiles(localModFiles);
+                                VerifyLocalFiles(localModFiles);
                             }
                         }
                         else
@@ -660,7 +690,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                         _remoteModFiles = remoteHashesTask.Result;
 
                         // Verify enforced files exist locally; re-download missing ones
-                        VerifyLocalEnforcedFiles(localModFiles);
+                        VerifyLocalFiles(localModFiles);
                     }
                 }
             }
@@ -757,8 +787,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     _uiService.ShowUpdateWindow(
                         Optional,
                         Required,
-                        () => Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories)),
-                        Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods
+                        (keepDeletedFiles) => Task.Run(() => SyncMods(
+                            _addedFiles, _updatedFiles, _createdDirectories,
+                            keepDeletedFiles ? FilterEnforcedRemovals() : null!)),
+                        Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods,
+                        HasRemovableFiles
                     );
                 }
             }
@@ -776,16 +809,17 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
-    ///     Verifies that all enforced remote files exist locally with matching hashes.
+    ///     Verifies that all remote files exist locally with matching hashes.
     ///     Missing files are added to _addedFiles, hash-mismatched files to _updatedFiles.
-    ///     This catches local-side drift (deleted, corrupted, or stale files).
+    ///     This catches local-side drift (deleted, corrupted, or stale files) that
+    ///     incremental sync wouldn't detect since it only consults the server changelog.
     /// </summary>
-    private void VerifyLocalEnforcedFiles(SyncPathModFiles localModFiles)
+    private void VerifyLocalFiles(SyncPathModFiles localModFiles)
     {
         int missingCount = 0;
         int mismatchCount = 0;
 
-        foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.Enforced))
+        foreach (SyncPath syncPath in EnabledSyncPaths)
         {
             if (!_remoteModFiles.TryGetValue(syncPath.Path, out var remoteFiles))
             {
@@ -809,7 +843,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     {
                         _addedFiles[syncPath.Path].Add(filePath);
                         missingCount++;
-                        Logger.LogWarning($"Enforced file missing locally, will re-download: {filePath}");
+                        Logger.LogWarning($"File missing locally, will re-download: {filePath}");
                     }
                 }
                 else if (!string.IsNullOrEmpty(remoteModFile.Hash) &&
@@ -820,7 +854,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     {
                         _updatedFiles[syncPath.Path].Add(filePath);
                         mismatchCount++;
-                        Logger.LogWarning($"Enforced file hash mismatch, will re-download: {filePath}");
+                        Logger.LogWarning($"File hash mismatch, will re-download: {filePath}");
                     }
                 }
             }
@@ -828,7 +862,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
         if (missingCount > 0 || mismatchCount > 0)
         {
-            Logger.LogInfo($"Local drift detected: {missingCount} missing, {mismatchCount} hash-mismatched enforced files will be re-downloaded");
+            Logger.LogInfo($"Local drift detected: {missingCount} missing, {mismatchCount} hash-mismatched files will be re-downloaded");
         }
     }
 
