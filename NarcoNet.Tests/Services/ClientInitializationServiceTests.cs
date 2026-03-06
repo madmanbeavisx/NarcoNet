@@ -31,9 +31,10 @@ public class ClientInitializationServiceTests
     {
         // Arrange
         var service = new ClientInitializationService();
+        var absolutePath = OperatingSystem.IsWindows() ? "C:\\absolute\\path" : "/absolute/path";
         var syncPaths = new List<SyncPath>
         {
-            new("C:\\absolute\\path", "Test Path", true, false, false, false)
+            new(absolutePath, "Test Path", true, false, false, false)
         };
         var serverRoot = Directory.GetCurrentDirectory();
 

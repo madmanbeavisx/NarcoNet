@@ -25,7 +25,7 @@
         <ProjectReference Include="..\NarcoNet.Utilities\NarcoNet.Utilities.csproj"/>
     </ItemGroup>
 
-    <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">
+    <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*' AND '$([MSBuild]::IsOSPlatform(Windows))'">
         <PropertyGroup>
             <BuildOutputDir>$(SolutionDir)Build</BuildOutputDir>
         </PropertyGroup>

@@ -303,7 +303,8 @@ public class FileUpdateServiceTests : IDisposable
     public async Task DeleteRemovedFilesAsync_WithPathTraversal_ThrowsInvalidOperationException()
     {
         // Arrange
-        string json = JsonConvert.SerializeObject(new[] { "..\\..\\escape.txt" });
+        var traversalPath = OperatingSystem.IsWindows() ? "..\\..\\escape.txt" : "../../escape.txt";
+        string json = JsonConvert.SerializeObject(new[] { traversalPath });
         File.WriteAllText(_removedFilesManifestPath, json);
         FileUpdateService service = new(_logger, _updateStagingDirectory, _removedFilesManifestPath, _testDirectory, Path.Combine(_testDirectory, "UpdateManifest.json"), Path.Combine(_testDirectory, "PreviousSync.json"));
 

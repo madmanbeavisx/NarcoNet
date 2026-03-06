@@ -3,14 +3,18 @@ using NarcoNet.Utilities;
 
 namespace NarcoNet.Updater.Tests.Infrastructure;
 
+[Collection("WorkingDirectory")]
 public class HealthCheckTests : IDisposable
 {
     private readonly string _dataDirectory;
+    private readonly string _originalDirectory;
     private readonly string _testDirectory;
     private readonly string _updateDirectory;
 
     public HealthCheckTests()
     {
+        _originalDirectory = Directory.GetCurrentDirectory();
+
         _testDirectory = Path.Combine(Path.GetTempPath(), $"HealthCheckTest_{Guid.NewGuid()}");
         _dataDirectory = Path.Combine(_testDirectory, NarcoNetConstants.DataDirectoryName);
         _updateDirectory = Path.Combine(_dataDirectory, NarcoNetConstants.PendingUpdatesDirectoryName);
@@ -25,6 +29,9 @@ public class HealthCheckTests : IDisposable
 
     public void Dispose()
     {
+        // Restore original working directory before deleting temp dir
+        Directory.SetCurrentDirectory(_originalDirectory);
+
         try
         {
             if (Directory.Exists(_testDirectory))

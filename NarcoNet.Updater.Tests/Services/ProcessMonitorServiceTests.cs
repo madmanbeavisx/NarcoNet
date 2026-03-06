@@ -51,6 +51,11 @@ public class ProcessMonitorServiceTests
     [Fact]
     public void IsProcessRunning_WithInvalidProcessId_ReturnsFalse()
     {
+        // On Linux, negative PIDs map to process groups and PID 0 is the kernel scheduler,
+        // so there's no "invalid" PID concept like on Windows — skip this test.
+        if (!OperatingSystem.IsWindows())
+            return;
+
         // Arrange
         TestLogger logger = new();
         ProcessMonitorService service = new(logger);
@@ -140,11 +145,11 @@ public class ProcessMonitorServiceTests
         TestLogger logger = new();
         ProcessMonitorService service = new(logger);
 
-        // Start a short-lived process
+        // Start a short-lived process (use absolute path on Linux to avoid GetCwd issues)
         Process? process = Process.Start(new ProcessStartInfo
         {
-            FileName = "cmd.exe",
-            Arguments = "/c echo test",
+            FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
+            Arguments = OperatingSystem.IsWindows() ? "/c echo test" : "-c true",
             CreateNoWindow = true,
             UseShellExecute = false
         });
