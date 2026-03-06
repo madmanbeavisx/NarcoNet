@@ -1,6 +1,6 @@
 using BepInEx.Logging;
 using NarcoNet.Models;
-using NarcoNet.Updater.Models;
+using NarcoNet.Utilities.Models;
 using NarcoNet.Utilities;
 using SPT.Common.Utils;
 

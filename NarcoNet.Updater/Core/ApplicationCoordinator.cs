@@ -1,12 +1,12 @@
-﻿using NarcoNet.Updater.Interfaces;
+using NarcoNet.Updater.Interfaces;
 using NarcoNet.Updater.Services;
 using NarcoNet.Utilities;
 
 namespace NarcoNet.Updater.Core;
 
 /// <summary>
-///     The cleanup crew boss - coordinates the whole operation for moving packages.
-///     Implements the Facade pattern to keep the operation organized.
+///     Coordinates the update operation for silent (non-GUI) mode.
+///     GUI mode is handled directly by the Avalonia application.
 /// </summary>
 public sealed class ApplicationCoordinator
 {
@@ -14,19 +14,16 @@ public sealed class ApplicationCoordinator
     private readonly IFileUpdateService _fileUpdateService;
     private readonly ILogger _logger;
     private readonly IProcessMonitor _processMonitor;
-    private readonly IUserInterfaceService _uiService;
 
     /// <summary>
-    ///     Assembles the cleanup crew and gets everyone ready for the operation.
+    ///     Initializes the coordinator, resolves the game directory, and sets up services.
     /// </summary>
-    /// <param name="configuration">The operation orders from headquarters.</param>
+    /// <param name="configuration">The parsed command-line configuration.</param>
     public ApplicationCoordinator(ApplicationConfiguration configuration)
     {
         _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
 
-        // Assemble the crew
         _logger = FileLogger.Instance;
-        _uiService = new UserInterfaceService();
         _processMonitor = new ProcessMonitorService(_logger);
 
         // Find the SPT game directory (look for EscapeFromTarkov.exe)
@@ -37,7 +34,6 @@ public sealed class ApplicationCoordinator
             Directory.SetCurrentDirectory(workingDirectory);
         }
 
-        // Set up the package handlers
         string dataDirectory = Path.Combine(
             Directory.GetCurrentDirectory(),
             NarcoNetConstants.DataDirectoryName
@@ -74,15 +70,15 @@ public sealed class ApplicationCoordinator
     }
 
     /// <summary>
-    ///     Runs the operation (either ghost protocol or full visibility mode).
+    ///     Runs the silent update operation.
     /// </summary>
-    /// <returns>The operation result code (0 = success, other = something went wrong).</returns>
+    /// <returns>The operation result code (0 = success, other = failure).</returns>
     public int Execute()
     {
         try
         {
             _logger.LogInformation($"Starting {NarcoNetConstants.FullProductName} updater");
-            _logger.LogDebug($"Mode: {(_configuration.IsSilentMode ? "Silent" : "GUI")}");
+            _logger.LogDebug($"Mode: Silent");
             _logger.LogDebug($"Target process ID: {_configuration.TargetProcessId}");
 
             if (!ValidateExecutionEnvironment())
@@ -96,12 +92,7 @@ public sealed class ApplicationCoordinator
                 return ExitCode.Success;
             }
 
-            if (_configuration.IsSilentMode)
-            {
-                return ExecuteSilentMode();
-            }
-
-            return ExecuteGraphicalMode();
+            return ExecuteSilentMode();
         }
         catch (Exception ex)
         {
@@ -111,28 +102,16 @@ public sealed class ApplicationCoordinator
     }
 
     /// <summary>
-    ///     Verifies we're in the right territory before starting the operation.
+    ///     Verifies the execution environment is valid.
     /// </summary>
-    /// <returns>True if the coast is clear; false if we're in the wrong place.</returns>
     private bool ValidateExecutionEnvironment()
     {
-        // Make sure we're in the right neighborhood
         if (!File.Exists(Path.Combine(Directory.GetCurrentDirectory(), "EscapeFromTarkov.exe")))
         {
             _logger.LogError("EscapeFromTarkov.exe not found in current directory");
-
-            if (!_configuration.IsSilentMode)
-            {
-                _uiService.ShowError(
-                    NarcoNetConstants.Messages.ErrorTarkovNotFound,
-                    "Environment Validation Failed"
-                );
-            }
-
             return false;
         }
 
-        // Make sure the stash house is where it should be
         string dataDirectory = Path.Combine(
             Directory.GetCurrentDirectory(),
             NarcoNetConstants.DataDirectoryName
@@ -141,15 +120,6 @@ public sealed class ApplicationCoordinator
         if (!Directory.Exists(dataDirectory))
         {
             _logger.LogError("Staging directory does not exist");
-
-            if (!_configuration.IsSilentMode)
-            {
-                _uiService.ShowError(
-                    NarcoNetConstants.Messages.ErrorDataDirectoryNotFound,
-                    "Environment Validation Failed"
-                );
-            }
-
             return false;
         }
 
@@ -158,23 +128,19 @@ public sealed class ApplicationCoordinator
     }
 
     /// <summary>
-    ///     Runs the operation under ghost protocol (silent, no witnesses).
+    ///     Runs the update operation in silent mode (no UI).
     /// </summary>
-    /// <returns>The operation result code.</returns>
     private int ExecuteSilentMode()
     {
         try
         {
-            _logger.LogInformation("🤫 Going dark... silent operation initiated...");
+            _logger.LogInformation("Silent operation initiated...");
 
-            // Wait for witness to leave the scene
             WaitForProcessExitSynchronously();
 
-            // Move the packages into position
             _logger.LogDebug("Applying pending updates...");
             _fileUpdateService.ApplyPendingUpdatesAsync(CancellationToken.None).Wait();
 
-            // Execute the hit list
             _logger.LogDebug("Deleting removed files...");
             _fileUpdateService.DeleteRemovedFilesAsync(CancellationToken.None).Wait();
 
@@ -189,31 +155,7 @@ public sealed class ApplicationCoordinator
     }
 
     /// <summary>
-    ///     Runs the operation in broad daylight (with progress window for all to see).
-    /// </summary>
-    /// <returns>The operation result code.</returns>
-    private int ExecuteGraphicalMode()
-    {
-        try
-        {
-            _logger.LogDebug("Running in GUI mode...");
-
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-
-            DialogResult result = _uiService.ShowProgressWindow(_configuration.TargetProcessId);
-
-            return result == DialogResult.OK ? ExitCode.Success : ExitCode.UserCancelled;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogException(ex, "GUI update failed");
-            return ExitCode.UpdateFailed;
-        }
-    }
-
-    /// <summary>
-    ///     Keeps watch until the witness leaves the building (for ghost protocol operations).
+    ///     Blocks until the target process exits.
     /// </summary>
     private void WaitForProcessExitSynchronously()
     {
@@ -232,17 +174,15 @@ public sealed class ApplicationCoordinator
     /// <summary>
     ///     Finds the SPT game directory by looking for EscapeFromTarkov.exe
     /// </summary>
-    private string FindGameDirectory()
+    private static string FindGameDirectory()
     {
         string currentDir = Directory.GetCurrentDirectory();
 
-        // Check current directory first
         if (File.Exists(Path.Combine(currentDir, "EscapeFromTarkov.exe")))
         {
             return currentDir;
         }
 
-        // Check subdirectories (look for SPT/SPT structure)
         string[] subdirs = Directory.GetDirectories(currentDir);
         foreach (string subdir in subdirs)
         {
@@ -252,12 +192,11 @@ public sealed class ApplicationCoordinator
             }
         }
 
-        // If not found, return current directory and let validation handle it
         return currentDir;
     }
 
     /// <summary>
-    ///     Operation result codes - how'd the job go, boss?
+    ///     Operation result codes.
     /// </summary>
     public static class ExitCode
     {

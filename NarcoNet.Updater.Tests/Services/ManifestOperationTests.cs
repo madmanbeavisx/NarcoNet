@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using FluentAssertions;
 
 using NarcoNet.Updater.Interfaces;
-using NarcoNet.Updater.Models;
+using NarcoNet.Utilities.Models;
 using NarcoNet.Updater.Services;
 using NarcoNet.Utilities;
 

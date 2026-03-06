@@ -1,5 +1,15 @@
 <Project>
     <!-- Solution-wide properties for MadManBeavis.NarcoNet -->
+
+    <!-- Tarkov / SPT reference paths (override TarkovDir via CLI or env for different installs) -->
+    <PropertyGroup>
+        <TarkovDir Condition=" '$(TarkovDir)' == '' ">$(MSBuildThisFileDirectory)..\..\</TarkovDir>
+        <TarkovManagedDir>$(TarkovDir)EscapeFromTarkov_Data\Managed\</TarkovManagedDir>
+        <TarkovBepInExCoreDir>$(TarkovDir)BepInEx\core\</TarkovBepInExCoreDir>
+        <TarkovPluginsSPTDir>$(TarkovDir)BepInEx\plugins\spt\</TarkovPluginsSPTDir>
+        <TarkovBepInExPatchersDir>$(TarkovDir)BepInEx\patchers\</TarkovBepInExPatchersDir>
+    </PropertyGroup>
+
     <PropertyGroup>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>

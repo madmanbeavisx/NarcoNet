@@ -1,14 +1,25 @@
-﻿using NarcoNet.Updater.Core;
-using NarcoNet.Updater.Services;
+using Avalonia;
+
+using NarcoNet.Updater.Core;
 
 namespace NarcoNet.Updater;
 
 /// <summary>
 ///     The main entry point for the NarcoNet Updater application.
-///     Follows the Single Responsibility Principle by delegating work to specialized components.
+///     Routes to silent mode (console-only) or GUI mode (Avalonia).
 /// </summary>
 public static class ProgramEntry
 {
+    /// <summary>
+    ///     Configuration parsed from command-line arguments, used by the Avalonia App.
+    /// </summary>
+    public static ApplicationConfiguration? Configuration { get; private set; }
+
+    /// <summary>
+    ///     Exit result set by the GUI window on completion.
+    /// </summary>
+    public static int ExitResult { get; set; } = ApplicationCoordinator.ExitCode.Success;
+
     /// <summary>
     ///     The main entry point for the application.
     /// </summary>
@@ -19,23 +30,28 @@ public static class ProgramEntry
     {
         try
         {
-            // Parse and validate command-line arguments
-            ApplicationConfiguration? configuration =
-                ApplicationConfiguration.TryParseFromArguments(args, out string? parseError);
+            Configuration = ApplicationConfiguration.TryParseFromArguments(args, out string? parseError);
 
-            if (configuration == null)
+            if (Configuration == null)
             {
-                HandleInvalidArguments(parseError ?? "Unknown error", args.Contains("--silent"));
+                Console.WriteLine($"Invalid arguments: {parseError}");
+                Console.WriteLine();
+                Console.WriteLine(ApplicationConfiguration.UsageMessage);
                 return ApplicationCoordinator.ExitCode.InvalidArguments;
             }
 
-            // Create and execute the application coordinator
-            ApplicationCoordinator coordinator = new(configuration);
-            return coordinator.Execute();
+            if (Configuration.IsSilentMode)
+            {
+                ApplicationCoordinator coordinator = new(Configuration);
+                return coordinator.Execute();
+            }
+
+            // GUI mode: start Avalonia
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            return ExitResult;
         }
         catch (Exception ex)
         {
-            // Last resort error handling
             Console.WriteLine($"Fatal error: {ex.Message}");
             Console.WriteLine($"Stack trace: {ex.StackTrace}");
             return ApplicationCoordinator.ExitCode.UnexpectedError;
@@ -43,23 +59,10 @@ public static class ProgramEntry
     }
 
     /// <summary>
-    ///     Handles invalid command-line arguments by displaying usage information.
+    ///     Builds the Avalonia application with platform detection and Fluent theme.
     /// </summary>
-    /// <param name="errorMessage">The error message describing what went wrong.</param>
-    /// <param name="isSilentMode">Whether the application is in silent mode.</param>
-    private static void HandleInvalidArguments(string errorMessage, bool isSilentMode)
-    {
-        Console.WriteLine($"Invalid arguments: {errorMessage}");
-        Console.WriteLine();
-        Console.WriteLine(ApplicationConfiguration.UsageMessage);
-
-        if (!isSilentMode)
-        {
-            UserInterfaceService uiService = new();
-            uiService.ShowWarning(
-                $"{errorMessage}\n\n{ApplicationConfiguration.UsageMessage}",
-                "Invalid Arguments"
-            );
-        }
-    }
+    public static AppBuilder BuildAvaloniaApp()
+        => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .LogToTrace();
 }

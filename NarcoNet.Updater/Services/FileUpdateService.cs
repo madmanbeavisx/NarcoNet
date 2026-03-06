@@ -1,5 +1,5 @@
 ﻿using NarcoNet.Updater.Interfaces;
-using NarcoNet.Updater.Models;
+using NarcoNet.Utilities.Models;
 
 using Newtonsoft.Json;
 

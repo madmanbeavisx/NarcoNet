@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NarcoNet.Updater.Views.UpdateProgressWindow"
+        Title="MadManBeavis - NarcoNet - Updater"
+        Width="600" Height="280"
+        WindowStartupLocation="CenterScreen"
+        SystemDecorations="None"
+        Background="#FF2D2D32"
+        CanResize="False">
+
+    <Border CornerRadius="16" Background="#FF2D2D32" Margin="10"
+            BoxShadow="0 4 12 0 #64000000">
+        <StackPanel Margin="30,25,30,25" Spacing="15">
+            <!-- Title -->
+            <TextBlock Text="NarcoNet Updater"
+                       FontSize="18" FontWeight="Bold"
+                       Foreground="#FF736D9F"
+                       HorizontalAlignment="Center"/>
+
+            <!-- Status -->
+            <TextBlock x:Name="StatusText"
+                       Text="Waiting for the client to close shop..."
+                       FontSize="13"
+                       Foreground="#FFD3D3D1"
+                       HorizontalAlignment="Center"/>
+
+            <!-- Progress Bar -->
+            <ProgressBar x:Name="ProgressBar"
+                         IsIndeterminate="True"
+                         Height="35"
+                         Foreground="#FF625B93"/>
+
+            <!-- Cancel Button -->
+            <Button x:Name="CancelButton"
+                    Content="CANCEL UPDATE"
+                    HorizontalAlignment="Center"
+                    Width="160" Height="40"
+                    Background="#FF884951"
+                    Foreground="#FFF5F5F3"
+                    FontWeight="Bold"
+                    HorizontalContentAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    Click="OnCancelClick"/>
+        </StackPanel>
+    </Border>
+</Window>

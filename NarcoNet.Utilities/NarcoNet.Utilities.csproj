@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFramework>net472</TargetFramework>
@@ -29,211 +29,211 @@ public static class NarcoNetVersion
 
     <ItemGroup>
         <Reference Include="UnityEngine">
-            <HintPath>..\References\UnityEngine.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AccessibilityModule">
-            <HintPath>..\References\UnityEngine.AccessibilityModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.AccessibilityModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AIModule">
-            <HintPath>..\References\UnityEngine.AIModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.AIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AndroidJNIModule">
-            <HintPath>..\References\UnityEngine.AndroidJNIModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.AndroidJNIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AnimationModule">
-            <HintPath>..\References\UnityEngine.AnimationModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.AnimationModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ARModule">
-            <HintPath>..\References\UnityEngine.ARModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ARModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AssetBundleModule">
-            <HintPath>..\References\UnityEngine.AssetBundleModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.AssetBundleModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AudioModule">
-            <HintPath>..\References\UnityEngine.AudioModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.AudioModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ClothModule">
-            <HintPath>..\References\UnityEngine.ClothModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ClothModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ClusterInputModule">
-            <HintPath>..\References\UnityEngine.ClusterInputModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ClusterInputModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ClusterRendererModule">
-            <HintPath>..\References\UnityEngine.ClusterRendererModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ClusterRendererModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ContentLoadModule">
-            <HintPath>..\References\UnityEngine.ContentLoadModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ContentLoadModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>..\References\UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.CoreModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.CrashReportingModule">
-            <HintPath>..\References\UnityEngine.CrashReportingModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.CrashReportingModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.DirectorModule">
-            <HintPath>..\References\UnityEngine.DirectorModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.DirectorModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.DSPGraphModule">
-            <HintPath>..\References\UnityEngine.DSPGraphModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.DSPGraphModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.GameCenterModule">
-            <HintPath>..\References\UnityEngine.GameCenterModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.GameCenterModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.GIModule">
-            <HintPath>..\References\UnityEngine.GIModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.GIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.GridModule">
-            <HintPath>..\References\UnityEngine.GridModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.GridModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.HotReloadModule">
-            <HintPath>..\References\UnityEngine.HotReloadModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.HotReloadModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ImageConversionModule">
-            <HintPath>..\References\UnityEngine.ImageConversionModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ImageConversionModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.IMGUIModule">
-            <HintPath>..\References\UnityEngine.IMGUIModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.IMGUIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>..\References\UnityEngine.InputLegacyModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.InputLegacyModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.InputModule">
-            <HintPath>..\References\UnityEngine.InputModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.InputModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.JSONSerializeModule">
-            <HintPath>..\References\UnityEngine.JSONSerializeModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.JSONSerializeModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.LocalizationModule">
-            <HintPath>..\References\UnityEngine.LocalizationModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.LocalizationModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.NVIDIAModule">
-            <HintPath>..\References\UnityEngine.NVIDIAModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.NVIDIAModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ParticleSystemModule">
-            <HintPath>..\References\UnityEngine.ParticleSystemModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ParticleSystemModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.PerformanceReportingModule">
-            <HintPath>..\References\UnityEngine.PerformanceReportingModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.PerformanceReportingModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.Physics2DModule">
-            <HintPath>..\References\UnityEngine.Physics2DModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.Physics2DModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.PhysicsModule">
-            <HintPath>..\References\UnityEngine.PhysicsModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.PhysicsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ProfilerModule">
-            <HintPath>..\References\UnityEngine.ProfilerModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ProfilerModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.PropertiesModule">
-            <HintPath>..\References\UnityEngine.PropertiesModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.PropertiesModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule">
-            <HintPath>..\References\UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.RuntimeInitializeOnLoadManagerInitializerModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ScreenCaptureModule">
-            <HintPath>..\References\UnityEngine.ScreenCaptureModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.ScreenCaptureModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.SharedInternalsModule">
-            <HintPath>..\References\UnityEngine.SharedInternalsModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.SharedInternalsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.SpriteMaskModule">
-            <HintPath>..\References\UnityEngine.SpriteMaskModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.SpriteMaskModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.SpriteShapeModule">
-            <HintPath>..\References\UnityEngine.SpriteShapeModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.SpriteShapeModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.StreamingModule">
-            <HintPath>..\References\UnityEngine.StreamingModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.StreamingModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.SubstanceModule">
-            <HintPath>..\References\UnityEngine.SubstanceModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.SubstanceModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.SubsystemsModule">
-            <HintPath>..\References\UnityEngine.SubsystemsModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.SubsystemsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TerrainModule">
-            <HintPath>..\References\UnityEngine.TerrainModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TerrainModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TerrainPhysicsModule">
-            <HintPath>..\References\UnityEngine.TerrainPhysicsModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TerrainPhysicsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TextCoreFontEngineModule">
-            <HintPath>..\References\UnityEngine.TextCoreFontEngineModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TextCoreFontEngineModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TextCoreTextEngineModule">
-            <HintPath>..\References\UnityEngine.TextCoreTextEngineModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TextCoreTextEngineModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TextRenderingModule">
-            <HintPath>..\References\UnityEngine.TextRenderingModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TextRenderingModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TilemapModule">
-            <HintPath>..\References\UnityEngine.TilemapModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TilemapModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TLSModule">
-            <HintPath>..\References\UnityEngine.TLSModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.TLSModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UI">
-            <HintPath>..\References\UnityEngine.UI.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UI.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UIElementsModule">
-            <HintPath>..\References\UnityEngine.UIElementsModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UIElementsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UIModule">
-            <HintPath>..\References\UnityEngine.UIModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UmbraModule">
-            <HintPath>..\References\UnityEngine.UmbraModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UmbraModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityAnalyticsCommonModule">
-            <HintPath>..\References\UnityEngine.UnityAnalyticsCommonModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityAnalyticsCommonModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityAnalyticsModule">
-            <HintPath>..\References\UnityEngine.UnityAnalyticsModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityAnalyticsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityConnectModule">
-            <HintPath>..\References\UnityEngine.UnityConnectModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityConnectModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityCurlModule">
-            <HintPath>..\References\UnityEngine.UnityCurlModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityCurlModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityTestProtocolModule">
-            <HintPath>..\References\UnityEngine.UnityTestProtocolModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityTestProtocolModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityWebRequestAssetBundleModule">
-            <HintPath>..\References\UnityEngine.UnityWebRequestAssetBundleModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityWebRequestAssetBundleModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityWebRequestAudioModule">
-            <HintPath>..\References\UnityEngine.UnityWebRequestAudioModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityWebRequestAudioModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityWebRequestModule">
-            <HintPath>..\References\UnityEngine.UnityWebRequestModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityWebRequestModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityWebRequestTextureModule">
-            <HintPath>..\References\UnityEngine.UnityWebRequestTextureModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityWebRequestTextureModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UnityWebRequestWWWModule">
-            <HintPath>..\References\UnityEngine.UnityWebRequestWWWModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.UnityWebRequestWWWModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.VehiclesModule">
-            <HintPath>..\References\UnityEngine.VehiclesModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.VehiclesModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.VFXModule">
-            <HintPath>..\References\UnityEngine.VFXModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.VFXModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.VideoModule">
-            <HintPath>..\References\UnityEngine.VideoModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.VideoModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.VirtualTexturingModule">
-            <HintPath>..\References\UnityEngine.VirtualTexturingModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.VirtualTexturingModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.VRModule">
-            <HintPath>..\References\UnityEngine.VRModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.VRModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.WindModule">
-            <HintPath>..\References\UnityEngine.WindModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.WindModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.XRModule">
-            <HintPath>..\References\UnityEngine.XRModule.dll</HintPath>
+            <HintPath>$(TarkovManagedDir)UnityEngine.XRModule.dll</HintPath>
         </Reference>
     </ItemGroup>
 

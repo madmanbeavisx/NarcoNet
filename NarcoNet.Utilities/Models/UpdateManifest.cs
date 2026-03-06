@@ -1,4 +1,4 @@
-namespace NarcoNet.Updater.Models;
+namespace NarcoNet.Utilities.Models;
 
 /// <summary>
 /// Represents a manifest of operations to be performed by the updater
