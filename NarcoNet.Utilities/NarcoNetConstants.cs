@@ -9,12 +9,10 @@ public static class NarcoNetConstants
     public const string ProductName = "NarcoNet";
     public const string FullProductName = "MadManBeavis - NarcoNet";
     public const string Author = "MadManBeavis";
-    public const string Version = "1.0.0";
 
     // Plugin Information
     public const string PluginGuid = "com.madmanbeavis.narconet";
     public const string PluginName = "NarcoNet";
-    public const string PluginVersion = "1.0.0";
 
     // Directory Names
     public const string DataDirectoryName = "NarcoNet_Data";

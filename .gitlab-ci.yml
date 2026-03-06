@@ -14,7 +14,7 @@ before_script:
 build:
   stage: build
   script:
-    - dotnet build -c Release
+    - dotnet build -c Release -p:DeployAfterBuild=false
   artifacts:
     paths:
       - "*/bin/"
@@ -33,12 +33,12 @@ package:
     - if: $CI_COMMIT_TAG
   script:
     - apt-get update -qq && apt-get install -y -qq zip > /dev/null
-    - dotnet build -c Release
+    - VERSION=${CI_COMMIT_TAG#v}
+    - dotnet build -c Release -p:DeployAfterBuild=false -p:VersionPrefix=${VERSION}
     - dotnet publish NarcoNet.Updater/NarcoNet.Updater.csproj
         --no-dependencies -c Release -r win-x64 --self-contained
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-        -p:DeployAfterBuild=false
-    - VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' ')
+        -p:DeployAfterBuild=false -p:VersionPrefix=${VERSION}
     - PACKAGE_FILE="NarcoNet-v${VERSION}.zip"
     - mkdir -p dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet
     - mkdir -p dist/staging/SPT/user/mods/NarcoNet-Server
