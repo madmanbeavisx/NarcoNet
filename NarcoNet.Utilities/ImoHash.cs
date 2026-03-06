@@ -60,7 +60,7 @@ public class ImoHash
     public static async Task<string> HashFile(string filename, long sampleThreshold = SampleThreshold,
         int sampleSize = SampleSize)
     {
-        using FileStream fs = new(filename, FileMode.Open, FileAccess.Read);
+        using FileStream fs = new(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
         return await HashFileObject(fs, sampleThreshold, sampleSize);
     }
 }

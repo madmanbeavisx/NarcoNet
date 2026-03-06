@@ -108,8 +108,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 }
             }
         }
-        // Also delete files for enforced paths regardless of deleteRemovedFiles setting
-        foreach (SyncPath syncPath in enabledSyncPaths.Where(sp => sp.Enforced && !sp.RestartRequired))
+        // Also delete files for enforced paths when deleteRemovedFiles is off
+        foreach (SyncPath syncPath in enabledSyncPaths.Where(sp => sp.Enforced && !sp.RestartRequired && !deleteRemovedFiles))
         {
             if (!filesToRemove.TryGetValue(syncPath.Path, out var removeFiles))
             {

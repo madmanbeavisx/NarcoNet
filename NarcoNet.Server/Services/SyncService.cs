@@ -17,8 +17,10 @@ namespace NarcoNet.Server.Services;
 public class SyncService
 {
     private readonly SemaphoreSlim _limiter = new(1024, 1024);
+    private readonly SemaphoreSlim _hashCacheLock = new(1, 1);
     private readonly ILogger<SyncService> _logger;
     private readonly ChangeLogService _changeLogService;
+    private Dictionary<string, Dictionary<string, ModFile>>? _hashCache;
 
     public SyncService(ILogger<SyncService> logger, ChangeLogService changeLogService)
     {
@@ -115,7 +117,7 @@ public class SyncService
                 await _limiter.WaitAsync(cancellationToken);
                 try
                 {
-                    string hash = await FileHasher.HashFileAsync(file, cancellationToken);
+                    string hash = await ImoHash.HashFile(file);
                     return new ModFile(hash);
                 }
                 finally
@@ -145,13 +147,64 @@ public class SyncService
         NarcoNetConfig config,
         CancellationToken cancellationToken = default)
     {
+        // Return cached results if available
+        if (_hashCache != null)
+        {
+            // Filter to only requested sync paths
+            Dictionary<string, Dictionary<string, ModFile>> filtered = new();
+            foreach (SyncPath syncPath in syncPaths)
+            {
+                string key = PathHelper.ToWindowsPath(syncPath.Path);
+                if (_hashCache.TryGetValue(key, out var cachedFiles))
+                {
+                    filtered[key] = cachedFiles;
+                }
+            }
+            _logger.LogDebug("Returning cached hashes for {Count} paths", filtered.Count);
+            return filtered;
+        }
+
+        // Only one hash computation at a time; concurrent waiters share the result
+        await _hashCacheLock.WaitAsync(cancellationToken);
+        try
+        {
+            // Double-check after acquiring lock
+            if (_hashCache != null)
+            {
+                Dictionary<string, Dictionary<string, ModFile>> filtered = new();
+                foreach (SyncPath syncPath in syncPaths)
+                {
+                    string key = PathHelper.ToWindowsPath(syncPath.Path);
+                    if (_hashCache.TryGetValue(key, out var cachedFiles))
+                    {
+                        filtered[key] = cachedFiles;
+                    }
+                }
+                return filtered;
+            }
+
+            Dictionary<string, Dictionary<string, ModFile>> result = await ComputeHashesAsync(syncPaths, config, cancellationToken);
+            _hashCache = result;
+            return result;
+        }
+        finally
+        {
+            _hashCacheLock.Release();
+        }
+    }
+
+    private async Task<Dictionary<string, Dictionary<string, ModFile>>> ComputeHashesAsync(
+        List<SyncPath> syncPaths,
+        NarcoNetConfig config,
+        CancellationToken cancellationToken)
+    {
         Dictionary<string, Dictionary<string, ModFile>> result = new();
         ConcurrentDictionary<string, byte> processedFiles = new();
         DateTime startTime = DateTime.UtcNow;
 
         string baseDir = Directory.GetCurrentDirectory();
 #if NARCONET_DEBUG_LOGGING
-        _logger.LogDebug($"HashModFilesAsync: Starting to hash files in {syncPaths.Count} sync paths");
+        _logger.LogDebug($"ComputeHashesAsync: Starting to hash files in {syncPaths.Count} sync paths");
 #endif
 
         foreach (SyncPath syncPath in syncPaths)
@@ -217,6 +270,7 @@ public class SyncService
         List<SyncPath> syncPaths,
         NarcoNetConfig config,
         long sequenceNumber,
+        bool computeHashes = false,
         CancellationToken cancellationToken = default)
     {
         Dictionary<string, FileMetadata> files = new();
@@ -241,9 +295,25 @@ public class SyncService
 
                 if (!isDirectory && File.Exists(file))
                 {
-                    // Only hash if file is not too large (optimization)
                     size = fileInfo.Length;
                     lastModified = fileInfo.LastWriteTimeUtc;
+
+                    if (computeHashes)
+                    {
+                        await _limiter.WaitAsync(cancellationToken);
+                        try
+                        {
+                            hash = await ImoHash.HashFile(file);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "Failed to hash file '{File}' during snapshot", file);
+                        }
+                        finally
+                        {
+                            _limiter.Release();
+                        }
+                    }
                 }
 
                 files[winPath] = new FileMetadata
@@ -370,7 +440,7 @@ public class SyncService
         await _limiter.WaitAsync(cancellationToken);
         try
         {
-            return await FileHasher.HashFileAsync(fullPath, cancellationToken);
+            return await ImoHash.HashFile(fullPath);
         }
         finally
         {
@@ -389,15 +459,21 @@ public class SyncService
         DateTime startTime = DateTime.UtcNow;
         _logger.LogInformation("Detecting file changes since last startup...");
 
+        // Invalidate hash cache so next /hashes request recomputes
+        _hashCache = null;
+
         // Load existing changelog and snapshot
         FileChangeLog changeLog = await _changeLogService.LoadChangeLogAsync(cancellationToken);
         FileSystemSnapshot? lastSnapshot = await _changeLogService.LoadSnapshotAsync(cancellationToken);
 
-        // Build current snapshot (without hashes initially for speed)
+        // Build current snapshot. Hash all files on first startup (no previous snapshot)
+        // to establish a correct baseline. On subsequent startups, only hash changed files.
+        bool isFirstStartup = lastSnapshot == null;
         FileSystemSnapshot currentSnapshot = await BuildSnapshotAsync(
-            syncPaths, 
-            config, 
+            syncPaths,
+            config,
             changeLog.CurrentSequence,
+            computeHashes: isFirstStartup,
             cancellationToken);
 
         // Detect changes between snapshots
@@ -427,6 +503,22 @@ public class SyncService
                 if (currentSnapshot.Files.TryGetValue(change.FilePath, out FileMetadata? metadata))
                 {
                     currentSnapshot.Files[change.FilePath] = metadata with { Hash = change.Hash };
+                }
+            }
+
+            // Carry forward hashes from old snapshot for unchanged files
+            if (lastSnapshot != null)
+            {
+                foreach (var (filePath, metadata) in currentSnapshot.Files)
+                {
+                    if (string.IsNullOrEmpty(metadata.Hash) &&
+                        lastSnapshot.Files.TryGetValue(filePath, out FileMetadata? oldMetadata) &&
+                        !string.IsNullOrEmpty(oldMetadata.Hash) &&
+                        metadata.Size == oldMetadata.Size &&
+                        metadata.LastModified == oldMetadata.LastModified)
+                    {
+                        currentSnapshot.Files[filePath] = metadata with { Hash = oldMetadata.Hash };
+                    }
                 }
             }
         }

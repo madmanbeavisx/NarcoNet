@@ -53,6 +53,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private List<string>? _required;
     private List<string>? _noRestart;
     private bool _pluginFinished;
+    private long? _pendingSequence;
     private CancellationTokenSource _cts = new();
 
     /// <summary>
@@ -229,6 +230,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
         else
         {
+            // No downloads needed — safe to save sequence immediately
+            if (_pendingSequence.HasValue)
+            {
+                _syncService.SaveSyncState(_pendingSequence.Value);
+                _pendingSequence = null;
+            }
             _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
         }
     }
@@ -309,6 +316,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             if (!_cts.IsCancellationRequested)
             {
+                // Save sync state only after downloads complete successfully
+                if (_pendingSequence.HasValue)
+                {
+                    _syncService.SaveSyncState(_pendingSequence.Value);
+                    _pendingSequence = null;
+                }
+
                 if (NoRestartMode)
                 {
                     // Only write sync data if no restart is required (updates were applied immediately)
@@ -592,18 +606,18 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                         if (!applyTask.IsFaulted)
                         {
                             (_addedFiles, _updatedFiles, _removedFiles) = applyTask.Result;
-                            
+
                             // Create empty directories list for incremental sync
                             _createdDirectories = EnabledSyncPaths.ToDictionary(
-                                sp => sp.Path, 
+                                sp => sp.Path,
                                 _ => new List<string>()
                             );
-                            
+
                             useIncrementalSync = true;
-                            
-                            // Save updated sequence
-                            _syncService.SaveSyncState(changes.CurrentSequence);
-                            
+
+                            // Store sequence to save AFTER downloads complete successfully
+                            _pendingSequence = changes.CurrentSequence;
+
                             // Still need remote mod files for WriteNarcoNetData
                             Logger.LogDebug("Requesting remote hashes for state persistence...");
                             Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
@@ -613,6 +627,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                             if (!remoteHashesTask.IsFaulted)
                             {
                                 _remoteModFiles = remoteHashesTask.Result;
+
+                                // Verify enforced files exist locally; re-download missing ones
+                                VerifyLocalEnforcedFiles(localModFiles);
                             }
                         }
                         else
@@ -641,6 +658,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     if (!remoteHashesTask.IsFaulted)
                     {
                         _remoteModFiles = remoteHashesTask.Result;
+
+                        // Verify enforced files exist locally; re-download missing ones
+                        VerifyLocalEnforcedFiles(localModFiles);
                     }
                 }
             }
@@ -714,13 +734,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     yield break;
                 }
                 
-                // Initialize sync state after successful full sync
+                // Store sequence to save AFTER downloads complete successfully
                 Task<long> seqTask = _server.GetCurrentSequence();
                 yield return new WaitUntil(() => seqTask.IsCompleted);
                 if (!seqTask.IsFaulted)
                 {
-                    _syncService.SaveSyncState(seqTask.Result);
-                    Logger.LogDebug($"Initialized sync state at sequence {seqTask.Result}");
+                    _pendingSequence = seqTask.Result;
+                    Logger.LogDebug($"Will save sync state at sequence {seqTask.Result} after successful download");
                 }
             }
 
@@ -744,8 +764,54 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             }
             else if (useIncrementalSync && UpdateCount == 0)
             {
+                // No downloads needed — safe to save sequence immediately
+                if (_pendingSequence.HasValue)
+                {
+                    _syncService.SaveSyncState(_pendingSequence.Value);
+                    _pendingSequence = null;
+                }
                 _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
             }
+        }
+    }
+
+    /// <summary>
+    ///     Verifies that all enforced remote files exist locally. Adds missing files to _addedFiles
+    ///     so they get re-downloaded. This catches local-side drift (deleted/corrupted files).
+    /// </summary>
+    private void VerifyLocalEnforcedFiles(SyncPathModFiles localModFiles)
+    {
+        int missingCount = 0;
+
+        foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.Enforced))
+        {
+            if (!_remoteModFiles.TryGetValue(syncPath.Path, out var remoteFiles))
+            {
+                continue;
+            }
+
+            localModFiles.TryGetValue(syncPath.Path, out var localFiles);
+
+            foreach (var (filePath, modFile) in remoteFiles)
+            {
+                if (modFile.Directory) continue;
+
+                // Check if file exists in local hash set
+                bool existsLocally = localFiles != null &&
+                    localFiles.ContainsKey(filePath);
+
+                if (!existsLocally && !_addedFiles[syncPath.Path].Contains(filePath, StringComparer.OrdinalIgnoreCase))
+                {
+                    _addedFiles[syncPath.Path].Add(filePath);
+                    missingCount++;
+                    Logger.LogWarning($"Enforced file missing locally, will re-download: {filePath}");
+                }
+            }
+        }
+
+        if (missingCount > 0)
+        {
+            Logger.LogInfo($"Found {missingCount} missing enforced files that will be re-downloaded");
         }
     }
 

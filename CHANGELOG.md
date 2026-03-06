@@ -1,0 +1,43 @@
+Sequence saved before downloads complete (NarcoPlugin.cs)
+  - Added _pendingSequence field to defer saving until after SyncMods() completes successfully
+  - Removed early SaveSyncState() calls from both incremental and full sync paths
+  - Sequence is now saved inside SyncMods() only after all downloads succeed
+  - When no downloads needed (UpdateCount == 0), sequence is saved immediately
+
+Semaphore leak in download retries (ServerModule.cs)
+  - Wrapped the entire retry loop in try/finally to guarantee limiter.Release() on all exit paths
+  - Previously, if all 5 retries failed and throw was hit, the semaphore slot leaked permanently
+
+Hash algorithm mismatch (SyncService.cs, deleted FileHasher.cs)
+  - Server now uses ImoHash (MetroHash128) from NarcoNet.Utilities — same as client
+  - Deleted FileHasher.cs (MD5-based, varint appended) which could never match client hashes
+  - Full sync hash comparisons will now work correctly
+
+Snapshot hashes never populated (SyncService.cs)
+  - BuildSnapshotAsync now accepts computeHashes parameter
+  - On first startup (no previous snapshot), all files are hashed during snapshot creation
+  - On subsequent startups, unchanged file hashes are carried forward from the old snapshot
+  - Prevents phantom "Modify" changelog entries
+
+No concurrency protection in ChangeLogService (ChangeLogService.cs)
+  - Added SemaphoreSlim(1,1) lock for all mutation operations
+  - Made _changeLog and _lastSnapshot fields volatile for thread-safe reads
+  - Double-checked locking pattern on LoadChangeLogAsync and LoadSnapshotAsync
+  - Created LoadChangeLogUnlockedAsync to avoid deadlock when lock is already held
+
+Incremental sync ignores local drift (NarcoPlugin.cs)
+  - Added VerifyLocalEnforcedFiles() method that checks enforced remote files exist locally
+  - Called after both incremental sync paths (new changes + no changes)
+  - Missing files are added to _addedFiles for re-download
+
+ImoHash doesn't use FileShare.Read (ImoHash.cs)
+  - Added FileShare.Read to FileStream constructor to allow concurrent reads
+
+Double-deletion of enforced files (ClientSyncService.cs)
+  - Added !deleteRemovedFiles condition to the enforced deletion loop
+  - Now only runs the enforced loop when deleteRemovedFiles is off (as intended)
+
+Server re-hashes on every request (SyncService.cs)
+  - Added _hashCache field with SemaphoreSlim for thread-safe computation
+  - Only one hash computation runs at a time; concurrent requests share the result
+  - Cache is invalidated on startup change detection

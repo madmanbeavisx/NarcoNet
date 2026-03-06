@@ -66,65 +66,70 @@ public class ServerModule(Version pluginVersion)
         var retryCount = 0;
 
         await limiter.WaitAsync(cancellationToken);
-        while (!cancellationToken.IsCancellationRequested)
+        try
         {
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                using (HttpClient client = new())
+                try
                 {
-                    if (retryCount > 0)
+                    using (HttpClient client = new())
                     {
-                        client.Timeout = TimeSpan.FromMinutes(3 * retryCount);
-                    }
-
-                    // URL-encode the file path to preserve ../ and other special characters
-                    string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
-                    using (Stream responseStream =
-                           await client.GetStreamAsync($"{RequestHandler.Host}/narconet/fetch/{encodedPath}"))
-                    using (FileStream filestream = new(downloadPath, FileMode.Create))
-                    {
-                        await responseStream.CopyToAsync(filestream, 81920, cancellationToken);
-                    }
-
-                    limiter.Release();
-
-                    return;
-                }
-            }
-            catch (Exception e)
-            {
-                if (e is TaskCanceledException && cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-
-                retryCount++;
-                await Task.Delay(1000 * retryCount, cancellationToken);
-                switch (retryCount)
-                {
-                    case >= 1 and <= 5:
-                        int retryTime = 2 * retryCount;
-                        NarcoPlugin.Logger.LogDebug(
-                            $"Download failed for '{file}', retrying in {retryTime} seconds (Attempt {retryCount}/5)");
-#if NARCONET_DEBUG_LOGGING
-                        NarcoPlugin.Logger.LogDebug($"  Exception: {e.GetType().FullName}: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
-#endif
-                        break;
-                    case > 5:
-                        NarcoPlugin.Logger.LogError($"Download failed for '{file}' after {retryCount} attempts");
-                        NarcoPlugin.Logger.LogError($"  Exception Type: {e.GetType().FullName}");
-                        NarcoPlugin.Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
-
-                        if (e.InnerException != null)
+                        if (retryCount > 0)
                         {
-                            NarcoPlugin.Logger.LogError($"  Inner Exception: {e.InnerException.GetType().FullName}");
-                            NarcoPlugin.Logger.LogError($"  Inner Message: {(string.IsNullOrEmpty(e.InnerException.Message) ? "<empty>" : e.InnerException.Message)}");
+                            client.Timeout = TimeSpan.FromMinutes(3 * retryCount);
                         }
 
-                        NarcoPlugin.Logger.LogError($"  Stack Trace: {e.StackTrace}");
+                        // URL-encode the file path to preserve ../ and other special characters
+                        string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
+                        using (Stream responseStream =
+                               await client.GetStreamAsync($"{RequestHandler.Host}/narconet/fetch/{encodedPath}"))
+                        using (FileStream filestream = new(downloadPath, FileMode.Create))
+                        {
+                            await responseStream.CopyToAsync(filestream, 81920, cancellationToken);
+                        }
+
+                        return;
+                    }
+                }
+                catch (Exception e)
+                {
+                    if (e is TaskCanceledException && cancellationToken.IsCancellationRequested)
+                    {
                         throw;
+                    }
+
+                    retryCount++;
+                    await Task.Delay(1000 * retryCount, cancellationToken);
+                    switch (retryCount)
+                    {
+                        case >= 1 and <= 5:
+                            int retryTime = 2 * retryCount;
+                            NarcoPlugin.Logger.LogDebug(
+                                $"Download failed for '{file}', retrying in {retryTime} seconds (Attempt {retryCount}/5)");
+#if NARCONET_DEBUG_LOGGING
+                            NarcoPlugin.Logger.LogDebug($"  Exception: {e.GetType().FullName}: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
+#endif
+                            break;
+                        case > 5:
+                            NarcoPlugin.Logger.LogError($"Download failed for '{file}' after {retryCount} attempts");
+                            NarcoPlugin.Logger.LogError($"  Exception Type: {e.GetType().FullName}");
+                            NarcoPlugin.Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
+
+                            if (e.InnerException != null)
+                            {
+                                NarcoPlugin.Logger.LogError($"  Inner Exception: {e.InnerException.GetType().FullName}");
+                                NarcoPlugin.Logger.LogError($"  Inner Message: {(string.IsNullOrEmpty(e.InnerException.Message) ? "<empty>" : e.InnerException.Message)}");
+                            }
+
+                            NarcoPlugin.Logger.LogError($"  Stack Trace: {e.StackTrace}");
+                            throw;
+                    }
                 }
             }
+        }
+        finally
+        {
+            limiter.Release();
         }
     }
 
