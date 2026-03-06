@@ -126,3 +126,31 @@ run = [
     "dotnet restore NarcoNet.Tests/NarcoNet.Tests.csproj",
     "dotnet restore NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj",
 ]
+
+# ── Game References NuGet Package ────────────────────────────────────────────
+
+[tasks."gamerefs:pack"]
+description = "Pack game DLLs into a NuGet package (pass TARKOV_DIR or defaults to ../../)"
+run = "bash GameReferences/pack.sh ${TARKOV_DIR:-../../}"
+
+[tasks."gamerefs:push"]
+description = "Push game references NuGet package to GitLab registry"
+run = '''
+set -e
+if [ -z "${GITLAB_SECRET_TOKEN:-}" ]; then
+    echo "ERROR: Set GITLAB_SECRET_TOKEN to a GitLab personal access token with api scope"
+    exit 1
+fi
+if [ -z "${GITLAB_PROJECT_ID:-}" ]; then
+    echo "ERROR: Set GITLAB_PROJECT_ID to your GitLab project ID"
+    exit 1
+fi
+NUPKG=$(ls -1 GameReferences/bin/*.nupkg 2>/dev/null | head -1)
+if [ -z "$NUPKG" ]; then
+    echo "ERROR: No .nupkg found in GameReferences/bin/ — run 'mise run gamerefs:pack' first"
+    exit 1
+fi
+echo "Pushing $NUPKG to GitLab..."
+dotnet nuget push "$NUPKG" --source "https://gitlab.com/api/v4/projects/${GITLAB_PROJECT_ID}/packages/nuget/index.json" --api-key "$GITLAB_SECRET_TOKEN"
+echo "Done!"
+'''

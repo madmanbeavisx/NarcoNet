@@ -369,3 +369,6 @@ MigrationBackup/
 FodyWeavers.xsd
 
 **/[Bb]uild/
+
+# Game references packaging (DLLs copied by pack.sh)
+GameReferences/tools/
