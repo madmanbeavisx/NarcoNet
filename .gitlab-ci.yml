@@ -45,8 +45,8 @@ package:
     - cp NarcoNet/bin/Release/NarcoNet.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.dll dist/staging/SPT/user/mods/NarcoNet-Server/ 2>/dev/null || true
-    - cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.json dist/staging/SPT/user/mods/NarcoNet-Server/ 2>/dev/null || true
+    - cp Build/SPT/user/mods/NarcoNet-Server/*.dll dist/staging/SPT/user/mods/NarcoNet-Server/
+    - cp Build/SPT/user/mods/NarcoNet-Server/*.json dist/staging/SPT/user/mods/NarcoNet-Server/
     - cp NarcoNet.Updater/bin/Release/win-x64/publish/NarcoNet.Updater.exe dist/staging/
     - cd dist/staging && zip -qr "../${PACKAGE_FILE}" . && cd ../..
     - |
