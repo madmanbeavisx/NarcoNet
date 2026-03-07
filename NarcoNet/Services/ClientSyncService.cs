@@ -446,6 +446,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         ApplyIncrementalChangesAsync(
             ChangesResponse changesResponse,
             List<SyncPath> enabledSyncPaths,
+            SyncPathModFiles localModFiles,
             List<Regex> remoteExclusions,
             List<Regex> localExclusions,
             CancellationToken cancellationToken = default)
@@ -508,6 +509,17 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 excludedCount++;
                 logger.LogDebug($"  x {change.FilePath} (excluded by local exclusion)");
+                continue;
+            }
+
+            // Skip download if local file already has the correct hash
+            if (change.Operation is "Add" or "Modify" &&
+                !string.IsNullOrEmpty(change.Hash) &&
+                localModFiles.TryGetValue(matchingSyncPath.Path, out var localFiles) &&
+                localFiles.TryGetValue(change.FilePath, out var localModFile) &&
+                localModFile.Hash == change.Hash)
+            {
+                logger.LogDebug($"  = {change.FilePath} (already up to date locally)");
                 continue;
             }
 

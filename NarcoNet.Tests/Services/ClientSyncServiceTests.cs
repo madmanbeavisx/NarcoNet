@@ -201,7 +201,7 @@ public class ClientSyncServiceTests
 
         // Act
         var (added, updated, removed) = await service.ApplyIncrementalChangesAsync(
-            changes, syncPaths, remoteExclusions, localExclusions);
+            changes, syncPaths, new SyncPathModFiles(), remoteExclusions, localExclusions);
 
         // Assert
         Assert.Single(added["..\\BepInEx\\plugins"]);
@@ -237,7 +237,7 @@ public class ClientSyncServiceTests
 
         // Act
         var (added, updated, _) = await service.ApplyIncrementalChangesAsync(
-            changes, syncPaths, remoteExclusions, localExclusions);
+            changes, syncPaths, new SyncPathModFiles(), remoteExclusions, localExclusions);
 
         // Assert
         Assert.Single(added["..\\BepInEx\\plugins"]);
@@ -267,7 +267,7 @@ public class ClientSyncServiceTests
 
         // Act
         var (added, _, _) = await service.ApplyIncrementalChangesAsync(
-            changes, syncPaths, remoteExclusions, localExclusions);
+            changes, syncPaths, new SyncPathModFiles(), remoteExclusions, localExclusions);
 
         // Assert — local exclusion should NOT apply because path is enforced
         Assert.Equal(2, added["..\\BepInEx\\plugins"].Count);
@@ -298,7 +298,7 @@ public class ClientSyncServiceTests
 
         // Act
         var (added, _, _) = await service.ApplyIncrementalChangesAsync(
-            changes, syncPaths, remoteExclusions, localExclusions);
+            changes, syncPaths, new SyncPathModFiles(), remoteExclusions, localExclusions);
 
         // Assert — remote exclusion should still apply even on enforced paths
         Assert.Single(added["..\\BepInEx\\plugins"]);
@@ -329,11 +329,57 @@ public class ClientSyncServiceTests
 
         // Act
         var (added, updated, removed) = await service.ApplyIncrementalChangesAsync(
-            changes, syncPaths, remoteExclusions, localExclusions);
+            changes, syncPaths, new SyncPathModFiles(), remoteExclusions, localExclusions);
 
         // Assert
         Assert.Single(added["..\\BepInEx\\plugins"]);
         Assert.Single(updated["..\\BepInEx\\plugins"]);
         Assert.Single(removed["..\\BepInEx\\plugins"]);
+    }
+
+    [Fact]
+    public async Task IncrementalSync_LocalFileMatchesRemoteHash_SkipsDownload()
+    {
+        // Arrange
+        var service = new ClientSyncService(_logger, _server);
+        var syncPaths = new List<SyncPath>
+        {
+            new("..\\BepInEx\\plugins", "Plugins", true, false, false, true)
+        };
+        var changes = new ChangesResponse
+        {
+            CurrentSequence = 3,
+            Changes =
+            [
+                // Client already has this file with matching hash — should skip
+                new FileChangeEntry { SequenceNumber = 1, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\already-have.dll", Hash = "abc123" },
+                // Client has this file but hash differs — should download
+                new FileChangeEntry { SequenceNumber = 2, Operation = "Modify", FilePath = "..\\BepInEx\\plugins\\outdated.dll", Hash = "new-hash" },
+                // Client doesn't have this file — should download
+                new FileChangeEntry { SequenceNumber = 3, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\brand-new.dll", Hash = "def456" }
+            ]
+        };
+        var localModFiles = new SyncPathModFiles
+        {
+            ["..\\BepInEx\\plugins"] = new Dictionary<string, ModFile>
+            {
+                ["..\\BepInEx\\plugins\\already-have.dll"] = new ModFile("abc123", false),
+                ["..\\BepInEx\\plugins\\outdated.dll"] = new ModFile("old-hash", false)
+            }
+        };
+        List<Regex> remoteExclusions = [];
+        List<Regex> localExclusions = [];
+
+        // Act
+        var (added, updated, _) = await service.ApplyIncrementalChangesAsync(
+            changes, syncPaths, localModFiles, remoteExclusions, localExclusions);
+
+        // Assert
+        Assert.Single(added["..\\BepInEx\\plugins"]);
+        Assert.Contains("..\\BepInEx\\plugins\\brand-new.dll", added["..\\BepInEx\\plugins"]);
+        Assert.DoesNotContain("..\\BepInEx\\plugins\\already-have.dll", added["..\\BepInEx\\plugins"]);
+
+        Assert.Single(updated["..\\BepInEx\\plugins"]);
+        Assert.Contains("..\\BepInEx\\plugins\\outdated.dll", updated["..\\BepInEx\\plugins"]);
     }
 }

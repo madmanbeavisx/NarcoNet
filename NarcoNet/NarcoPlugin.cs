@@ -635,7 +635,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                         // Apply incremental changes
                         Task<(SyncPathFileList, SyncPathFileList, SyncPathFileList)> applyTask =
                             _syncService.ApplyIncrementalChangesAsync(changes, EnabledSyncPaths,
-                                remoteExclusionRegex, localExclusionRegex, _cts.Token);
+                                localModFiles, remoteExclusionRegex, localExclusionRegex, _cts.Token);
                         yield return new WaitUntil(() => applyTask.IsCompleted);
                         
                         if (!applyTask.IsFaulted)

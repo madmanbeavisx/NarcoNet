@@ -1,5 +1,8 @@
 # Changelog
 
+  - FIXED: in incremental sync, clients now skip download if local file already has the correct hash
+    this occurred when a file was present on client before server added it
+
   - CHANGED: server now always hashes the files without taking into account
     the size or timestamp. This is a tradeoff of some startup speed vs being
     certain we are 100% correct. I prefer 100% correct vs speed :p

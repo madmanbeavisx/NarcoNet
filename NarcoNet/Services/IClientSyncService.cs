@@ -112,6 +112,7 @@ public interface IClientSyncService
         ApplyIncrementalChangesAsync(
             ChangesResponse changesResponse,
             List<SyncPath> enabledSyncPaths,
+            SyncPathModFiles localModFiles,
             List<Regex> remoteExclusions,
             List<Regex> localExclusions,
             CancellationToken cancellationToken = default);
