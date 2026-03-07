@@ -1,5 +1,9 @@
 # Changelog
 
+  - CHANGED: Added a FileSystemWatcher to pickup file changes while server is
+    running. This allows admins to upload client-only plugins and just restart
+    clients without a need to restart server.
+
   - FIXED: in incremental sync, clients now skip download if local file already has the correct hash
     this occurred when a file was present on client before server added it
 

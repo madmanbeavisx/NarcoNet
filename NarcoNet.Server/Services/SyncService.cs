@@ -480,4 +480,58 @@ public class SyncService
         double elapsed = (DateTime.UtcNow - startTime).TotalMilliseconds;
         _logger.LogInformation("Change detection completed in {Elapsed:F0}ms", elapsed);
     }
+
+    /// <summary>
+    ///     Detect and log file changes at runtime (called by FileWatcherService)
+    /// </summary>
+    public async Task DetectRuntimeChangesAsync(
+        List<SyncPath> syncPaths,
+        NarcoNetConfig config,
+        CancellationToken cancellationToken = default)
+    {
+        // Load existing changelog and snapshot
+        FileChangeLog changeLog = await _changeLogService.LoadChangeLogAsync(cancellationToken);
+        FileSystemSnapshot? lastSnapshot = await _changeLogService.LoadSnapshotAsync(cancellationToken);
+
+        // Build new snapshot with full hashing
+        FileSystemSnapshot currentSnapshot = await BuildSnapshotAsync(
+            syncPaths,
+            config,
+            changeLog.CurrentSequence,
+            computeHashes: true,
+            cancellationToken);
+
+        // Detect changes between snapshots
+        List<FileChangeEntry> changes = DetectChanges(
+            lastSnapshot,
+            currentSnapshot,
+            changeLog.CurrentSequence);
+
+        if (changes.Count > 0)
+        {
+            int added = changes.Count(c => c.Operation == ChangeOperation.Add);
+            int modified = changes.Count(c => c.Operation == ChangeOperation.Modify);
+            int deleted = changes.Count(c => c.Operation == ChangeOperation.Delete);
+            _logger.LogInformation("Runtime: detected {Count} file changes ({Added} added, {Modified} modified, {Deleted} deleted)",
+                changes.Count, added, modified, deleted);
+
+            // Append changes to changelog
+            await _changeLogService.AppendChangesAsync(changes, cancellationToken);
+
+            // Invalidate hash cache so next request recomputes
+            _hashCache = null;
+        }
+        else
+        {
+            _logger.LogDebug("Runtime: no file changes detected");
+        }
+
+        // Save updated snapshot
+        FileSystemSnapshot updatedSnapshot = currentSnapshot with
+        {
+            SequenceNumber = changeLog.CurrentSequence + changes.Count,
+            Timestamp = DateTime.UtcNow
+        };
+        await _changeLogService.SaveSnapshotAsync(updatedSnapshot, cancellationToken);
+    }
 }

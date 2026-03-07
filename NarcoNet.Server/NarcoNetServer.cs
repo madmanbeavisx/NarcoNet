@@ -46,7 +46,8 @@ public class NarcoNetServer(
     ILogger<NarcoNetServer> logger,
     ConfigService configService,
     NarcoNetHttpListener httpListener,
-    SyncService syncService)
+    SyncService syncService,
+    FileWatcherService fileWatcherService)
     : IPreSptLoadModAsync
 {
     private static bool _loadFailed;
@@ -84,6 +85,9 @@ public class NarcoNetServer(
 
             // Detect file changes since last startup
             await syncService.DetectStartupChangesAsync(config.SyncPaths, config);
+
+            // Start watching for runtime file changes
+            fileWatcherService.StartWatching(config.SyncPaths, config);
 
             // Check for files that will be synced to clients
             string updaterPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet.Updater.exe");
