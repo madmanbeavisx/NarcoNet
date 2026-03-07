@@ -1,5 +1,7 @@
 # Changelog
 
+## [1.0.6] - 2026/03/07
+
   - CHANGED: Added a FileSystemWatcher to pickup file changes while server is
     running. This allows admins to upload client-only plugins and just restart
     clients without a need to restart server.
