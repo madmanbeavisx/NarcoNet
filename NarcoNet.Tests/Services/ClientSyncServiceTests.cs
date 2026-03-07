@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using BepInEx.Logging;
+using NarcoNet.Models;
 using NarcoNet.Services;
 using NarcoNet.Utilities;
 
@@ -172,5 +174,166 @@ public class ClientSyncServiceTests
 
         // Assert
         Assert.Equal(2, count); // 1 file + 1 directory
+    }
+
+    [Fact]
+    public async Task IncrementalSync_LocalExclusions_FilterOutExcludedFiles()
+    {
+        // Arrange
+        var service = new ClientSyncService(_logger, _server);
+        var syncPaths = new List<SyncPath>
+        {
+            new("..\\BepInEx\\plugins", "Plugins", true, false, false, true) // Non-enforced
+        };
+        var changes = new ChangesResponse
+        {
+            CurrentSequence = 5,
+            Changes =
+            [
+                new FileChangeEntry { SequenceNumber = 1, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\allowed.dll" },
+                new FileChangeEntry { SequenceNumber = 2, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\AmandsGraphics.dll" },
+                new FileChangeEntry { SequenceNumber = 3, Operation = "Modify", FilePath = "..\\BepInEx\\plugins\\other.dll" },
+                new FileChangeEntry { SequenceNumber = 4, Operation = "Delete", FilePath = "..\\BepInEx\\plugins\\AmandsGraphics.dll" }
+            ]
+        };
+        List<Regex> remoteExclusions = [];
+        List<Regex> localExclusions = [Glob.CreateNoEnd("../BepInEx/plugins/AmandsGraphics.dll")];
+
+        // Act
+        var (added, updated, removed) = await service.ApplyIncrementalChangesAsync(
+            changes, syncPaths, remoteExclusions, localExclusions);
+
+        // Assert
+        Assert.Single(added["..\\BepInEx\\plugins"]);
+        Assert.Contains("..\\BepInEx\\plugins\\allowed.dll", added["..\\BepInEx\\plugins"]);
+        Assert.DoesNotContain("..\\BepInEx\\plugins\\AmandsGraphics.dll", added["..\\BepInEx\\plugins"]);
+
+        Assert.Single(updated["..\\BepInEx\\plugins"]);
+        Assert.Contains("..\\BepInEx\\plugins\\other.dll", updated["..\\BepInEx\\plugins"]);
+
+        Assert.Empty(removed["..\\BepInEx\\plugins"]); // Delete of excluded file should also be filtered
+    }
+
+    [Fact]
+    public async Task IncrementalSync_RemoteExclusions_FilterOutExcludedFiles()
+    {
+        // Arrange
+        var service = new ClientSyncService(_logger, _server);
+        var syncPaths = new List<SyncPath>
+        {
+            new("..\\BepInEx\\plugins", "Plugins", true, false, false, true)
+        };
+        var changes = new ChangesResponse
+        {
+            CurrentSequence = 3,
+            Changes =
+            [
+                new FileChangeEntry { SequenceNumber = 1, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\allowed.dll" },
+                new FileChangeEntry { SequenceNumber = 2, Operation = "Modify", FilePath = "..\\BepInEx\\plugins\\secret.json" }
+            ]
+        };
+        List<Regex> remoteExclusions = [Glob.Create("**/secret.json")];
+        List<Regex> localExclusions = [];
+
+        // Act
+        var (added, updated, _) = await service.ApplyIncrementalChangesAsync(
+            changes, syncPaths, remoteExclusions, localExclusions);
+
+        // Assert
+        Assert.Single(added["..\\BepInEx\\plugins"]);
+        Assert.Empty(updated["..\\BepInEx\\plugins"]);
+    }
+
+    [Fact]
+    public async Task IncrementalSync_EnforcedPath_BypassesLocalExclusions()
+    {
+        // Arrange
+        var service = new ClientSyncService(_logger, _server);
+        var syncPaths = new List<SyncPath>
+        {
+            new("..\\BepInEx\\plugins", "Plugins", true, true, false, true) // Enforced = true
+        };
+        var changes = new ChangesResponse
+        {
+            CurrentSequence = 2,
+            Changes =
+            [
+                new FileChangeEntry { SequenceNumber = 1, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\AmandsGraphics.dll" },
+                new FileChangeEntry { SequenceNumber = 2, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\other.dll" }
+            ]
+        };
+        List<Regex> remoteExclusions = [];
+        List<Regex> localExclusions = [Glob.CreateNoEnd("../BepInEx/plugins/AmandsGraphics.dll")];
+
+        // Act
+        var (added, _, _) = await service.ApplyIncrementalChangesAsync(
+            changes, syncPaths, remoteExclusions, localExclusions);
+
+        // Assert — local exclusion should NOT apply because path is enforced
+        Assert.Equal(2, added["..\\BepInEx\\plugins"].Count);
+        Assert.Contains("..\\BepInEx\\plugins\\AmandsGraphics.dll", added["..\\BepInEx\\plugins"]);
+        Assert.Contains("..\\BepInEx\\plugins\\other.dll", added["..\\BepInEx\\plugins"]);
+    }
+
+    [Fact]
+    public async Task IncrementalSync_EnforcedPath_StillRespectsRemoteExclusions()
+    {
+        // Arrange
+        var service = new ClientSyncService(_logger, _server);
+        var syncPaths = new List<SyncPath>
+        {
+            new("..\\BepInEx\\plugins", "Plugins", true, true, false, true) // Enforced = true
+        };
+        var changes = new ChangesResponse
+        {
+            CurrentSequence = 2,
+            Changes =
+            [
+                new FileChangeEntry { SequenceNumber = 1, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\allowed.dll" },
+                new FileChangeEntry { SequenceNumber = 2, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\server-only.dat" }
+            ]
+        };
+        List<Regex> remoteExclusions = [Glob.Create("**/server-only.dat")];
+        List<Regex> localExclusions = [];
+
+        // Act
+        var (added, _, _) = await service.ApplyIncrementalChangesAsync(
+            changes, syncPaths, remoteExclusions, localExclusions);
+
+        // Assert — remote exclusion should still apply even on enforced paths
+        Assert.Single(added["..\\BepInEx\\plugins"]);
+        Assert.Contains("..\\BepInEx\\plugins\\allowed.dll", added["..\\BepInEx\\plugins"]);
+    }
+
+    [Fact]
+    public async Task IncrementalSync_NoExclusions_AllChangesApplied()
+    {
+        // Arrange
+        var service = new ClientSyncService(_logger, _server);
+        var syncPaths = new List<SyncPath>
+        {
+            new("..\\BepInEx\\plugins", "Plugins", true, false, false, true)
+        };
+        var changes = new ChangesResponse
+        {
+            CurrentSequence = 3,
+            Changes =
+            [
+                new FileChangeEntry { SequenceNumber = 1, Operation = "Add", FilePath = "..\\BepInEx\\plugins\\file1.dll" },
+                new FileChangeEntry { SequenceNumber = 2, Operation = "Modify", FilePath = "..\\BepInEx\\plugins\\file2.dll" },
+                new FileChangeEntry { SequenceNumber = 3, Operation = "Delete", FilePath = "..\\BepInEx\\plugins\\file3.dll" }
+            ]
+        };
+        List<Regex> remoteExclusions = [];
+        List<Regex> localExclusions = [];
+
+        // Act
+        var (added, updated, removed) = await service.ApplyIncrementalChangesAsync(
+            changes, syncPaths, remoteExclusions, localExclusions);
+
+        // Assert
+        Assert.Single(added["..\\BepInEx\\plugins"]);
+        Assert.Single(updated["..\\BepInEx\\plugins"]);
+        Assert.Single(removed["..\\BepInEx\\plugins"]);
     }
 }

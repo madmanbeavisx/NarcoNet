@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NarcoNet.Models;
 using NarcoNet.Utilities;
 
@@ -107,9 +108,11 @@ public interface IClientSyncService
     /// <summary>
     ///     Apply incremental changes from the server changelog
     /// </summary>
-    Task<(SyncPathFileList added, SyncPathFileList updated, SyncPathFileList removed)> 
+    Task<(SyncPathFileList added, SyncPathFileList updated, SyncPathFileList removed)>
         ApplyIncrementalChangesAsync(
             ChangesResponse changesResponse,
             List<SyncPath> enabledSyncPaths,
+            List<Regex> remoteExclusions,
+            List<Regex> localExclusions,
             CancellationToken cancellationToken = default);
 }

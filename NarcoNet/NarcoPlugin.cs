@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 using BepInEx;
 using BepInEx.Bootstrap;
@@ -576,11 +577,14 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
 
         {
+            List<Regex> remoteExclusionRegex = exclusions.Select(Glob.Create).ToList();
+            List<Regex> localExclusionRegex = _localExclusions.Select(Glob.Create).ToList();
+
             Task<SyncPathModFiles> localModFilesTask = Sync.HashLocalFiles(
                 Directory.GetCurrentDirectory(),
                 EnabledSyncPaths,
-                exclusions.Select(Glob.Create).ToList(),
-                _localExclusions.Select(Glob.Create).ToList()
+                remoteExclusionRegex,
+                localExclusionRegex
             );
 
             yield return new WaitUntil(() => localModFilesTask.IsCompleted);
@@ -629,8 +633,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                         Logger.LogInfo($"Using incremental sync: {changes.Changes.Count} changes since last sync");
                         
                         // Apply incremental changes
-                        Task<(SyncPathFileList, SyncPathFileList, SyncPathFileList)> applyTask = 
-                            _syncService.ApplyIncrementalChangesAsync(changes, EnabledSyncPaths, _cts.Token);
+                        Task<(SyncPathFileList, SyncPathFileList, SyncPathFileList)> applyTask =
+                            _syncService.ApplyIncrementalChangesAsync(changes, EnabledSyncPaths,
+                                remoteExclusionRegex, localExclusionRegex, _cts.Token);
                         yield return new WaitUntil(() => applyTask.IsCompleted);
                         
                         if (!applyTask.IsFaulted)

@@ -1,6 +1,10 @@
 # Changelog
 
-## [1.0.3] - 2026/03/06
+## [1.0.5] - 2026/03/07
+
+  - FIXED: a bug where the local exclusions (client side excludes) were not
+    respected during the incremental sync (ie: exlusions only worked during the
+    first run but never during subsequent runs)
 
   - Added a dialog to allow client to keep files the server wants to delete while still
     accepting the update

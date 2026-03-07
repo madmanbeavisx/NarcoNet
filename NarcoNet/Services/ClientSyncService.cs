@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using BepInEx.Logging;
 using NarcoNet.Models;
 using NarcoNet.Utilities.Models;
@@ -445,6 +446,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         ApplyIncrementalChangesAsync(
             ChangesResponse changesResponse,
             List<SyncPath> enabledSyncPaths,
+            List<Regex> remoteExclusions,
+            List<Regex> localExclusions,
             CancellationToken cancellationToken = default)
     {
         logger.LogInfo($"Applying {changesResponse.Changes.Count} incremental changes from server");
@@ -457,18 +460,20 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         SyncPathFileList updatedFiles = enabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
         SyncPathFileList removedFiles = enabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
 
+        int excludedCount = 0;
+
         foreach (var change in changesResponse.Changes.OrderBy(c => c.SequenceNumber))
         {
             // Find which sync path this file belongs to
             // The file path from server includes the full path, need to match against sync path
             SyncPath? matchingSyncPath = null;
-            
+
             foreach (var sp in enabledSyncPaths)
             {
                 // Normalize paths for comparison
                 string normalizedSyncPath = sp.Path.Replace("/", "\\").TrimEnd('\\');
                 string normalizedFilePath = change.FilePath.Replace("/", "\\");
-                
+
                 // Check if file path starts with sync path (case insensitive)
                 if (normalizedFilePath.StartsWith(normalizedSyncPath, StringComparison.OrdinalIgnoreCase))
                 {
@@ -483,12 +488,27 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 // This handles cases where the file path doesn't exactly match the sync path prefix
                 logger.LogDebug($"No exact sync path match for '{change.FilePath}', adding to first enabled path");
                 matchingSyncPath = enabledSyncPaths.FirstOrDefault();
-                
+
                 if (matchingSyncPath == null)
                 {
                     logger.LogWarning($"No enabled sync paths available for file '{change.FilePath}'");
                     continue;
                 }
+            }
+
+            // Apply exclusions: remote exclusions always, local exclusions for non-enforced paths
+            if (Sync.IsExcluded(remoteExclusions, change.FilePath))
+            {
+                excludedCount++;
+                logger.LogDebug($"  x {change.FilePath} (excluded by remote exclusion)");
+                continue;
+            }
+
+            if (!matchingSyncPath.Enforced && Sync.IsExcluded(localExclusions, change.FilePath))
+            {
+                excludedCount++;
+                logger.LogDebug($"  x {change.FilePath} (excluded by local exclusion)");
+                continue;
             }
 
             switch (change.Operation)
@@ -514,7 +534,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         int totalUpdated = updatedFiles.Sum(kvp => kvp.Value.Count);
         int totalRemoved = removedFiles.Sum(kvp => kvp.Value.Count);
 
-        logger.LogInfo($"Changes: {totalAdded} added, {totalUpdated} updated, {totalRemoved} removed");
+        logger.LogInfo($"Changes: {totalAdded} added, {totalUpdated} updated, {totalRemoved} removed" +
+                       (excludedCount > 0 ? $" ({excludedCount} excluded)" : ""));
 
         return Task.FromResult((addedFiles, updatedFiles, removedFiles));
     }
