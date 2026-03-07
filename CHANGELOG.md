@@ -1,5 +1,8 @@
 # Changelog
 
+  - FIXED: the client downloaded excluded files before discarding them,
+    now it only downloads what it needs
+
   - FIXED: case sensitivity was not the same on server and client. Now both
     clients and servers will use case sensitive patterns.
 

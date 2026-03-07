@@ -662,6 +662,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                             if (!remoteHashesTask.IsFaulted)
                             {
                                 _remoteModFiles = remoteHashesTask.Result;
+                                FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
 
                                 // Verify enforced files exist locally; re-download missing ones
                                 VerifyLocalFiles(localModFiles);
@@ -693,6 +694,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     if (!remoteHashesTask.IsFaulted)
                     {
                         _remoteModFiles = remoteHashesTask.Result;
+                        FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
 
                         // Verify enforced files exist locally; re-download missing ones
                         VerifyLocalFiles(localModFiles);
@@ -721,6 +723,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     }
 
                     _remoteModFiles = remoteHashes;
+                    FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
                 }
                 catch (Exception e)
                 {
@@ -868,6 +871,38 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         if (missingCount > 0 || mismatchCount > 0)
         {
             Logger.LogInfo($"Local drift detected: {missingCount} missing, {mismatchCount} hash-mismatched files will be re-downloaded");
+        }
+    }
+
+    /// <summary>
+    ///     Removes excluded files from _remoteModFiles so they are never downloaded.
+    ///     Remote exclusions always apply; local exclusions apply only on non-enforced paths.
+    /// </summary>
+    private void FilterRemoteModFiles(List<Regex> remoteExclusions, List<Regex> localExclusions)
+    {
+        int removedCount = 0;
+
+        foreach (SyncPath syncPath in EnabledSyncPaths)
+        {
+            if (!_remoteModFiles.TryGetValue(syncPath.Path, out var files))
+                continue;
+
+            List<string> keysToRemove = files.Keys
+                .Where(filePath =>
+                    Sync.IsExcluded(remoteExclusions, filePath) ||
+                    (!syncPath.Enforced && Sync.IsExcluded(localExclusions, filePath)))
+                .ToList();
+
+            foreach (string key in keysToRemove)
+            {
+                files.Remove(key);
+                removedCount++;
+            }
+        }
+
+        if (removedCount > 0)
+        {
+            Logger.LogDebug($"Filtered {removedCount} excluded files from remote file list");
         }
     }
 
