@@ -75,7 +75,7 @@ public class ServerModule
         }
 
         // Use localPath if provided, otherwise use file (for backward compatibility)
-        string downloadPath = Path.Combine(path, localPath ?? file);
+        string downloadPath = Path.Combine(path, (localPath ?? file).Replace('\\', '/'));
 
         VFS.CreateDirectory(downloadPath.GetDirectory());
 

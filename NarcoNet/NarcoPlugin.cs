@@ -583,8 +583,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
 
         {
-            List<Regex> remoteExclusionRegex = exclusions.Select(Glob.Create).ToList();
-            List<Regex> localExclusionRegex = _localExclusions.Select(Glob.Create).ToList();
+            List<Regex> remoteExclusionRegex = exclusions.Select(Glob.CreateNoEnd).ToList();
+            List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
 
             Task<SyncPathModFiles> localModFilesTask = Sync.HashLocalFiles(
                 Directory.GetCurrentDirectory(),

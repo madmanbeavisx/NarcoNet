@@ -96,7 +96,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 {
                     try
                     {
-                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
+                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file.Replace('\\', '/'));
                         if (File.Exists(fullPath))
                         {
                             File.Delete(fullPath);
@@ -122,7 +122,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
+                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file.Replace('\\', '/'));
                     if (File.Exists(fullPath))
                     {
                         File.Delete(fullPath);
@@ -143,7 +143,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), dir);
+                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), dir.Replace('\\', '/'));
                     Directory.CreateDirectory(fullPath);
                 }
                 catch (Exception e)
@@ -204,8 +204,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                         // For restart-required files, download to PendingUpdates with normalized path
                         if (syncPath.RestartRequired)
                         {
-                            // Strip ..\ prefix for local storage in PendingUpdates
-                            string localPath = file.StartsWith("..\\", StringComparison.OrdinalIgnoreCase)
+                            // Strip ..\ or ../ prefix for local storage in PendingUpdates
+                            string localPath = file.StartsWith("..\\", StringComparison.OrdinalIgnoreCase) || file.StartsWith("../", StringComparison.OrdinalIgnoreCase)
                                 ? file.Substring(3)
                                 : file;
 
@@ -386,10 +386,10 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         {
             foreach (string file in addedFiles[syncPath.Path].Concat(updatedFiles[syncPath.Path]))
             {
-                // File paths contain ..\ because they're relative to NarcoNet_Data
+                // File paths contain ..\ or ../ because they're relative to NarcoNet_Data
                 // Source is relative to PendingUpdates, Destination is relative to game root
-                // Both need the ..\ stripped since updater works from game root
-                string normalizedPath = file.StartsWith("..\\", StringComparison.OrdinalIgnoreCase)
+                // Both need the ..\ or ../ stripped since updater works from game root
+                string normalizedPath = file.StartsWith("..\\", StringComparison.OrdinalIgnoreCase) || file.StartsWith("../", StringComparison.OrdinalIgnoreCase)
                     ? file.Substring(3)
                     : file;
 
@@ -500,9 +500,9 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
 
             foreach (var sp in enabledSyncPaths)
             {
-                // Normalize paths for comparison
-                string normalizedSyncPath = sp.Path.Replace("/", "\\").TrimEnd('\\');
-                string normalizedFilePath = change.FilePath.Replace("/", "\\");
+                // Normalize to forward slashes (works on all platforms)
+                string normalizedSyncPath = sp.Path.Replace("\\", "/").TrimEnd('/');
+                string normalizedFilePath = change.FilePath.Replace("\\", "/");
 
                 // Check if file path starts with sync path (case insensitive)
                 if (normalizedFilePath.StartsWith(normalizedSyncPath, StringComparison.OrdinalIgnoreCase))

@@ -172,7 +172,7 @@ public static class Sync
         foreach (SyncPath syncPath in syncPaths)
         {
             string narcoNetDataPath = Path.Combine(basePath, "NarcoNet_Data");
-            string path = Path.GetFullPath(Path.Combine(narcoNetDataPath, syncPath.Path));
+            string path = Path.GetFullPath(Path.Combine(narcoNetDataPath, syncPath.Path.Replace('\\', '/')));
 
             List<Regex> exclusionsToUse = [.. remoteExclusions, .. (syncPath.Enforced ? [] : localExclusions)];
             results[syncPath.Path] = (
