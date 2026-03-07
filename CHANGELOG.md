@@ -1,5 +1,8 @@
 # Changelog
 
+
+## [1.0.7] - 2026/03/07
+
   - FIXED: headless openend exclusion file and locked it while running.
   - FIXED: headless reformatted exclusion file when it should only read it.
 
