@@ -147,11 +147,18 @@ public class NarcoNetHttpListener(
                 await context.Response.WriteAsync("NarcoNet: Unknown route");
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Client disconnected — already logged by the specific handler
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Error handling request [{Method} {Path}]", context.Request.Method, context.Request.Path);
-            context.Response.StatusCode = 500;
-            await context.Response.WriteAsync($"NarcoNet: Error handling [{context.Request.Method} {context.Request.Path}]:\n{ex}");
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = 500;
+                await context.Response.WriteAsync($"NarcoNet: Error handling [{context.Request.Method} {context.Request.Path}]:\n{ex}");
+            }
         }
     }
 
@@ -382,6 +389,11 @@ public class NarcoNetHttpListener(
             await using FileStream fileStream = new(sanitizedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
             await fileStream.CopyToAsync(context.Response.Body, context.RequestAborted);
         }
+        catch (OperationCanceledException)
+        {
+            // Client disconnected mid-transfer — not a server error
+            logger.LogDebug("Client {ClientIp} disconnected while downloading '{FilePath}'", clientIp, filePath);
+        }
         catch (UnauthorizedAccessException ex)
         {
             context.Response.StatusCode = 400;
@@ -390,8 +402,11 @@ public class NarcoNetHttpListener(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error reading file '{FilePath}'", filePath);
-            context.Response.StatusCode = 500;
-            await context.Response.WriteAsync($"NarcoNet: Error reading '{filePath}'\n{ex}");
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = 500;
+                await context.Response.WriteAsync($"NarcoNet: Error reading '{filePath}'\n{ex}");
+            }
         }
     }
 }

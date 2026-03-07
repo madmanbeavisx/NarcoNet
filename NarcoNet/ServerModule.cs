@@ -74,10 +74,9 @@ public class ServerModule(Version pluginVersion)
                 {
                     using (HttpClient client = new())
                     {
-                        if (retryCount > 0)
-                        {
-                            client.Timeout = TimeSpan.FromMinutes(3 * retryCount);
-                        }
+                        // No blanket timeout — large files (1GB+) can legitimately take
+                        // a long time to stream. Per-read activity timeout below handles stalls.
+                        client.Timeout = Timeout.InfiniteTimeSpan;
 
                         // URL-encode the file path to preserve ../ and other special characters
                         string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
@@ -85,7 +84,22 @@ public class ServerModule(Version pluginVersion)
                                await client.GetStreamAsync($"{RequestHandler.Host}/narconet/fetch/{encodedPath}"))
                         using (FileStream filestream = new(downloadPath, FileMode.Create))
                         {
-                            await responseStream.CopyToAsync(filestream, 81920, cancellationToken);
+                            // Manual read loop with per-read activity timeout (30s).
+                            // If no data arrives for 30s the download is considered stalled.
+                            byte[] buffer = new byte[81920];
+                            int bytesRead;
+                            do
+                            {
+                                using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                                {
+                                    readCts.CancelAfter(TimeSpan.FromSeconds(30));
+                                    bytesRead = await responseStream.ReadAsync(buffer, 0, buffer.Length, readCts.Token);
+                                }
+                                if (bytesRead > 0)
+                                {
+                                    await filestream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
+                                }
+                            } while (bytesRead > 0);
                         }
 
                         return;

@@ -1,5 +1,8 @@
 # Changelog
 
+  - FIXED: client had a fixed timeout even if data was flowing thus being unable
+    to successfully download big files (hollywoodfx 1.2Gb)
+
 ## [1.0.6] - 2026/03/07
 
   - CHANGED: Added a FileSystemWatcher to pickup file changes while server is
