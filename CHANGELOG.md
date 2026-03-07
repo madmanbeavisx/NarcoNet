@@ -1,5 +1,7 @@
 # Changelog
 
+## [1.0.9] - 2026/03/07
+
   - FIXED: use a shared HttpClient to avoid the overhead between small files
   - ADDED: GZip compression
   - CHANGED: 64 KB FileStream buffer instead of 4 KB for less IO overhead on
