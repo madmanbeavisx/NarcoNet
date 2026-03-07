@@ -144,11 +144,11 @@ public static class Sync
 
         return Directory
             .GetFiles(directory, "*", SearchOption.TopDirectoryOnly)
-            .Where(file => !IsExcluded(exclusions, file.Replace($"{basePath}\\", "")))
+            .Where(file => !IsExcluded(exclusions, file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "")))
             .Concat(
                 Directory
                     .GetDirectories(directory, "*", SearchOption.TopDirectoryOnly)
-                    .Where(subDir => !IsExcluded(exclusions, subDir.Replace($"{basePath}\\", "")))
+                    .Where(subDir => !IsExcluded(exclusions, subDir.Replace($"{basePath}{Path.DirectorySeparatorChar}", "")))
                     .SelectMany(subDir => Directory.GetFileSystemEntries(subDir).Length == 0
                         ? [subDir]
                         : GetFilesInDirectory(basePath, subDir, exclusions))
@@ -190,8 +190,8 @@ public static class Sync
                                 // Convert absolute path back to relative path matching syncPath.Path format
                                 // Replace the game root path with empty string, then prepend ".."
                                 // e.g., C:\SPT\BepInEx\plugins\file.dll -> ..\\BepInEx\\plugins\\file.dll
-                                string pathFromGameRoot = file.Replace($"{basePath}\\", "");
-                                string relativePath = "..\\" + pathFromGameRoot;
+                                string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
+                                string relativePath = "..\\" + pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '\\');
                                 return new KeyValuePair<string, ModFile>(relativePath, modFile);
                             }
                         )

@@ -1,5 +1,8 @@
 # Changelog
 
+  - FIXED: Normalized path management to avoid Linux clients (headless or other)
+    to redownload all files because of "different path".
+
 ## [1.0.8] - 2026/03/07
 
   - ADDED: a file progress bar to see bytes flowing and make sure something
