@@ -1,5 +1,8 @@
 # Changelog
 
+  - FIXED: headless openend exclusion file and locked it while running.
+  - FIXED: headless reformatted exclusion file when it should only read it.
+
   - FIXED: client had a fixed timeout even if data was flowing thus being unable
     to successfully download big files (hollywoodfx 1.2Gb)
 

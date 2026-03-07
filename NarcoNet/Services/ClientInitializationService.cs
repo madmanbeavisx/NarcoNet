@@ -54,18 +54,19 @@ public class ClientInitializationService : IClientInitializationService
     /// <inheritdoc/>
     public List<string> LoadLocalExclusions(string localExclusionsPath, bool isHeadless, List<string>? defaultExclusions)
     {
-        // Create defaults for headless if file doesn't exist
-        if (isHeadless && !VFS.Exists(localExclusionsPath) && defaultExclusions != null)
+        if (!File.Exists(localExclusionsPath))
         {
-            VFS.WriteTextFile(localExclusionsPath, Json.Serialize(defaultExclusions));
+            // Auto-create defaults for headless clients so users have a template to edit
+            if (isHeadless && defaultExclusions != null)
+            {
+                File.WriteAllText(localExclusionsPath, Json.Serialize(defaultExclusions));
+            }
+
+            return defaultExclusions ?? [];
         }
 
-        if (!VFS.Exists(localExclusionsPath))
-        {
-            return [];
-        }
-
-        string json = VFS.ReadTextFile(localExclusionsPath);
+        // Read-only: never rewrite/reformat the user's file
+        string json = File.ReadAllText(localExclusionsPath);
         return Json.Deserialize<List<string>>(json);
     }
 
