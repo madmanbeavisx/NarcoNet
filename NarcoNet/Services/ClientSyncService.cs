@@ -67,6 +67,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         bool deleteRemovedFiles,
         string pendingUpdatesDir,
         IProgress<(int current, int total)> progress,
+        IProgress<(long current, long total)> byteProgress,
         CancellationToken cancellationToken)
     {
         if (!Directory.Exists(pendingUpdatesDir))
@@ -172,11 +173,34 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         }
 #endif
 
+        // Aggregate byte progress counters shared across all concurrent downloads
+        long bytesDownloaded = 0;
+        long bytesTotal = 0;
+
         List<Task> downloadTasks = enabledSyncPaths
             .SelectMany(syncPath =>
                 filesToDownload.TryGetValue(syncPath.Path, out List<string>? pathFilesToDownload)
                     ? pathFilesToDownload.Select(file =>
                     {
+                        // Per-file byte progress that aggregates into the shared counters
+                        bool fileSizeRegistered = false;
+                        long previousBytes = 0;
+                        var fileByteProgress = new Progress<(long bytesDownloaded, long totalBytes)>(p =>
+                        {
+                            if (!fileSizeRegistered)
+                            {
+                                fileSizeRegistered = true;
+                                Interlocked.Add(ref bytesTotal, p.totalBytes);
+                            }
+                            long delta = p.bytesDownloaded - previousBytes;
+                            previousBytes = p.bytesDownloaded;
+                            if (delta > 0)
+                            {
+                                Interlocked.Add(ref bytesDownloaded, delta);
+                            }
+                            byteProgress.Report((Interlocked.Read(ref bytesDownloaded), Interlocked.Read(ref bytesTotal)));
+                        });
+
                         // For restart-required files, download to PendingUpdates with normalized path
                         if (syncPath.RestartRequired)
                         {
@@ -191,7 +215,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                                 pendingUpdatesDir,
                                 limiter,
                                 cancellationToken,
-                                localPath
+                                localPath,
+                                fileByteProgress
                             );
                         }
 
@@ -200,7 +225,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             file,
                             Directory.GetCurrentDirectory(),
                             limiter,
-                            cancellationToken
+                            cancellationToken,
+                            byteProgress: fileByteProgress
                         );
                     })
                     : []
@@ -209,6 +235,9 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
 
         int totalDownloadCount = downloadTasks.Count;
         var downloadCount = 0;
+
+        // Report initial progress so the UI shows the total immediately
+        progress.Report((0, totalDownloadCount));
 
         // Download files with progress reporting
         while (downloadTasks.Count > 0 && !cancellationToken.IsCancellationRequested)

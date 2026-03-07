@@ -328,6 +328,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 Required.Count != 0 || NoRestart.Count != 0 ? null : () => Task.Run(CancelUpdatingMods));
         });
 
+        Progress<(long current, long total)> byteProgress = new(p =>
+        {
+            _uiService.UpdateByteProgress(p.current, p.total);
+        });
+
         try
         {
             await _syncService.SyncModsAsync(
@@ -339,6 +344,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 _configService.DeleteRemovedFiles.Value,
                 PendingUpdatesDir,
                 progress,
+                byteProgress,
                 _cts.Token
             );
 

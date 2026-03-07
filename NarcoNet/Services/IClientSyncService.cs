@@ -37,6 +37,7 @@ public interface IClientSyncService
         bool deleteRemovedFiles,
         string pendingUpdatesDir,
         IProgress<(int current, int total)> progress,
+        IProgress<(long current, long total)> byteProgress,
         CancellationToken cancellationToken);
 
     /// <summary>

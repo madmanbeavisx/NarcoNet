@@ -26,6 +26,11 @@ public interface IClientUIService
     void UpdateProgress(int current, int total, Action? onCancel);
 
     /// <summary>
+    ///     Updates the aggregate byte-level download progress
+    /// </summary>
+    void UpdateByteProgress(long current, long total);
+
+    /// <summary>
     ///     Hides the progress window
     /// </summary>
     void HideProgressWindow();

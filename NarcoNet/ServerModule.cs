@@ -51,7 +51,7 @@ public class ServerModule(Version pluginVersion)
         }
     }
 
-    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, string? localPath = null)
+    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, string? localPath = null, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null)
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -80,13 +80,25 @@ public class ServerModule(Version pluginVersion)
 
                         // URL-encode the file path to preserve ../ and other special characters
                         string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
-                        using (Stream responseStream =
-                               await client.GetStreamAsync($"{RequestHandler.Host}/narconet/fetch/{encodedPath}"))
-                        using (FileStream filestream = new(downloadPath, FileMode.Create))
+
+                        // Use SendAsync with ResponseHeadersRead to get Content-Length before streaming
+                        using var request = new HttpRequestMessage(HttpMethod.Get, $"{RequestHandler.Host}/narconet/fetch/{encodedPath}");
+                        using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                        response.EnsureSuccessStatusCode();
+
+                        long totalBytes = response.Content.Headers.ContentLength ?? -1;
+                        if (byteProgress != null && totalBytes > 0)
+                        {
+                            byteProgress.Report((0, totalBytes));
+                        }
+
+                        using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                        using (FileStream filestream = new(downloadPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
                         {
                             // Manual read loop with per-read activity timeout (30s).
                             // If no data arrives for 30s the download is considered stalled.
                             byte[] buffer = new byte[81920];
+                            long bytesDownloaded = 0;
                             int bytesRead;
                             do
                             {
@@ -98,6 +110,11 @@ public class ServerModule(Version pluginVersion)
                                 if (bytesRead > 0)
                                 {
                                     await filestream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
+                                    bytesDownloaded += bytesRead;
+                                    if (byteProgress != null && totalBytes > 0)
+                                    {
+                                        byteProgress.Report((bytesDownloaded, totalBytes));
+                                    }
                                 }
                             } while (bytesRead > 0);
                         }

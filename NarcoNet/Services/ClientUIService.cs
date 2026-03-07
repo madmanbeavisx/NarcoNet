@@ -27,6 +27,8 @@ public class ClientUIService : IClientUIService
 
     private int _downloadCount;
     private int _totalDownloadCount;
+    private long _bytesDownloaded;
+    private long _bytesTotal;
     private Action? _currentCancelAction;
     private Action<bool>? _currentAcceptAction;
     private Action? _currentSkipAction;
@@ -64,6 +66,13 @@ public class ClientUIService : IClientUIService
         _downloadCount = current;
         _totalDownloadCount = total;
         _currentCancelAction = onCancel;
+    }
+
+    /// <inheritdoc/>
+    public void UpdateByteProgress(long current, long total)
+    {
+        _bytesDownloaded = current;
+        _bytesTotal = total;
     }
 
     /// <inheritdoc/>
@@ -110,7 +119,7 @@ public class ClientUIService : IClientUIService
 
         if (_progressWindow.Active)
         {
-            _progressWindow.Draw(_downloadCount, _totalDownloadCount, _currentCancelAction);
+            _progressWindow.Draw(_downloadCount, _totalDownloadCount, _bytesDownloaded, _bytesTotal, _currentCancelAction);
         }
 
         if (_updateWindow.Active && _currentAcceptAction != null)

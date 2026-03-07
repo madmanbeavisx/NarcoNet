@@ -12,6 +12,10 @@ public static class GlobMatcher
     /// </summary>
     private static string GlobToRegex(string glob)
     {
+        // A trailing / means "this directory and everything in it"
+        if (glob.EndsWith("/"))
+            glob += "**";
+
         string pattern = glob
             .Replace(".", "\\.")
             .Replace("**/", "(.+/)?")

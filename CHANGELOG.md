@@ -1,5 +1,10 @@
 # Changelog
 
+  - ADDED: a file progress bar to see bytes flowing and make sure something
+    is being transfered.
+
+  - CHANGED: exclusion patterns to allow writing dir as "dir/" omitting the "**"
+    at the end.
 
 ## [1.0.7] - 2026/03/07
 
