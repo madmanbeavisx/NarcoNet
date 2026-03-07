@@ -1,5 +1,7 @@
 # Changelog
 
+## [1.0.8] - 2026/03/07
+
   - ADDED: a file progress bar to see bytes flowing and make sure something
     is being transfered.
 
