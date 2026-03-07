@@ -1,5 +1,9 @@
 # Changelog
 
+  - CHANGED: server now always hashes the files without taking into account
+    the size or timestamp. This is a tradeoff of some startup speed vs being
+    certain we are 100% correct. I prefer 100% correct vs speed :p
+
   - FIXED: the client downloaded excluded files before discarding them,
     now it only downloads what it needs
 

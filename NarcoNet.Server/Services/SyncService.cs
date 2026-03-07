@@ -337,11 +337,10 @@ public class SyncService
     /// <summary>
     ///     Detect changes between old and new snapshots, generating changelog entries
     /// </summary>
-    private async Task<List<FileChangeEntry>> DetectChangesAsync(
+    private List<FileChangeEntry> DetectChanges(
         FileSystemSnapshot? oldSnapshot,
         FileSystemSnapshot newSnapshot,
-        long startSequence,
-        CancellationToken cancellationToken = default)
+        long startSequence)
     {
         List<FileChangeEntry> changes = [];
         long currentSequence = startSequence;
@@ -360,41 +359,30 @@ public class SyncService
             if (!oldFiles.TryGetValue(filePath, out FileMetadata? oldMetadata))
             {
                 // File was added
-                string hash = await HashSingleFileAsync(filePath, cancellationToken);
                 changes.Add(new FileChangeEntry
                 {
                     SequenceNumber = ++currentSequence,
                     Operation = ChangeOperation.Add,
                     FilePath = filePath,
-                    Hash = hash,
+                    Hash = newMetadata.Hash,
                     Timestamp = DateTime.UtcNow,
                     FileSize = newMetadata.Size,
                     LastModified = newMetadata.LastModified
                 });
             }
-            else
+            else if (newMetadata.Hash != oldMetadata.Hash)
             {
-                // Check if file was modified (compare size and timestamp)
-                if (oldMetadata.Size != newMetadata.Size || 
-                    oldMetadata.LastModified != newMetadata.LastModified)
+                // Hash differs — file was modified
+                changes.Add(new FileChangeEntry
                 {
-                    string hash = await HashSingleFileAsync(filePath, cancellationToken);
-                    
-                    // Only add to changelog if hash actually changed
-                    if (hash != oldMetadata.Hash)
-                    {
-                        changes.Add(new FileChangeEntry
-                        {
-                            SequenceNumber = ++currentSequence,
-                            Operation = ChangeOperation.Modify,
-                            FilePath = filePath,
-                            Hash = hash,
-                            Timestamp = DateTime.UtcNow,
-                            FileSize = newMetadata.Size,
-                            LastModified = newMetadata.LastModified
-                        });
-                    }
-                }
+                    SequenceNumber = ++currentSequence,
+                    Operation = ChangeOperation.Modify,
+                    FilePath = filePath,
+                    Hash = newMetadata.Hash,
+                    Timestamp = DateTime.UtcNow,
+                    FileSize = newMetadata.Size,
+                    LastModified = newMetadata.LastModified
+                });
             }
         }
 
@@ -425,30 +413,6 @@ public class SyncService
     }
 
     /// <summary>
-    ///     Hash a single file by its relative path
-    /// </summary>
-    private async Task<string> HashSingleFileAsync(string relativePath, CancellationToken cancellationToken = default)
-    {
-        string baseDir = Directory.GetCurrentDirectory();
-        string fullPath = Path.Combine(baseDir, relativePath);
-
-        if (!File.Exists(fullPath))
-        {
-            return "";
-        }
-
-        await _limiter.WaitAsync(cancellationToken);
-        try
-        {
-            return await ImoHash.HashFile(fullPath);
-        }
-        finally
-        {
-            _limiter.Release();
-        }
-    }
-
-    /// <summary>
     ///     Detect and log all file changes since last server run (called on startup)
     /// </summary>
     public async Task DetectStartupChangesAsync(
@@ -466,22 +430,20 @@ public class SyncService
         FileChangeLog changeLog = await _changeLogService.LoadChangeLogAsync(cancellationToken);
         FileSystemSnapshot? lastSnapshot = await _changeLogService.LoadSnapshotAsync(cancellationToken);
 
-        // Build current snapshot. Hash all files on first startup (no previous snapshot)
-        // to establish a correct baseline. On subsequent startups, only hash changed files.
-        bool isFirstStartup = lastSnapshot == null;
+        // Always hash all files on startup to detect changes reliably,
+        // even when file size and timestamp are preserved (e.g. extracted from archives).
         FileSystemSnapshot currentSnapshot = await BuildSnapshotAsync(
             syncPaths,
             config,
             changeLog.CurrentSequence,
-            computeHashes: isFirstStartup,
+            computeHashes: true,
             cancellationToken);
 
         // Detect changes between snapshots
-        List<FileChangeEntry> changes = await DetectChangesAsync(
+        List<FileChangeEntry> changes = DetectChanges(
             lastSnapshot,
             currentSnapshot,
-            changeLog.CurrentSequence,
-            cancellationToken);
+            changeLog.CurrentSequence);
 
         if (changes.Count > 0)
         {
@@ -497,30 +459,7 @@ public class SyncService
             // Append changes to changelog
             await _changeLogService.AppendChangesAsync(changes, cancellationToken);
 
-            // Update snapshot with hashes for changed files
-            foreach (var change in changes.Where(c => c.Operation != ChangeOperation.Delete))
-            {
-                if (currentSnapshot.Files.TryGetValue(change.FilePath, out FileMetadata? metadata))
-                {
-                    currentSnapshot.Files[change.FilePath] = metadata with { Hash = change.Hash };
-                }
-            }
-
-            // Carry forward hashes from old snapshot for unchanged files
-            if (lastSnapshot != null)
-            {
-                foreach (var (filePath, metadata) in currentSnapshot.Files)
-                {
-                    if (string.IsNullOrEmpty(metadata.Hash) &&
-                        lastSnapshot.Files.TryGetValue(filePath, out FileMetadata? oldMetadata) &&
-                        !string.IsNullOrEmpty(oldMetadata.Hash) &&
-                        metadata.Size == oldMetadata.Size &&
-                        metadata.LastModified == oldMetadata.LastModified)
-                    {
-                        currentSnapshot.Files[filePath] = metadata with { Hash = oldMetadata.Hash };
-                    }
-                }
-            }
+            // No need to update snapshot — all hashes were computed during BuildSnapshotAsync
         }
         else
         {
