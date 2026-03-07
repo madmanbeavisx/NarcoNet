@@ -26,7 +26,7 @@ public static class GlobMatcher
     /// </summary>
     public static bool Matches(string path, string globPattern)
     {
-        Regex regex = new(GlobToRegex(globPattern), RegexOptions.IgnoreCase);
+        Regex regex = new(GlobToRegex(globPattern));
         return regex.IsMatch(path);
     }
 

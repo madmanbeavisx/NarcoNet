@@ -1,5 +1,8 @@
 # Changelog
 
+  - FIXED: case sensitivity was not the same on server and client. Now both
+    clients and servers will use case sensitive patterns.
+
 ## [1.0.5] - 2026/03/07
 
   - FIXED: a bug where the local exclusions (client side excludes) were not
