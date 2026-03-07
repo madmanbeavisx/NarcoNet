@@ -1,0 +1,8 @@
+<linker>
+  <!-- Preserve types deserialized by Newtonsoft.Json (reflection-based) -->
+  <assembly fullname="NarcoNet.Utilities">
+    <type fullname="NarcoNet.Utilities.Models.UpdateManifest" preserve="all" />
+    <type fullname="NarcoNet.Utilities.Models.UpdateOperation" preserve="all" />
+    <type fullname="NarcoNet.Utilities.Models.OperationType" preserve="all" />
+  </assembly>
+</linker>

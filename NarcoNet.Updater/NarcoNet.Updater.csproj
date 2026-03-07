@@ -9,6 +9,21 @@
         <Version>1.0.0</Version>
     </PropertyGroup>
 
+    <!-- Size optimizations for self-contained publish -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+        <PublishTrimmed>true</PublishTrimmed>
+        <TrimMode>full</TrimMode>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <DebugType>none</DebugType>
+        <DebugSymbols>false</DebugSymbols>
+        <!-- Newtonsoft.Json trim warnings are safe: deserialized types preserved via TrimmerRoots.xml -->
+        <NoWarn>$(NoWarn);IL2026;IL2104</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
+    </ItemGroup>
+
     <ItemGroup>
         <PackageReference Remove="NarcoNet.GameReferences" />
         <PackageReference Remove="Microsoft.NETFramework.ReferenceAssemblies.net472" />
