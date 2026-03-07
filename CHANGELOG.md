@@ -1,5 +1,10 @@
 # Changelog
 
+  - FIXED: use a shared HttpClient to avoid the overhead between small files
+  - ADDED: GZip compression
+  - CHANGED: 64 KB FileStream buffer instead of 4 KB for less IO overhead on
+    the server
+
   - FIXED: Normalized path management to avoid Linux clients (headless or other)
     to redownload all files because of "different path".
 

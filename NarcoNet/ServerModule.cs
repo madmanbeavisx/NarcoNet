@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 
 using NarcoNet.Models;
@@ -11,19 +12,34 @@ namespace NarcoNet;
 /// <summary>
 ///     Handles communication with the NarcoNet server
 /// </summary>
-public class ServerModule(Version pluginVersion)
+public class ServerModule
 {
+    private readonly HttpClient _httpClient;
+
+    public ServerModule(Version pluginVersion)
+    {
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        };
+        _httpClient = new HttpClient(handler)
+        {
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+        _httpClient.DefaultRequestHeaders.Add("narconet-version", pluginVersion.ToString());
+    }
+
     private async Task<string> GetJsonTask(string jsonPath)
     {
         try
         {
-            using HttpClient client = new();
-            client.DefaultRequestHeaders.Add("narconet-version", pluginVersion.ToString());
-            client.Timeout = TimeSpan.FromMinutes(3);
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 #if NARCONET_DEBUG_LOGGING
             NarcoPlugin.Logger.LogDebug($"GetJsonTask: Requesting {RequestHandler.Host}{jsonPath}");
 #endif
-            string jsonResponse = await client.GetStringAsync($"{RequestHandler.Host}{jsonPath}");
+            HttpResponseMessage response = await _httpClient.GetAsync($"{RequestHandler.Host}{jsonPath}", cts.Token);
+            response.EnsureSuccessStatusCode();
+            string jsonResponse = await response.Content.ReadAsStringAsync();
             return jsonResponse;
         }
         catch (Exception e)
@@ -72,55 +88,60 @@ public class ServerModule(Version pluginVersion)
             {
                 try
                 {
-                    using (HttpClient client = new())
+                    // URL-encode the file path to preserve ../ and other special characters
+                    string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
+
+                    // Use SendAsync with ResponseHeadersRead to get headers before streaming
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"{RequestHandler.Host}/narconet/fetch/{encodedPath}");
+                    using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    response.EnsureSuccessStatusCode();
+
+                    // Prefer X-Uncompressed-Length (sent by server for gzip responses) for
+                    // accurate progress; fall back to Content-Length for uncompressed responses.
+                    long totalBytes = -1;
+                    if (response.Headers.TryGetValues("X-Uncompressed-Length", out var uncompressedValues) &&
+                        long.TryParse(uncompressedValues.FirstOrDefault(), out long uncompressedLength))
                     {
-                        // No blanket timeout — large files (1GB+) can legitimately take
-                        // a long time to stream. Per-read activity timeout below handles stalls.
-                        client.Timeout = Timeout.InfiniteTimeSpan;
-
-                        // URL-encode the file path to preserve ../ and other special characters
-                        string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
-
-                        // Use SendAsync with ResponseHeadersRead to get Content-Length before streaming
-                        using var request = new HttpRequestMessage(HttpMethod.Get, $"{RequestHandler.Host}/narconet/fetch/{encodedPath}");
-                        using HttpResponseMessage response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                        response.EnsureSuccessStatusCode();
-
-                        long totalBytes = response.Content.Headers.ContentLength ?? -1;
-                        if (byteProgress != null && totalBytes > 0)
-                        {
-                            byteProgress.Report((0, totalBytes));
-                        }
-
-                        using (Stream responseStream = await response.Content.ReadAsStreamAsync())
-                        using (FileStream filestream = new(downloadPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
-                        {
-                            // Manual read loop with per-read activity timeout (30s).
-                            // If no data arrives for 30s the download is considered stalled.
-                            byte[] buffer = new byte[81920];
-                            long bytesDownloaded = 0;
-                            int bytesRead;
-                            do
-                            {
-                                using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
-                                {
-                                    readCts.CancelAfter(TimeSpan.FromSeconds(30));
-                                    bytesRead = await responseStream.ReadAsync(buffer, 0, buffer.Length, readCts.Token);
-                                }
-                                if (bytesRead > 0)
-                                {
-                                    await filestream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
-                                    bytesDownloaded += bytesRead;
-                                    if (byteProgress != null && totalBytes > 0)
-                                    {
-                                        byteProgress.Report((bytesDownloaded, totalBytes));
-                                    }
-                                }
-                            } while (bytesRead > 0);
-                        }
-
-                        return;
+                        totalBytes = uncompressedLength;
                     }
+                    else
+                    {
+                        totalBytes = response.Content.Headers.ContentLength ?? -1;
+                    }
+
+                    if (byteProgress != null && totalBytes > 0)
+                    {
+                        byteProgress.Report((0, totalBytes));
+                    }
+
+                    using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                    using (FileStream filestream = new(downloadPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+                    {
+                        // Manual read loop with per-read activity timeout (30s).
+                        // If no data arrives for 30s the download is considered stalled.
+                        byte[] buffer = new byte[81920];
+                        long bytesDownloaded = 0;
+                        int bytesRead;
+                        do
+                        {
+                            using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                            {
+                                readCts.CancelAfter(TimeSpan.FromSeconds(30));
+                                bytesRead = await responseStream.ReadAsync(buffer, 0, buffer.Length, readCts.Token);
+                            }
+                            if (bytesRead > 0)
+                            {
+                                await filestream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
+                                bytesDownloaded += bytesRead;
+                                if (byteProgress != null && totalBytes > 0)
+                                {
+                                    byteProgress.Report((bytesDownloaded, totalBytes));
+                                }
+                            }
+                        } while (bytesRead > 0);
+                    }
+
+                    return;
                 }
                 catch (Exception e)
                 {

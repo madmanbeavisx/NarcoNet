@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Http;
@@ -381,13 +382,29 @@ public class NarcoNetHttpListener(
             logger.LogInformation("Serving file '{FilePath}' ({FileSize} bytes) to {ClientIp}",
                 filePath, fileInfo.Length, clientIp);
 
-            context.Response.Headers["Accept-Ranges"] = "bytes";
             context.Response.ContentType = mimeType;
-            context.Response.ContentLength = fileInfo.Length;
             context.Response.StatusCode = 200;
 
-            await using FileStream fileStream = new(sanitizedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, true);
-            await fileStream.CopyToAsync(context.Response.Body, context.RequestAborted);
+            bool useGzip = context.Request.Headers.AcceptEncoding.ToString().Contains("gzip", StringComparison.OrdinalIgnoreCase);
+
+            await using FileStream fileStream = new(sanitizedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+
+            if (useGzip)
+            {
+                context.Response.Headers.ContentEncoding = "gzip";
+                context.Response.Headers["X-Uncompressed-Length"] = fileInfo.Length.ToString();
+                // Content-Length omitted — compressed size unknown ahead of time (chunked transfer)
+
+                await using var gzipStream = new GZipStream(context.Response.Body, CompressionLevel.Fastest, leaveOpen: true);
+                await fileStream.CopyToAsync(gzipStream, 65536, context.RequestAborted);
+            }
+            else
+            {
+                context.Response.Headers["Accept-Ranges"] = "bytes";
+                context.Response.ContentLength = fileInfo.Length;
+
+                await fileStream.CopyToAsync(context.Response.Body, 65536, context.RequestAborted);
+            }
         }
         catch (OperationCanceledException)
         {
