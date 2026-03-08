@@ -19,38 +19,10 @@ public static class NarcoNetConstants
     public const string PendingUpdatesDirectoryName = "PendingUpdates";
     public const string LogFileName = "NarcoNet.log";
     public const string RemovedFilesFileName = "RemovedFiles.json";
-    public const string UpdateManifestFileName = "UpdateManifest.json";
     public const string PreviousSyncFileName = "PreviousSync.json";
-
-    // Updater
-    public const string UpdaterExecutableName = "NarcoNet.Updater.exe";
 
     // Logging Prefixes
     public const string LogPrefix = "[MadManBeavis-NarcoNet]";
-    public const string UpdaterLogPrefix = "[MadManBeavis-NarcoNet Updater]";
-
-    // UI Messages
-    public static class Messages
-    {
-        public const string UpdateRequired = "New shipment arrived! Update required, compadre.";
-        public const string UpdateOptional = "Fresh merchandise available - update when you're ready, amigo.";
-        public const string UpdateInProgress = "The courier is making deliveries...";
-        public const string UpdateComplete = "Delivery complete! The goods are stocked and ready.";
-        public const string UpdateFailed = "The shipment got intercepted - delivery failed!";
-        public const string UpdateCancelled = "Delivery cancelled - keeping the old inventory.";
-
-        public const string WaitingForTarkovClose = "Waiting for the client to close shop...";
-        public const string CopyingFiles = "Unloading the merchandise from the truck...";
-        public const string DeletingFiles = "Clearing out the old product...";
-
-        public const string ErrorTarkovNotFound =
-            "Can't find the operation base (EscapeFromTarkov.exe)! Make sure you're in the SPT territory, jefe!";
-
-        public const string ErrorDataDirectoryNotFound =
-            "The stash house (NarcoNet_Data) is missing! Run the BepInEx plugin first to set up the safe house!";
-
-        public const string ErrorInvalidPid = "Invalid client ID provided - the courier is confused!";
-    }
 
     // URLs (for future updates/downloads)
     public static class Urls

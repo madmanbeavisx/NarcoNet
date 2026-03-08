@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using BepInEx.Logging;
 using NarcoNet.Models;
-using NarcoNet.Utilities.Models;
 using NarcoNet.Utilities;
 using SPT.Common.Utils;
 
@@ -340,82 +339,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         {
             VFS.WriteTextFile(RemovedFilesPath, Json.Serialize(removedFiles.SelectMany(kvp => kvp.Value).ToList()));
         }
-    }
-
-    /// <summary>
-    ///     Writes an update manifest for the updater exe to process
-    /// </summary>
-    public void WriteUpdateManifest(
-        SyncPathFileList addedFiles,
-        SyncPathFileList updatedFiles,
-        SyncPathFileList directoriesToCreate,
-        SyncPathFileList removedFiles,
-        List<SyncPath> enabledSyncPaths,
-        bool deleteRemovedFiles,
-        string pendingUpdatesDir,
-        SyncPathModFiles remoteModFiles)
-    {
-        UpdateManifest manifest = new()
-        {
-            RemoteSyncData = remoteModFiles.ToDictionary(
-                kvp => kvp.Key,
-                kvp => kvp.Value.ToDictionary(
-                    fileKvp => fileKvp.Key,
-                    fileKvp => (object)fileKvp.Value
-                )
-            )
-        };
-
-        // Add directory creation operations (only for restart-required paths)
-        foreach (SyncPath syncPath in enabledSyncPaths.Where(sp => sp.RestartRequired))
-        {
-            foreach (string dir in directoriesToCreate[syncPath.Path])
-            {
-                manifest.Operations.Add(new UpdateOperation
-                {
-                    Type = OperationType.CreateDirectory,
-                    Destination = dir
-                });
-            }
-        }
-
-        // Add file copy operations
-        foreach (SyncPath syncPath in enabledSyncPaths.Where(sp => sp.RestartRequired))
-        {
-            foreach (string file in addedFiles[syncPath.Path].Concat(updatedFiles[syncPath.Path]))
-            {
-                // Strip ..\ or ../ prefix — updater works from game root
-                string normalizedPath = Sync.StripParentPrefix(file);
-
-                manifest.Operations.Add(new UpdateOperation
-                {
-                    Type = OperationType.CopyFile,
-                    Source = normalizedPath,  // Relative to PendingUpdates
-                    Destination = normalizedPath  // Relative to game root
-                });
-            }
-        }
-
-        // Add file deletion operations
-        foreach (SyncPath syncPath in enabledSyncPaths)
-        {
-            if ((deleteRemovedFiles || syncPath.Enforced) && removedFiles[syncPath.Path].Count > 0)
-            {
-                foreach (string file in removedFiles[syncPath.Path])
-                {
-                    manifest.Operations.Add(new UpdateOperation
-                    {
-                        Type = OperationType.DeleteFile,
-                        Destination = file
-                    });
-                }
-            }
-        }
-
-        string manifestPath = Path.Combine(NarcoNetDir, NarcoNetConstants.UpdateManifestFileName);
-        VFS.WriteTextFile(manifestPath, Json.Serialize(manifest));
-
-        logger.LogDebug($"Wrote update manifest with {manifest.Operations.Count} operations");
     }
 
     /// <summary>

@@ -84,19 +84,6 @@ public interface IClientSyncService
         bool deleteRemovedFiles);
 
     /// <summary>
-    ///     Writes an update manifest for the updater exe to process
-    /// </summary>
-    void WriteUpdateManifest(
-        SyncPathFileList addedFiles,
-        SyncPathFileList updatedFiles,
-        SyncPathFileList directoriesToCreate,
-        SyncPathFileList removedFiles,
-        List<SyncPath> enabledSyncPaths,
-        bool deleteRemovedFiles,
-        string pendingUpdatesDir,
-        SyncPathModFiles remoteModFiles);
-
-    /// <summary>
     ///     Load the client's last known sync state
     /// </summary>
     ClientSyncState? LoadSyncState();

@@ -28,11 +28,6 @@ description = "Build NarcoNet client (BepInEx plugin, net472)"
 depends = ["build:utilities", "build:ui"]
 run = "dotnet build NarcoNet/NarcoNet.csproj $DOTNET_NODEPS"
 
-[tasks."build:updater"]
-description = "Build NarcoNet.Updater (standalone Avalonia exe, net9.0)"
-depends = ["build:utilities"]
-run = "dotnet build NarcoNet.Updater/NarcoNet.Updater.csproj $DOTNET_NODEPS"
-
 # ── Tests ──────────────────────────────────────────────────────────────────────
 
 [tasks."build:tests"]
@@ -40,28 +35,20 @@ description = "Build NarcoNet.Tests (net9.0)"
 depends = ["build:client", "build:server"]
 run = "dotnet build NarcoNet.Tests/NarcoNet.Tests.csproj $DOTNET_NODEPS"
 
-[tasks."build:updater-tests"]
-description = "Build NarcoNet.Updater.Tests (net9.0)"
-depends = ["build:updater"]
-run = "dotnet build NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj $DOTNET_NODEPS"
-
 [tasks.test]
 description = "Run all tests"
-depends = ["build:tests", "build:updater-tests"]
-run = [
-    "dotnet test NarcoNet.Tests/NarcoNet.Tests.csproj --no-build -c $CONFIGURATION",
-    "dotnet test NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj --no-build -c $CONFIGURATION",
-]
+depends = ["build:tests"]
+run = "dotnet test NarcoNet.Tests/NarcoNet.Tests.csproj --no-build -c $CONFIGURATION"
 
 # ── Aggregate builds ──────────────────────────────────────────────────────────
 
 [tasks.build]
 description = "Build all projects"
-depends = ["build:client", "build:server", "build:updater"]
+depends = ["build:client", "build:server"]
 
 [tasks."build:all"]
 description = "Build all projects including tests"
-depends = ["build", "build:tests", "build:updater-tests"]
+depends = ["build", "build:tests"]
 
 # ── Clean & Package ───────────────────────────────────────────────────────────
 
@@ -73,19 +60,12 @@ run = [
     "dotnet clean NarcoNet.UI/NarcoNet.UI.csproj -c $CONFIGURATION -q",
     "dotnet clean NarcoNet/NarcoNet.csproj -c $CONFIGURATION -q",
     "dotnet clean NarcoNet.Server/NarcoNet.Server.csproj -c $CONFIGURATION -q",
-    "dotnet clean NarcoNet.Updater/NarcoNet.Updater.csproj -c $CONFIGURATION -q",
     "dotnet clean NarcoNet.Tests/NarcoNet.Tests.csproj -c $CONFIGURATION -q",
-    "dotnet clean NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj -c $CONFIGURATION -q",
 ]
-
-[tasks."publish:updater"]
-description = "Publish NarcoNet.Updater as a self-contained Windows exe"
-depends = ["build:utilities"]
-run = "dotnet publish NarcoNet.Updater/NarcoNet.Updater.csproj --no-dependencies -c $CONFIGURATION -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DeployAfterBuild=false"
 
 [tasks.package]
 description = "Build and package release artifacts into dist/"
-depends = ["build:client", "build:server", "publish:updater"]
+depends = ["build:client", "build:server"]
 run = '''
 set -e
 
@@ -105,10 +85,6 @@ cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$STAGING/BepInE
 cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.dll  "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
 cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.json "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
 
-# Updater standalone exe (self-contained single-file)
-PUBLISH_DIR="NarcoNet.Updater/bin/Release/win-x64/publish"
-cp "$PUBLISH_DIR/NarcoNet.Updater.exe" "$STAGING/"
-
 # Create archive (flat — no root directory)
 cd "$STAGING"
 zip -qr "../../dist/NarcoNet-v${VERSION}.zip" .
@@ -122,9 +98,7 @@ run = [
     "dotnet restore NarcoNet.UI/NarcoNet.UI.csproj",
     "dotnet restore NarcoNet/NarcoNet.csproj",
     "dotnet restore NarcoNet.Server/NarcoNet.Server.csproj",
-    "dotnet restore NarcoNet.Updater/NarcoNet.Updater.csproj",
     "dotnet restore NarcoNet.Tests/NarcoNet.Tests.csproj",
-    "dotnet restore NarcoNet.Updater.Tests/NarcoNet.Updater.Tests.csproj",
 ]
 
 # ── Game References NuGet Package ────────────────────────────────────────────

@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 using BepInEx;
@@ -10,11 +9,8 @@ using EFT.UI;
 using NarcoNet.Models;
 using NarcoNet.Services;
 using NarcoNet.Utilities;
-using NarcoNet.Utilities.Models;
-using Newtonsoft.Json;
 using SPT.Common.Utils;
 using UnityEngine;
-using static System.Diagnostics.Process;
 
 namespace NarcoNet;
 using SyncPathFileList = Dictionary<string, List<string>>;
@@ -33,9 +29,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private static readonly string LocalHashesPath = Path.Combine(NarcoNetDir, "LocalHashes.json");
     private static readonly string RemovedFilesPath = Path.Combine(NarcoNetDir, "RemovedFiles.json");
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
-    private static readonly string UpdaterPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet.Updater.exe");
-    private static readonly string HeadlessUpdaterPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet.Headless.Updater.exe");
-
     public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource("NarcoNet");
 
     // Services
@@ -374,22 +367,10 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
                 else
                 {
-                    // Write the update manifest for the updater to process (use effectiveRemovedFiles
-                    // so "keep deleted files" is respected by the updater too)
-                    _syncService.WriteUpdateManifest(_addedFiles, _updatedFiles, _createdDirectories, effectiveRemovedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value, PendingUpdatesDir, _remoteModFiles);
-
                     if (!_configService.IsHeadless())
-                    {
-                        _uiService.ShowRestartWindow(StartUpdaterProcess);
-                    }
+                        _uiService.ShowRestartWindow(() => ApplyPendingUpdatesInProcess(effectiveRemovedFiles));
                     else
-                    {
-                        // Headless: apply restart-required updates in-process.
-                        // Linux/Wine doesn't enforce mandatory file locks, so overwriting
-                        // loaded DLLs is safe — the current process keeps the old inodes
-                        // and the next start picks up the new files.
-                        ApplyPendingUpdatesInProcess();
-                    }
+                        ApplyPendingUpdatesInProcess(effectiveRemovedFiles);
                 }
             }
         }
@@ -422,108 +403,107 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
-    ///     Applies pending updates in-process for headless mode.
-    ///     Reads the update manifest written by WriteUpdateManifest and executes
-    ///     all operations (copy, mkdir, delete, move) directly, then exits.
+    ///     Applies pending restart-required updates in-process, then exits.
+    ///     Copies staged files from PendingUpdates/, creates directories, and
+    ///     deletes removed files — all using rename-then-copy/rename fallback
+    ///     for locked DLLs.
     /// </summary>
-    private void ApplyPendingUpdatesInProcess()
+    private void ApplyPendingUpdatesInProcess(SyncPathFileList effectiveRemovedFiles)
     {
-        Logger.LogInfo("Applying restart-required updates in-process (headless mode)...");
+        Logger.LogInfo("Applying restart-required updates in-process...");
 
         string gameRoot = Directory.GetCurrentDirectory();
-        string manifestPath = Path.Combine(NarcoNetDir, "UpdateManifest.json");
 
         try
         {
-            if (File.Exists(manifestPath))
+            // Copy files from PendingUpdates/ to game root
+            if (Directory.Exists(PendingUpdatesDir))
             {
-                string json = File.ReadAllText(manifestPath);
-                UpdateManifest? manifest = JsonConvert.DeserializeObject<UpdateManifest>(json);
-
-                if (manifest?.Operations != null)
+                foreach (string src in Directory.EnumerateFiles(PendingUpdatesDir, "*", SearchOption.AllDirectories))
                 {
-                    Logger.LogDebug($"Applying {manifest.Operations.Count} operations from manifest");
-
-                    foreach (UpdateOperation op in manifest.Operations)
+                    string relativePath = src.Substring(PendingUpdatesDir.Length)
+                        .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    string dst = Path.Combine(gameRoot, relativePath);
+                    string? dstDir = Path.GetDirectoryName(dst);
+                    if (!string.IsNullOrEmpty(dstDir) && !Directory.Exists(dstDir))
+                        Directory.CreateDirectory(dstDir);
+                    try
                     {
-                        try
-                        {
-                            switch (op.Type)
-                            {
-                                case OperationType.CopyFile when op.Source != null && op.Destination != null:
-                                {
-                                    string src = Path.Combine(PendingUpdatesDir, op.Source);
-                                    string dst = Path.Combine(gameRoot, op.Destination);
-                                    string? dstDir = Path.GetDirectoryName(dst);
-                                    if (!string.IsNullOrEmpty(dstDir) && !Directory.Exists(dstDir))
-                                        Directory.CreateDirectory(dstDir);
-                                    try
-                                    {
-                                        File.Copy(src, dst, true);
-                                    }
-                                    catch (IOException)
-                                    {
-                                        // File has a user-mapped section (loaded DLL) —
-                                        // rename it out of the way, then copy the new version.
-                                        // The running process keeps the old content via the renamed file.
-                                        string backup = dst + ".narconet_old";
-                                        if (File.Exists(backup)) File.Delete(backup);
-                                        File.Move(dst, backup);
-                                        File.Copy(src, dst);
-                                        Logger.LogDebug($"Replaced locked file via rename: {op.Destination}");
-                                    }
-                                    Logger.LogDebug($"Copied: {op.Destination}");
-                                    break;
-                                }
-                                case OperationType.CreateDirectory when op.Destination != null:
-                                    Directory.CreateDirectory(Path.Combine(gameRoot, op.Destination));
-                                    Logger.LogDebug($"Created directory: {op.Destination}");
-                                    break;
-                                case OperationType.DeleteFile when op.Destination != null:
-                                {
-                                    string target = Path.Combine(gameRoot, op.Destination);
-                                    if (File.Exists(target))
-                                    {
-                                        File.Delete(target);
-                                        Logger.LogDebug($"Deleted: {op.Destination}");
-                                    }
-                                    break;
-                                }
-                                case OperationType.MoveFile when op.Source != null && op.Destination != null:
-                                {
-                                    string src = Path.Combine(gameRoot, op.Source);
-                                    string dst = Path.Combine(gameRoot, op.Destination);
-                                    string? dstDir = Path.GetDirectoryName(dst);
-                                    if (!string.IsNullOrEmpty(dstDir) && !Directory.Exists(dstDir))
-                                        Directory.CreateDirectory(dstDir);
-                                    File.Move(src, dst);
-                                    Logger.LogDebug($"Moved: {op.Source} -> {op.Destination}");
-                                    break;
-                                }
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            Logger.LogError($"Failed to apply operation {op.Type} for {op.Destination}: {ex.Message}");
-                        }
+                        File.Copy(src, dst, true);
                     }
+                    catch (IOException)
+                    {
+                        string backup = dst + ".narconet_old";
+                        if (File.Exists(backup)) File.Delete(backup);
+                        File.Move(dst, backup);
+                        File.Copy(src, dst);
+                        Logger.LogDebug($"Replaced locked file via rename: {relativePath}");
+                    }
+                    Logger.LogDebug($"Copied: {relativePath}");
                 }
-
-                // Write PreviousSync.json from the manifest's RemoteSyncData
-                if (manifest?.RemoteSyncData != null)
-                {
-                    File.WriteAllText(PreviousSyncPath, JsonConvert.SerializeObject(manifest.RemoteSyncData));
-                    Logger.LogDebug("PreviousSync.json updated from manifest");
-                }
-
-                File.Delete(manifestPath);
             }
 
-            // Clean up staging directory
+            // Create directories (restart-required paths only)
+            foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.RestartRequired))
+            {
+                foreach (string dir in _createdDirectories[syncPath.Path])
+                {
+                    try
+                    {
+                        string fullPath = Path.Combine(gameRoot, Sync.StripParentPrefix(dir));
+                        Directory.CreateDirectory(fullPath);
+                        Logger.LogDebug($"Created directory: {dir}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError($"Failed to create directory '{dir}': {ex.Message}");
+                    }
+                }
+            }
+
+            // Delete files (restart-required paths, respecting DeleteRemovedFiles/Enforced)
+            foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.RestartRequired))
+            {
+                if (!(_configService.DeleteRemovedFiles.Value || syncPath.Enforced))
+                    continue;
+
+                if (!effectiveRemovedFiles.TryGetValue(syncPath.Path, out var removeFiles))
+                    continue;
+
+                foreach (string file in removeFiles)
+                {
+                    try
+                    {
+                        string fullPath = Path.Combine(gameRoot, Sync.StripParentPrefix(file));
+                        if (File.Exists(fullPath))
+                        {
+                            try
+                            {
+                                File.Delete(fullPath);
+                            }
+                            catch (IOException)
+                            {
+                                string backup = fullPath + ".narconet_old";
+                                if (File.Exists(backup)) File.Delete(backup);
+                                File.Move(fullPath, backup);
+                                Logger.LogDebug($"Renamed locked file for deletion: {file}");
+                            }
+                            Logger.LogDebug($"Deleted: {file}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogError($"Failed to delete file '{file}': {ex.Message}");
+                    }
+                }
+            }
+
+            // Persist sync data
+            _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
+
+            // Clean up
             if (Directory.Exists(PendingUpdatesDir))
                 Directory.Delete(PendingUpdatesDir, true);
-
-            // Clean up removed files manifest if it exists
             if (File.Exists(RemovedFilesPath))
                 File.Delete(RemovedFilesPath);
 
@@ -566,26 +546,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         {
             Logger.LogWarning($"Error during old file cleanup: {ex.Message}");
         }
-    }
-
-    /// <summary>
-    ///     Starts the external updater process to apply pending updates and restart the game
-    /// </summary>
-    private void StartUpdaterProcess()
-    {
-        string updaterExe = _configService.IsHeadless() ? HeadlessUpdaterPath : UpdaterPath;
-
-        Logger.LogInfo($"Starting updater: {updaterExe} {GetCurrentProcess().Id}");
-        ProcessStartInfo updaterStartInfo = new()
-        {
-            FileName = updaterExe,
-            Arguments = GetCurrentProcess().Id.ToString(),
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        new Process { StartInfo = updaterStartInfo }.Start();
-        Application.Quit();
     }
 
     /// <summary>
