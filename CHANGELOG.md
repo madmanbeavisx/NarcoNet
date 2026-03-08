@@ -1,5 +1,9 @@
 # Changelog
 
+  - Long story short: dotnet9 exes don't run on wine headless docker
+  - FIXED: use gameroot for all file operations instead of GetCurrentDir
+  - CHANGED! normalized all paths so Linux clients work
+
 ## [1.0.9] - 2026/03/07
 
   - FIXED: use a shared HttpClient to avoid the overhead between small files

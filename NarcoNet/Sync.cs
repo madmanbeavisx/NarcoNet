@@ -123,7 +123,7 @@ public static class Sync
                         .Where(kvp => kvp.Value.Directory)
                         .Select(kvp => kvp.Key)
                         .Except(localModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase)
-                        .Where(dir => !Directory.Exists(Path.Combine(basePath, dir)))
+                        .Where(dir => !Directory.Exists(Path.Combine(basePath, StripParentPrefix(dir))))
                         .ToList()
                 );
             })
@@ -171,8 +171,9 @@ public static class Sync
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            string narcoNetDataPath = Path.Combine(basePath, "NarcoNet_Data");
-            string path = Path.GetFullPath(Path.Combine(narcoNetDataPath, syncPath.Path.Replace('\\', '/')));
+            // Strip ..\ or ../ prefix from syncPath and combine directly with game root
+            // This avoids relying on ".." resolution which can fail under Wine
+            string path = Path.Combine(basePath, StripParentPrefix(syncPath.Path));
 
             List<Regex> exclusionsToUse = [.. remoteExclusions, .. (syncPath.Enforced ? [] : localExclusions)];
             results[syncPath.Path] = (
@@ -244,6 +245,18 @@ public static class Sync
         updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles, previousSync);
         removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles, previousSync);
         createdDirectories = GetCreatedDirectories(basePath, syncPaths, localModFiles, remoteModFiles);
+    }
+
+    /// <summary>
+    ///     Strip the ..\ or ../ prefix from a server-relative path,
+    ///     converting it to a path relative to the game root.
+    ///     Does NOT normalize separators — keeps whatever the caller provides.
+    /// </summary>
+    internal static string StripParentPrefix(string path)
+    {
+        if (path.StartsWith("..\\") || path.StartsWith("../"))
+            return path.Substring(3);
+        return path;
     }
 
     public static bool IsExcluded(List<Regex> exclusions, string path)

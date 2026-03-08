@@ -96,7 +96,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 {
                     try
                     {
-                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file.Replace('\\', '/'));
+                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(file));
                         if (File.Exists(fullPath))
                         {
                             File.Delete(fullPath);
@@ -122,7 +122,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file.Replace('\\', '/'));
+                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(file));
                     if (File.Exists(fullPath))
                     {
                         File.Delete(fullPath);
@@ -143,7 +143,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), dir.Replace('\\', '/'));
+                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(dir));
                     Directory.CreateDirectory(fullPath);
                 }
                 catch (Exception e)
@@ -201,15 +201,12 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             byteProgress.Report((Interlocked.Read(ref bytesDownloaded), Interlocked.Read(ref bytesTotal)));
                         });
 
-                        // For restart-required files, download to PendingUpdates with normalized path
+                        // Strip ..\ or ../ prefix so paths are relative to game root
+                        string localPath = Sync.StripParentPrefix(file);
+
                         if (syncPath.RestartRequired)
                         {
-                            // Strip ..\ or ../ prefix for local storage in PendingUpdates
-                            string localPath = file.StartsWith("..\\", StringComparison.OrdinalIgnoreCase) || file.StartsWith("../", StringComparison.OrdinalIgnoreCase)
-                                ? file.Substring(3)
-                                : file;
-
-                            // Still request the original file path from server
+                            // For restart-required files, download to PendingUpdates
                             return serverModule.DownloadFile(
                                 file,
                                 pendingUpdatesDir,
@@ -220,13 +217,14 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             );
                         }
 
-                        // For non-restart files, download directly to current directory
+                        // For non-restart files, download directly to game root
                         return serverModule.DownloadFile(
                             file,
                             Directory.GetCurrentDirectory(),
                             limiter,
                             cancellationToken,
-                            byteProgress: fileByteProgress
+                            localPath,
+                            fileByteProgress
                         );
                     })
                     : []
@@ -386,12 +384,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         {
             foreach (string file in addedFiles[syncPath.Path].Concat(updatedFiles[syncPath.Path]))
             {
-                // File paths contain ..\ or ../ because they're relative to NarcoNet_Data
-                // Source is relative to PendingUpdates, Destination is relative to game root
-                // Both need the ..\ or ../ stripped since updater works from game root
-                string normalizedPath = file.StartsWith("..\\", StringComparison.OrdinalIgnoreCase) || file.StartsWith("../", StringComparison.OrdinalIgnoreCase)
-                    ? file.Substring(3)
-                    : file;
+                // Strip ..\ or ../ prefix — updater works from game root
+                string normalizedPath = Sync.StripParentPrefix(file);
 
                 manifest.Operations.Add(new UpdateOperation
                 {
