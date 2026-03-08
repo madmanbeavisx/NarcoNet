@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text;
 
 using Microsoft.Extensions.Logging;
 
@@ -193,6 +194,7 @@ public class SyncService
 
             Dictionary<string, Dictionary<string, ModFile>> result = await ComputeHashesAsync(syncPaths, config, cancellationToken);
             _hashCache = result;
+            WriteHashDump(result, config.Exclusions);
             return result;
         }
         finally
@@ -245,6 +247,54 @@ public class SyncService
         _logger.LogDebug("Hashed {Count} files in {Elapsed:F0}ms", processedFiles.Count, elapsed);
 
         return result;
+    }
+
+    /// <summary>
+    ///     Write a diagnostic dump of all hashed files to NarcoNet_KnownFiles.txt
+    /// </summary>
+    private void WriteHashDump(Dictionary<string, Dictionary<string, ModFile>> hashes, List<string> exclusions)
+    {
+        try
+        {
+            string dumpPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_KnownFiles.txt");
+            var sb = new StringBuilder();
+            sb.AppendLine($"# NarcoNet Server — Known Files Dump");
+            sb.AppendLine($"# Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+            sb.AppendLine($"# Server CWD: {Directory.GetCurrentDirectory()}");
+            sb.AppendLine($"#");
+            sb.AppendLine($"# Exclusions ({exclusions.Count}):");
+            foreach (string ex in exclusions)
+                sb.AppendLine($"#   {ex}");
+            sb.AppendLine($"#");
+            sb.AppendLine($"# Format: [SyncPath] | [RelativePath] | [Hash] | [Type]");
+            sb.AppendLine($"# ─────────────────────────────────────────────────────────");
+
+            int totalFiles = 0;
+            foreach (var (syncPathKey, files) in hashes)
+            {
+                sb.AppendLine($"#");
+                sb.AppendLine($"# SyncPath: {syncPathKey} ({files.Count} entries)");
+                sb.AppendLine($"#");
+
+                foreach (var (filePath, modFile) in files.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    string type = modFile.Directory ? "DIR" : "FILE";
+                    string hash = modFile.Directory ? "--" : modFile.Hash;
+                    sb.AppendLine($"{syncPathKey} | {filePath} | {hash} | {type}");
+                    totalFiles++;
+                }
+            }
+
+            sb.AppendLine($"#");
+            sb.AppendLine($"# Total: {totalFiles} entries across {hashes.Count} sync paths");
+
+            File.WriteAllText(dumpPath, sb.ToString());
+            _logger.LogInformation("Wrote known files dump to {Path} ({Count} entries)", dumpPath, totalFiles);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to write known files dump");
+        }
     }
 
     /// <summary>

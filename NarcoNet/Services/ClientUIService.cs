@@ -1,9 +1,12 @@
 using Comfort.Common;
 using EFT.UI;
 using NarcoNet.UI;
+using NarcoNet.Utilities;
 using UnityEngine;
 
 namespace NarcoNet.Services;
+
+using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 
 /// <summary>
 ///     Manages client UI windows and user interactions
@@ -24,6 +27,8 @@ public class ClientUIService : IClientUIService
         new(new Vector2(480f, 200f), "Update Complete.", "Please restart your game to continue.");
 
     private readonly UpdateWindow _updateWindow = new("Installed mods do not match server", "Would you like to update?");
+    private readonly DiagnosticWindow _diagnosticWindow = new();
+    private readonly FileComparisonWindow _fileComparisonWindow = new();
 
     private int _downloadCount;
     private int _totalDownloadCount;
@@ -40,6 +45,11 @@ public class ClientUIService : IClientUIService
     /// <inheritdoc/>
     public bool IsAnyWindowActive =>
         _updateWindow.Active || _progressWindow.Active || _restartWindow.Active || _downloadErrorWindow.Active;
+
+    /// <summary>
+    ///     Gets whether the diagnostic overlay is visible (not counted in IsAnyWindowActive since it's non-modal)
+    /// </summary>
+    public bool IsDiagnosticActive => _diagnosticWindow.Active;
 
     /// <inheritdoc/>
     public void ShowUpdateWindow(List<string> optional, List<string> required, Action<bool> onAccept, Action? onSkip, bool hasRemovedFiles)
@@ -102,6 +112,45 @@ public class ClientUIService : IClientUIService
         _progressWindow.Hide();
         _restartWindow.Hide();
         _downloadErrorWindow.Hide();
+        _fileComparisonWindow.Hide();
+    }
+
+    /// <inheritdoc/>
+    public void ShowDiagnosticWindow()
+    {
+        _diagnosticWindow.Clear();
+        _diagnosticWindow.Show();
+    }
+
+    /// <inheritdoc/>
+    public void UpdateDiagnosticStep(string stepKey, string status, DiagnosticState state)
+    {
+        _diagnosticWindow.UpdateStep(stepKey, status, state);
+    }
+
+    /// <inheritdoc/>
+    public void HideDiagnosticWindow()
+    {
+        _diagnosticWindow.Hide();
+    }
+
+    /// <inheritdoc/>
+    public void ShowFileComparisonWindow(SyncPathModFiles localModFiles, SyncPathModFiles remoteModFiles)
+    {
+        _fileComparisonWindow.SetData(localModFiles, remoteModFiles);
+        _fileComparisonWindow.Show();
+    }
+
+    /// <inheritdoc/>
+    public void HideFileComparisonWindow()
+    {
+        _fileComparisonWindow.Hide();
+    }
+
+    /// <inheritdoc/>
+    public void SetDiagnosticShowFilesAction(Action? onShowFiles)
+    {
+        _diagnosticWindow.OnShowFilesClicked = onShowFiles;
     }
 
     /// <inheritdoc/>
@@ -130,6 +179,16 @@ public class ClientUIService : IClientUIService
         if (_downloadErrorWindow.Active && _currentQuitAction != null)
         {
             _downloadErrorWindow.Draw(_currentQuitAction);
+        }
+
+        if (_diagnosticWindow.Active)
+        {
+            _diagnosticWindow.Draw();
+        }
+
+        if (_fileComparisonWindow.Active)
+        {
+            _fileComparisonWindow.Draw();
         }
     }
 

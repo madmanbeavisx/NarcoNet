@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text;
 using System.Text.RegularExpressions;
 
 using BepInEx;
@@ -7,6 +8,7 @@ using BepInEx.Logging;
 using Comfort.Common;
 using EFT.UI;
 using NarcoNet.Services;
+using NarcoNet.UI;
 using NarcoNet.Utilities;
 using SPT.Common.Utils;
 using UnityEngine;
@@ -43,6 +45,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private SyncPathFileList _removedFiles = [];
     private SyncPathFileList _createdDirectories = [];
     private SyncPathModFiles _previousSync = [];
+    private SyncPathModFiles _localModFiles = [];
     private SyncPathModFiles _remoteModFiles = [];
     private List<string> _localExclusions = [];
     private List<string>? _optional;
@@ -681,6 +684,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             yield break;
         }
 
+        if (!_configService.IsHeadless())
+        {
+            _uiService.ShowDiagnosticWindow();
+        }
+        _uiService.UpdateDiagnosticStep("local_hash", "Hashing local files...", DiagnosticState.InProgress);
+
         {
             List<Regex> remoteExclusionRegex = exclusions.Select(Glob.CreateNoEnd).ToList();
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
@@ -702,16 +711,21 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     Logger.LogError($"Inner exception: {localModFilesTask.Exception.InnerException.GetType().Name}: {localModFilesTask.Exception.InnerException.Message}");
                 }
                 Logger.LogError($"Stack trace: {localModFilesTask.Exception?.StackTrace}");
+                _uiService.UpdateDiagnosticStep("local_hash", "Error hashing local files", DiagnosticState.Error);
                 yield break;
             }
 
-            SyncPathModFiles localModFiles = localModFilesTask.Result;
+            _localModFiles = localModFilesTask.Result;
+            SyncPathModFiles localModFiles = _localModFiles;
+            int localFileCount = localModFiles.Sum(kvp => kvp.Value.Count);
 
-            Logger.LogDebug($"Hashed {localModFiles.Sum(kvp => kvp.Value.Count)} local files");
+            Logger.LogDebug($"Hashed {localFileCount} local files");
+            _uiService.UpdateDiagnosticStep("local_hash", $"Done — {localFileCount} files hashed", DiagnosticState.Done);
 
             VFS.WriteTextFile(LocalHashesPath, Json.Serialize(localModFiles));
 
             Logger.LogDebug("Requesting remote hashes...");
+            _uiService.UpdateDiagnosticStep("remote_hash", "Fetching remote hashes...", DiagnosticState.InProgress);
             Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
                 _server.GetRemoteHashes(EnabledSyncPaths);
             yield return new WaitUntil(() => remoteHashesTask is { IsCompleted: true });
@@ -725,10 +739,16 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
 
                 _remoteModFiles = remoteHashes;
+                WriteDiagDump("RemoteHashes_Raw.txt", _remoteModFiles, "Raw server response (before client-side filtering)");
                 FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
+                WriteDiagDump("RemoteHashes_Filtered.txt", _remoteModFiles, "After client-side FilterRemoteModFiles");
+
+                int remoteFileCount = _remoteModFiles.Sum(kvp => kvp.Value.Count);
+                _uiService.UpdateDiagnosticStep("remote_hash", $"Done — {remoteFileCount} files from server", DiagnosticState.Done);
             }
             catch (Exception e)
             {
+                _uiService.UpdateDiagnosticStep("remote_hash", "Error fetching remote hashes", DiagnosticState.Error);
                 Logger.LogError("Failed to get remote hashes");
                 Logger.LogError($"  Exception Type: {e.GetType().FullName}");
                 Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
@@ -756,12 +776,27 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             }
 
             Logger.LogDebug("Comparing local and remote files...");
+            _uiService.UpdateDiagnosticStep("compare", "Comparing files...", DiagnosticState.InProgress);
             try
             {
                 AnalyzeModFiles(localModFiles);
+
+                int added = _addedFiles.Sum(kvp => kvp.Value.Count);
+                int updated = _updatedFiles.Sum(kvp => kvp.Value.Count);
+                int removed = _removedFiles.Sum(kvp => kvp.Value.Count);
+                _uiService.UpdateDiagnosticStep("compare", $"Done — {added} added, {updated} updated, {removed} removed", DiagnosticState.Done);
+
+                _uiService.SetDiagnosticShowFilesAction(() =>
+                    _uiService.ShowFileComparisonWindow(_localModFiles, _remoteModFiles));
+
+                if (_configService.AutoCloseDiagnostic.Value)
+                {
+                    _uiService.HideDiagnosticWindow();
+                }
             }
             catch (Exception e)
             {
+                _uiService.UpdateDiagnosticStep("compare", "Error comparing files", DiagnosticState.Error);
                 Logger.LogError($"Failed to analyze mod files: {e.GetType().Name}: {e.Message}");
                 Logger.LogError($"Stack trace: {e.StackTrace}");
                 if (e.InnerException != null)
@@ -783,17 +818,54 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private void FilterRemoteModFiles(List<Regex> remoteExclusions, List<Regex> localExclusions)
     {
         int removedCount = 0;
+        var filteredLog = new StringBuilder();
+        filteredLog.AppendLine($"# FilterRemoteModFiles Diagnostic");
+        filteredLog.AppendLine($"# Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+        filteredLog.AppendLine($"# Remote exclusion patterns ({remoteExclusions.Count}):");
+        foreach (Regex r in remoteExclusions)
+            filteredLog.AppendLine($"#   {r}");
+        filteredLog.AppendLine($"# Local exclusion patterns ({localExclusions.Count}):");
+        foreach (Regex r in localExclusions)
+            filteredLog.AppendLine($"#   {r}");
+        filteredLog.AppendLine($"# EnabledSyncPaths ({EnabledSyncPaths.Count}):");
+        foreach (SyncPath sp in EnabledSyncPaths)
+            filteredLog.AppendLine($"#   {sp.Path} (Enforced={sp.Enforced})");
+        filteredLog.AppendLine($"# RemoteModFiles keys ({_remoteModFiles.Count}):");
+        foreach (string key in _remoteModFiles.Keys)
+            filteredLog.AppendLine($"#   '{key}' ({_remoteModFiles[key].Count} files)");
+        filteredLog.AppendLine($"#");
+        filteredLog.AppendLine($"# Removed files:");
 
         foreach (SyncPath syncPath in EnabledSyncPaths)
         {
             if (!_remoteModFiles.TryGetValue(syncPath.Path, out var files))
+            {
+                filteredLog.AppendLine($"# WARN: TryGetValue FAILED for syncPath '{syncPath.Path}'");
                 continue;
+            }
 
-            List<string> keysToRemove = files.Keys
-                .Where(filePath =>
-                    Sync.IsExcluded(remoteExclusions, filePath) ||
-                    (!syncPath.Enforced && Sync.IsExcluded(localExclusions, filePath)))
-                .ToList();
+            List<string> keysToRemove = [];
+            foreach (string filePath in files.Keys)
+            {
+                string normalized = filePath.Replace(@"\", "/");
+                Regex? matchedRemote = remoteExclusions.FirstOrDefault(r => r.IsMatch(normalized));
+                if (matchedRemote != null)
+                {
+                    keysToRemove.Add(filePath);
+                    filteredLog.AppendLine($"REMOTE_EXCL | {filePath} | pattern: {matchedRemote}");
+                    continue;
+                }
+
+                if (!syncPath.Enforced)
+                {
+                    Regex? matchedLocal = localExclusions.FirstOrDefault(r => r.IsMatch(normalized));
+                    if (matchedLocal != null)
+                    {
+                        keysToRemove.Add(filePath);
+                        filteredLog.AppendLine($"LOCAL_EXCL  | {filePath} | pattern: {matchedLocal}");
+                    }
+                }
+            }
 
             foreach (string key in keysToRemove)
             {
@@ -802,9 +874,62 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             }
         }
 
+        filteredLog.AppendLine($"#");
+        filteredLog.AppendLine($"# Total removed: {removedCount}");
+
+        try
+        {
+            File.WriteAllText(Path.Combine(NarcoNetDir, "FilterDiagnostic.txt"), filteredLog.ToString());
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"Failed to write filter diagnostic: {ex.Message}");
+        }
+
         if (removedCount > 0)
         {
-            Logger.LogDebug($"Filtered {removedCount} excluded files from remote file list");
+            Logger.LogInfo($"Filtered {removedCount} excluded files from remote file list");
+        }
+    }
+
+    /// <summary>
+    ///     Writes a diagnostic dump of mod files to a text file for debugging.
+    /// </summary>
+    private static void WriteDiagDump(string fileName, SyncPathModFiles modFiles, string header)
+    {
+        try
+        {
+            string path = Path.Combine(NarcoNetDir, fileName);
+            var sb = new StringBuilder();
+            sb.AppendLine($"# {header}");
+            sb.AppendLine($"# Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
+            sb.AppendLine($"# Format: [SyncPath] | [FilePath] | [Hash] | [Type]");
+            sb.AppendLine($"# ─────────────────────────────────────────────────────────");
+
+            int total = 0;
+            foreach (var kvp in modFiles)
+            {
+                sb.AppendLine($"#");
+                sb.AppendLine($"# SyncPath: {kvp.Key} ({kvp.Value.Count} entries)");
+
+                foreach (var file in kvp.Value.OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    string type = file.Value.Directory ? "DIR" : "FILE";
+                    string hash = file.Value.Directory ? "--" : file.Value.Hash;
+                    sb.AppendLine($"{kvp.Key} | {file.Key} | {hash} | {type}");
+                    total++;
+                }
+            }
+
+            sb.AppendLine($"#");
+            sb.AppendLine($"# Total: {total} entries");
+
+            File.WriteAllText(path, sb.ToString());
+            Logger.LogDebug($"Wrote diagnostic dump: {path} ({total} entries)");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"Failed to write diagnostic dump {fileName}: {ex.Message}");
         }
     }
 

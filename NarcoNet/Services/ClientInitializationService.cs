@@ -60,9 +60,10 @@ public class ClientInitializationService : IClientInitializationService
             if (isHeadless && defaultExclusions != null)
             {
                 File.WriteAllText(localExclusionsPath, Json.Serialize(defaultExclusions));
+                return defaultExclusions;
             }
 
-            return defaultExclusions ?? [];
+            return [];
         }
 
         // Read-only: never rewrite/reformat the user's file

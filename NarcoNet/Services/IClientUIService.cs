@@ -1,4 +1,9 @@
+using NarcoNet.UI;
+using NarcoNet.Utilities;
+
 namespace NarcoNet.Services;
+
+using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 
 /// <summary>
 ///     Service interface for managing client UI windows and user interactions
@@ -59,4 +64,34 @@ public interface IClientUIService
     ///     Handles game UI visibility when update windows are shown
     /// </summary>
     void HandleGameUIVisibility(bool updateWindowsActive);
+
+    /// <summary>
+    ///     Shows the sync diagnostic overlay window
+    /// </summary>
+    void ShowDiagnosticWindow();
+
+    /// <summary>
+    ///     Updates a diagnostic step's status and state
+    /// </summary>
+    void UpdateDiagnosticStep(string stepKey, string status, DiagnosticState state);
+
+    /// <summary>
+    ///     Hides the sync diagnostic overlay window
+    /// </summary>
+    void HideDiagnosticWindow();
+
+    /// <summary>
+    ///     Shows the file comparison window with merged local and remote file data
+    /// </summary>
+    void ShowFileComparisonWindow(SyncPathModFiles localModFiles, SyncPathModFiles remoteModFiles);
+
+    /// <summary>
+    ///     Hides the file comparison window
+    /// </summary>
+    void HideFileComparisonWindow();
+
+    /// <summary>
+    ///     Sets the callback for the diagnostic window's "Show Files" button
+    /// </summary>
+    void SetDiagnosticShowFilesAction(Action? onShowFiles);
 }

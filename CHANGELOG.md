@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.11] - 2026/03/09
+
+  - Fixed a bug where client default exclusions for headless would be applied
+    on any client thus making DynamicMaps (and some others) impossible to sync
+    from server...
+
 ## [1.0.10] - 2026/03/08
 
   - Long story short: dotnet9 exes don't run on wine headless docker

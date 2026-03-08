@@ -23,12 +23,17 @@ public class ClientConfigService : IClientConfigService
     ];
 
     private ConfigEntry<bool>? _deleteRemovedFiles;
+    private ConfigEntry<bool>? _autoCloseDiagnostic;
     private Dictionary<string, ConfigEntry<bool>>? _syncPathToggles;
     private List<SyncPath>? _syncPaths;
 
     /// <inheritdoc/>
     public ConfigEntry<bool> DeleteRemovedFiles =>
         _deleteRemovedFiles ?? throw new InvalidOperationException("Configuration not initialized");
+
+    /// <inheritdoc/>
+    public ConfigEntry<bool> AutoCloseDiagnostic =>
+        _autoCloseDiagnostic ?? throw new InvalidOperationException("Configuration not initialized");
 
     /// <inheritdoc/>
     public Dictionary<string, ConfigEntry<bool>> SyncPathToggles =>
@@ -65,6 +70,13 @@ public class ClientConfigService : IClientConfigService
             "Delete Removed Files",
             true,
             "Should the mod delete files that have been removed from the server?"
+        );
+
+        _autoCloseDiagnostic = config.Bind(
+            "General",
+            "Auto-Close Diagnostic Window",
+            true,
+            "Automatically close the sync diagnostic window when sync completes. Disable for debugging."
         );
 
         _syncPathToggles = syncPaths
