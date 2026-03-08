@@ -1,8 +1,16 @@
 # Changelog
 
+## [1.0.10] - 2026/03/08
+
   - Long story short: dotnet9 exes don't run on wine headless docker
+    so we removed the updater and replaced its use by a simpler strategy,
+    when a file is locked (in use) we rename it and the put the new one
+    in place with the correct name, then on each startup we remove old
+    renamed files which are not used anymore... This strategy works
+    on Windows AND in the docker headless. And it also removes the need
+    for a specific exe + a manifest file: Simpler is better :p
   - FIXED: use gameroot for all file operations instead of GetCurrentDir
-  - CHANGED! normalized all paths so Linux clients work
+  - CHANGED: normalized all paths so Linux clients work
 
 ## [1.0.9] - 2026/03/07
 
