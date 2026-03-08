@@ -5,6 +5,7 @@
   - Fixed a bug where client default exclusions for headless would be applied
     on any client thus making DynamicMaps (and some others) impossible to sync
     from server...
+  - Removed incremental sync altogether, too brittle too little perf gains
 
 ## [1.0.10] - 2026/03/08
 
