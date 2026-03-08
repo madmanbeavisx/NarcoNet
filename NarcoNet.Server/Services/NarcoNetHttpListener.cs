@@ -23,8 +23,7 @@ namespace NarcoNet.Server.Services;
 public class NarcoNetHttpListener(
     ILogger<NarcoNetHttpListener> logger,
     SyncService syncService,
-    MimeTypeHelper mimeTypeHelper,
-    ChangeLogService changeLogService)
+    MimeTypeHelper mimeTypeHelper)
     : IHttpListener
 {
     // Fallback data for older client versions
@@ -129,14 +128,6 @@ public class NarcoNetHttpListener(
             else if (path == "/narconet/hashes")
             {
                 await HandleGetHashes(context);
-            }
-            else if (path == "/narconet/changes")
-            {
-                await HandleGetChanges(context);
-            }
-            else if (path == "/narconet/sequence")
-            {
-                await HandleGetCurrentSequence(context);
             }
             else if (path.StartsWith("/narconet/fetch/"))
             {
@@ -286,70 +277,6 @@ public class NarcoNetHttpListener(
         }
 
         byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
-    }
-
-    private async Task HandleGetChanges(HttpContext context)
-    {
-        // Get sequence number from query parameter
-        if (!context.Request.Query.TryGetValue("since", out StringValues sinceParam) || 
-            !long.TryParse(sinceParam.FirstOrDefault(), out long sinceSequence))
-        {
-            context.Response.StatusCode = 400;
-            await context.Response.WriteAsync("NarcoNet: Missing or invalid 'since' query parameter");
-            return;
-        }
-
-        logger.LogDebug("Client requested changes since sequence {Sequence}", sinceSequence);
-
-        // Get changes from changelog service
-        List<FileChangeEntry> changes = changeLogService.GetChangesSince(sinceSequence);
-        long currentSequence = await changeLogService.GetCurrentSequenceAsync(context.RequestAborted);
-
-        var response = new
-        {
-            CurrentSequence = currentSequence,
-            Changes = changes.Select(c => new
-            {
-                c.SequenceNumber,
-                Operation = c.Operation.ToString(),
-                c.FilePath,
-                c.Hash,
-                c.Timestamp,
-                c.FileSize,
-                c.LastModified
-            }).ToList()
-        };
-
-        string json = JsonSerializer.Serialize(response);
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
-
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
-
-        logger.LogDebug("Returned {Count} changes to client (current sequence: {Current})", 
-            changes.Count, currentSequence);
-    }
-
-    private async Task HandleGetCurrentSequence(HttpContext context)
-    {
-        long currentSequence = await changeLogService.GetCurrentSequenceAsync(context.RequestAborted);
-
-        var response = new
-        {
-            CurrentSequence = currentSequence
-        };
-
-        string json = JsonSerializer.Serialize(response);
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
-
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = 200;
         await context.Response.Body.WriteAsync(jsonBytes);

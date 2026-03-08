@@ -6,7 +6,6 @@ using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using Comfort.Common;
 using EFT.UI;
-using NarcoNet.Models;
 using NarcoNet.Services;
 using NarcoNet.Utilities;
 using SPT.Common.Utils;
@@ -50,7 +49,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private List<string>? _required;
     private List<string>? _noRestart;
     private bool _pluginFinished;
-    private long? _pendingSequence;
     private CancellationTokenSource _cts = new();
 
     /// <summary>
@@ -251,12 +249,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
         else
         {
-            // No downloads needed — safe to save sequence immediately
-            if (_pendingSequence.HasValue)
-            {
-                _syncService.SaveSyncState(_pendingSequence.Value);
-                _pendingSequence = null;
-            }
             _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
         }
     }
@@ -348,13 +340,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             if (!_cts.IsCancellationRequested)
             {
-                // Save sync state only after downloads complete successfully
-                if (_pendingSequence.HasValue)
-                {
-                    _syncService.SaveSyncState(_pendingSequence.Value);
-                    _pendingSequence = null;
-                }
-
                 if (NoRestartMode)
                 {
                     // No restart-required files changed — updates were applied immediately.
@@ -726,271 +711,68 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             VFS.WriteTextFile(LocalHashesPath, Json.Serialize(localModFiles));
 
-            // Try incremental sync first
-            Logger.LogDebug("Checking for incremental sync support...");
-            ClientSyncState? syncState = _syncService.LoadSyncState();
-            bool useIncrementalSync = false;
-
-            if (syncState != null)
+            Logger.LogDebug("Requesting remote hashes...");
+            Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
+                _server.GetRemoteHashes(EnabledSyncPaths);
+            yield return new WaitUntil(() => remoteHashesTask is { IsCompleted: true });
+            try
             {
-                Logger.LogDebug($"Found sync state at sequence {syncState.LastSequence} from {syncState.LastSyncTime}");
-                
-                // Get current server sequence
-                Task<long> currentSeqTask = _server.GetCurrentSequence();
-                yield return new WaitUntil(() => currentSeqTask.IsCompleted);
-                
-                if (!currentSeqTask.IsFaulted && currentSeqTask.Result > syncState.LastSequence)
+                Dictionary<string, Dictionary<string, ModFile>>? remoteHashes = remoteHashesTask.Result;
+                if (remoteHashes == null)
                 {
-                    Logger.LogDebug($"Server has new changes (sequence {currentSeqTask.Result})");
-                    
-                    // Get incremental changes
-                    Task<ChangesResponse> changesTask = _server.GetChangesSince(syncState.LastSequence);
-                    yield return new WaitUntil(() => changesTask.IsCompleted);
-                    
-                    if (!changesTask.IsFaulted)
-                    {
-                        ChangesResponse changes = changesTask.Result;
-                        Logger.LogInfo($"Using incremental sync: {changes.Changes.Count} changes since last sync");
-                        
-                        // Apply incremental changes
-                        Task<(SyncPathFileList, SyncPathFileList, SyncPathFileList)> applyTask =
-                            _syncService.ApplyIncrementalChangesAsync(changes, EnabledSyncPaths,
-                                localModFiles, remoteExclusionRegex, localExclusionRegex, _cts.Token);
-                        yield return new WaitUntil(() => applyTask.IsCompleted);
-                        
-                        if (!applyTask.IsFaulted)
-                        {
-                            (_addedFiles, _updatedFiles, _removedFiles) = applyTask.Result;
-
-                            // Create empty directories list for incremental sync
-                            _createdDirectories = EnabledSyncPaths.ToDictionary(
-                                sp => sp.Path,
-                                _ => new List<string>()
-                            );
-
-                            useIncrementalSync = true;
-
-                            // Store sequence to save AFTER downloads complete successfully
-                            _pendingSequence = changes.CurrentSequence;
-
-                            // Still need remote mod files for WriteNarcoNetData
-                            Logger.LogDebug("Requesting remote hashes for state persistence...");
-                            Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
-                                _server.GetRemoteHashes(EnabledSyncPaths);
-                            yield return new WaitUntil(() => remoteHashesTask.IsCompleted);
-                            
-                            if (!remoteHashesTask.IsFaulted)
-                            {
-                                _remoteModFiles = remoteHashesTask.Result;
-                                FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
-
-                                // Verify enforced files exist locally; re-download missing ones
-                                VerifyLocalFiles(localModFiles);
-                            }
-                        }
-                        else
-                        {
-                            Logger.LogWarning($"Failed to apply incremental changes, falling back to full sync: {applyTask.Exception?.Message}");
-                        }
-                    }
-                    else
-                    {
-                        Logger.LogWarning($"Failed to get incremental changes, falling back to full sync: {changesTask.Exception?.Message}");
-                    }
-                }
-                else if (currentSeqTask.Result == syncState.LastSequence)
-                {
-                    Logger.LogInfo("No changes on server since last sync");
-                    _addedFiles = EnabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-                    _updatedFiles = EnabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-                    _removedFiles = EnabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-                    _createdDirectories = EnabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-                    useIncrementalSync = true;
-                    
-                    // Still need remote mod files
-                    Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
-                        _server.GetRemoteHashes(EnabledSyncPaths);
-                    yield return new WaitUntil(() => remoteHashesTask.IsCompleted);
-                    if (!remoteHashesTask.IsFaulted)
-                    {
-                        _remoteModFiles = remoteHashesTask.Result;
-                        FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
-
-                        // Verify enforced files exist locally; re-download missing ones
-                        VerifyLocalFiles(localModFiles);
-                    }
-                }
-            }
-            else
-            {
-                Logger.LogDebug("No sync state found, will perform full sync");
-            }
-
-            // Fall back to full hash comparison if incremental sync not available/failed
-            if (!useIncrementalSync)
-            {
-                Logger.LogDebug("Performing full sync (requesting remote hashes)...");
-                Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
-                    _server.GetRemoteHashes(EnabledSyncPaths);
-                yield return new WaitUntil(() => remoteHashesTask is { IsCompleted: true });
-                try
-                {
-                    Dictionary<string, Dictionary<string, ModFile>>? remoteHashes = remoteHashesTask.Result;
-                    if (remoteHashes == null)
-                    {
-                        Logger.LogError("Remote hashes task returned null");
-                        yield break;
-                    }
-
-                    _remoteModFiles = remoteHashes;
-                    FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
-                }
-                catch (Exception e)
-                {
-                    Logger.LogError("Failed to get remote hashes");
-                    Logger.LogError($"  Exception Type: {e.GetType().FullName}");
-                    Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
-
-                    if (e.InnerException != null)
-                    {
-                        Logger.LogError($"  Inner Exception: {e.InnerException.GetType().FullName}");
-                        Logger.LogError($"  Inner Message: {(string.IsNullOrEmpty(e.InnerException.Message) ? "<empty>" : e.InnerException.Message)}");
-
-                        // Check for deeper nested exceptions
-                        if (e.InnerException.InnerException != null)
-                        {
-                            Logger.LogError($"  Nested Exception: {e.InnerException.InnerException.GetType().FullName}");
-                            Logger.LogError($"  Nested Message: {(string.IsNullOrEmpty(e.InnerException.InnerException.Message) ? "<empty>" : e.InnerException.InnerException.Message)}");
-                        }
-                    }
-
-                    Logger.LogError($"  Stack Trace: {e.StackTrace}");
-
-                    string errorMsg = string.IsNullOrEmpty(e.Message) ? e.GetType().Name : e.Message;
-                    Chainloader.DependencyErrors.Add(
-                        $"Could not load {Info.Metadata.Name} due to error requesting server mod list: {errorMsg}"
-                    );
+                    Logger.LogError("Remote hashes task returned null");
                     yield break;
                 }
 
-                Logger.LogDebug("Comparing local and remote files...");
-                try
+                _remoteModFiles = remoteHashes;
+                FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError("Failed to get remote hashes");
+                Logger.LogError($"  Exception Type: {e.GetType().FullName}");
+                Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
+
+                if (e.InnerException != null)
                 {
-                    AnalyzeModFiles(localModFiles);
-                }
-                catch (Exception e)
-                {
-                    Logger.LogError($"Failed to analyze mod files: {e.GetType().Name}: {e.Message}");
-                    Logger.LogError($"Stack trace: {e.StackTrace}");
-                    if (e.InnerException != null)
+                    Logger.LogError($"  Inner Exception: {e.InnerException.GetType().FullName}");
+                    Logger.LogError($"  Inner Message: {(string.IsNullOrEmpty(e.InnerException.Message) ? "<empty>" : e.InnerException.Message)}");
+
+                    // Check for deeper nested exceptions
+                    if (e.InnerException.InnerException != null)
                     {
-                        Logger.LogError($"Inner exception: {e.InnerException.GetType().Name}: {e.InnerException.Message}");
-                    }
-                    Chainloader.DependencyErrors.Add(
-                        $"Could not load {Info.Metadata.Name} due to error analyzing mod files: {e.Message}"
-                    );
-                    yield break;
-                }
-                
-                // Store sequence to save AFTER downloads complete successfully
-                Task<long> seqTask = _server.GetCurrentSequence();
-                yield return new WaitUntil(() => seqTask.IsCompleted);
-                if (!seqTask.IsFaulted)
-                {
-                    _pendingSequence = seqTask.Result;
-                    Logger.LogDebug($"Will save sync state at sequence {seqTask.Result} after successful download");
-                }
-            }
-
-            // Process updates regardless of sync method
-            if (useIncrementalSync && UpdateCount > 0)
-            {
-                Logger.LogDebug("Processing incremental updates...");
-                if (SilentMode)
-                {
-                    Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories));
-                }
-                else
-                {
-                    _uiService.ShowUpdateWindow(
-                        Optional,
-                        Required,
-                        (keepDeletedFiles) => Task.Run(() => SyncMods(
-                            _addedFiles, _updatedFiles, _createdDirectories,
-                            keepDeletedFiles ? FilterEnforcedRemovals() : null!)),
-                        Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods,
-                        HasRemovableFiles
-                    );
-                }
-            }
-            else if (useIncrementalSync && UpdateCount == 0)
-            {
-                // No downloads needed — safe to save sequence immediately
-                if (_pendingSequence.HasValue)
-                {
-                    _syncService.SaveSyncState(_pendingSequence.Value);
-                    _pendingSequence = null;
-                }
-                _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Verifies that all remote files exist locally with matching hashes.
-    ///     Missing files are added to _addedFiles, hash-mismatched files to _updatedFiles.
-    ///     This catches local-side drift (deleted, corrupted, or stale files) that
-    ///     incremental sync wouldn't detect since it only consults the server changelog.
-    /// </summary>
-    private void VerifyLocalFiles(SyncPathModFiles localModFiles)
-    {
-        int missingCount = 0;
-        int mismatchCount = 0;
-
-        foreach (SyncPath syncPath in EnabledSyncPaths)
-        {
-            if (!_remoteModFiles.TryGetValue(syncPath.Path, out var remoteFiles))
-            {
-                continue;
-            }
-
-            localModFiles.TryGetValue(syncPath.Path, out var localFiles);
-
-            foreach (var (filePath, remoteModFile) in remoteFiles)
-            {
-                if (remoteModFile.Directory) continue;
-
-                // Find local file (case-insensitive)
-                string? localKey = localFiles?.Keys.FirstOrDefault(
-                    k => string.Equals(k, filePath, StringComparison.OrdinalIgnoreCase));
-
-                if (localKey == null)
-                {
-                    // File missing locally
-                    if (!_addedFiles[syncPath.Path].Contains(filePath, StringComparer.OrdinalIgnoreCase))
-                    {
-                        _addedFiles[syncPath.Path].Add(filePath);
-                        missingCount++;
-                        Logger.LogWarning($"File missing locally, will re-download: {filePath}");
+                        Logger.LogError($"  Nested Exception: {e.InnerException.InnerException.GetType().FullName}");
+                        Logger.LogError($"  Nested Message: {(string.IsNullOrEmpty(e.InnerException.InnerException.Message) ? "<empty>" : e.InnerException.InnerException.Message)}");
                     }
                 }
-                else if (!string.IsNullOrEmpty(remoteModFile.Hash) &&
-                         localFiles![localKey].Hash != remoteModFile.Hash)
-                {
-                    // File exists but hash doesn't match
-                    if (!_updatedFiles[syncPath.Path].Contains(filePath, StringComparer.OrdinalIgnoreCase))
-                    {
-                        _updatedFiles[syncPath.Path].Add(filePath);
-                        mismatchCount++;
-                        Logger.LogWarning($"File hash mismatch, will re-download: {filePath}");
-                    }
-                }
-            }
-        }
 
-        if (missingCount > 0 || mismatchCount > 0)
-        {
-            Logger.LogInfo($"Local drift detected: {missingCount} missing, {mismatchCount} hash-mismatched files will be re-downloaded");
+                Logger.LogError($"  Stack Trace: {e.StackTrace}");
+
+                string errorMsg = string.IsNullOrEmpty(e.Message) ? e.GetType().Name : e.Message;
+                Chainloader.DependencyErrors.Add(
+                    $"Could not load {Info.Metadata.Name} due to error requesting server mod list: {errorMsg}"
+                );
+                yield break;
+            }
+
+            Logger.LogDebug("Comparing local and remote files...");
+            try
+            {
+                AnalyzeModFiles(localModFiles);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"Failed to analyze mod files: {e.GetType().Name}: {e.Message}");
+                Logger.LogError($"Stack trace: {e.StackTrace}");
+                if (e.InnerException != null)
+                {
+                    Logger.LogError($"Inner exception: {e.InnerException.GetType().Name}: {e.InnerException.Message}");
+                }
+                Chainloader.DependencyErrors.Add(
+                    $"Could not load {Info.Metadata.Name} due to error analyzing mod files: {e.Message}"
+                );
+                yield break;
+            }
         }
     }
 

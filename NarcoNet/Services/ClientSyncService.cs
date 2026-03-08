@@ -1,6 +1,4 @@
-using System.Text.RegularExpressions;
 using BepInEx.Logging;
-using NarcoNet.Models;
 using NarcoNet.Utilities;
 using SPT.Common.Utils;
 
@@ -17,7 +15,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
     private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_Data");
     private static readonly string PreviousSyncPath = Path.Combine(NarcoNetDir, "PreviousSync.json");
     private static readonly string RemovedFilesPath = Path.Combine(NarcoNetDir, "RemovedFiles.json");
-    private static readonly string SyncStatePath = Path.Combine(NarcoNetDir, "SyncState.json");
 
     /// <inheritdoc/>
     public void AnalyzeModFiles(
@@ -339,163 +336,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         {
             VFS.WriteTextFile(RemovedFilesPath, Json.Serialize(removedFiles.SelectMany(kvp => kvp.Value).ToList()));
         }
-    }
-
-    /// <summary>
-    ///     Load the client's last known sync state
-    /// </summary>
-    public ClientSyncState? LoadSyncState()
-    {
-        if (!File.Exists(SyncStatePath))
-        {
-            return null;
-        }
-
-        try
-        {
-            string json = VFS.ReadTextFile(SyncStatePath);
-            return Json.Deserialize<ClientSyncState>(json);
-        }
-        catch (Exception e)
-        {
-            logger.LogWarning($"Failed to load sync state: {e.Message}");
-            return null;
-        }
-    }
-
-    /// <summary>
-    ///     Save the client's current sync state
-    /// </summary>
-    public void SaveSyncState(long sequence)
-    {
-        var state = new ClientSyncState
-        {
-            LastSequence = sequence,
-            LastSyncTime = DateTime.UtcNow
-        };
-
-        try
-        {
-            VFS.WriteTextFile(SyncStatePath, Json.Serialize(state));
-            logger.LogDebug($"Saved sync state at sequence {sequence}");
-        }
-        catch (Exception e)
-        {
-            logger.LogError($"Failed to save sync state: {e.Message}");
-        }
-    }
-
-    /// <summary>
-    ///     Apply incremental changes from the server changelog
-    /// </summary>
-    public Task<(SyncPathFileList added, SyncPathFileList updated, SyncPathFileList removed)>
-        ApplyIncrementalChangesAsync(
-            ChangesResponse changesResponse,
-            List<SyncPath> enabledSyncPaths,
-            SyncPathModFiles localModFiles,
-            List<Regex> remoteExclusions,
-            List<Regex> localExclusions,
-            CancellationToken cancellationToken = default)
-    {
-        logger.LogInfo($"Applying {changesResponse.Changes.Count} incremental changes from server");
-#if NARCONET_DEBUG_LOGGING
-        logger.LogDebug($"Server current sequence: {changesResponse.CurrentSequence}");
-#endif
-
-        // Group changes by operation type
-        SyncPathFileList addedFiles = enabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-        SyncPathFileList updatedFiles = enabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-        SyncPathFileList removedFiles = enabledSyncPaths.ToDictionary(sp => sp.Path, _ => new List<string>());
-
-        int excludedCount = 0;
-
-        foreach (var change in changesResponse.Changes.OrderBy(c => c.SequenceNumber))
-        {
-            // Find which sync path this file belongs to
-            // The file path from server includes the full path, need to match against sync path
-            SyncPath? matchingSyncPath = null;
-
-            foreach (var sp in enabledSyncPaths)
-            {
-                // Normalize to forward slashes (works on all platforms)
-                string normalizedSyncPath = sp.Path.Replace("\\", "/").TrimEnd('/');
-                string normalizedFilePath = change.FilePath.Replace("\\", "/");
-
-                // Check if file path starts with sync path (case insensitive)
-                if (normalizedFilePath.StartsWith(normalizedSyncPath, StringComparison.OrdinalIgnoreCase))
-                {
-                    matchingSyncPath = sp;
-                    break;
-                }
-            }
-
-            if (matchingSyncPath == null)
-            {
-                // If no direct match, just add to the first enabled sync path
-                // This handles cases where the file path doesn't exactly match the sync path prefix
-                logger.LogDebug($"No exact sync path match for '{change.FilePath}', adding to first enabled path");
-                matchingSyncPath = enabledSyncPaths.FirstOrDefault();
-
-                if (matchingSyncPath == null)
-                {
-                    logger.LogWarning($"No enabled sync paths available for file '{change.FilePath}'");
-                    continue;
-                }
-            }
-
-            // Apply exclusions: remote exclusions always, local exclusions for non-enforced paths
-            if (Sync.IsExcluded(remoteExclusions, change.FilePath))
-            {
-                excludedCount++;
-                logger.LogDebug($"  x {change.FilePath} (excluded by remote exclusion)");
-                continue;
-            }
-
-            if (!matchingSyncPath.Enforced && Sync.IsExcluded(localExclusions, change.FilePath))
-            {
-                excludedCount++;
-                logger.LogDebug($"  x {change.FilePath} (excluded by local exclusion)");
-                continue;
-            }
-
-            // Skip download if local file already has the correct hash
-            if (change.Operation is "Add" or "Modify" &&
-                !string.IsNullOrEmpty(change.Hash) &&
-                localModFiles.TryGetValue(matchingSyncPath.Path, out var localFiles) &&
-                localFiles.TryGetValue(change.FilePath, out var localModFile) &&
-                localModFile.Hash == change.Hash)
-            {
-                logger.LogDebug($"  = {change.FilePath} (already up to date locally)");
-                continue;
-            }
-
-            switch (change.Operation)
-            {
-                case "Add":
-                    addedFiles[matchingSyncPath.Path].Add(change.FilePath);
-                    logger.LogDebug($"  + {change.FilePath}");
-                    break;
-
-                case "Modify":
-                    updatedFiles[matchingSyncPath.Path].Add(change.FilePath);
-                    logger.LogDebug($"  * {change.FilePath}");
-                    break;
-
-                case "Delete":
-                    removedFiles[matchingSyncPath.Path].Add(change.FilePath);
-                    logger.LogDebug($"  - {change.FilePath}");
-                    break;
-            }
-        }
-
-        int totalAdded = addedFiles.Sum(kvp => kvp.Value.Count);
-        int totalUpdated = updatedFiles.Sum(kvp => kvp.Value.Count);
-        int totalRemoved = removedFiles.Sum(kvp => kvp.Value.Count);
-
-        logger.LogInfo($"Changes: {totalAdded} added, {totalUpdated} updated, {totalRemoved} removed" +
-                       (excludedCount > 0 ? $" ({excludedCount} excluded)" : ""));
-
-        return Task.FromResult((addedFiles, updatedFiles, removedFiles));
     }
 
     private void LogFileChanges(string changeType, SyncPathFileList changes)

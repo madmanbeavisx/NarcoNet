@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 
-using NarcoNet.Server.Models;
 using NarcoNet.Utilities;
 
 using SPTarkov.DI.Annotations;
@@ -8,8 +7,9 @@ using SPTarkov.DI.Annotations;
 namespace NarcoNet.Server.Services;
 
 /// <summary>
-///     Watches sync path directories at runtime and triggers change detection
-///     when files are added, modified, or deleted.
+///     Watches sync path directories at runtime and invalidates the hash cache
+///     when files are added, modified, or deleted — so the next client request
+///     recomputes fresh hashes via full comparison.
 /// </summary>
 [Injectable]
 public class FileWatcherService : IDisposable
@@ -17,10 +17,7 @@ public class FileWatcherService : IDisposable
     private readonly ILogger<FileWatcherService> _logger;
     private readonly SyncService _syncService;
     private readonly List<FileSystemWatcher> _watchers = [];
-    private readonly CancellationTokenSource _cts = new();
     private Timer? _debounceTimer;
-    private List<SyncPath>? _syncPaths;
-    private NarcoNetConfig? _config;
 
     public FileWatcherService(
         ILogger<FileWatcherService> logger,
@@ -33,11 +30,8 @@ public class FileWatcherService : IDisposable
     /// <summary>
     ///     Start watching all enabled sync path directories for file changes
     /// </summary>
-    public void StartWatching(List<SyncPath> syncPaths, NarcoNetConfig config)
+    public void StartWatching(List<SyncPath> syncPaths)
     {
-        _syncPaths = syncPaths;
-        _config = config;
-
         foreach (SyncPath syncPath in syncPaths)
         {
             if (!syncPath.Enabled)
@@ -136,30 +130,14 @@ public class FileWatcherService : IDisposable
         }
     }
 
-    private async void OnDebounceElapsed(object? state)
+    private void OnDebounceElapsed(object? state)
     {
-        if (_syncPaths == null || _config == null)
-        {
-            return;
-        }
-
-        try
-        {
-            await _syncService.DetectRuntimeChangesAsync(_syncPaths, _config, _cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            // Shutting down, ignore
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error during runtime change detection");
-        }
+        _syncService.InvalidateHashCache();
+        _logger.LogDebug("File change detected, hash cache invalidated");
     }
 
     public void Dispose()
     {
-        _cts.Cancel();
         _debounceTimer?.Dispose();
 
         foreach (FileSystemWatcher watcher in _watchers)
@@ -169,6 +147,5 @@ public class FileWatcherService : IDisposable
         }
 
         _watchers.Clear();
-        _cts.Dispose();
     }
 }
