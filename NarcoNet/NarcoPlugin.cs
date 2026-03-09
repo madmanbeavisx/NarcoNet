@@ -406,7 +406,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     {
                         File.Copy(src, dst, true);
                     }
-                    catch (IOException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         string backup = dst + ".narconet_old";
                         if (File.Exists(backup)) File.Delete(backup);
@@ -456,7 +456,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                             {
                                 File.Delete(fullPath);
                             }
-                            catch (IOException)
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                             {
                                 string backup = fullPath + ".narconet_old";
                                 if (File.Exists(backup)) File.Delete(backup);

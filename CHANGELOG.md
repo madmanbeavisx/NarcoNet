@@ -1,5 +1,7 @@
 # Changelog
 
+  - CHANGED: added support for the rename strat for Win10 clients (not the
+    same exception as windows 11)
   - CHANGED: added support on client to delete folders when needed
   - CHANGED: Added support for server sending empty folders to avoid clients
     deleting them (AmandsSense/sounds)
