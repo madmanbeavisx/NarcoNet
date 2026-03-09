@@ -43,11 +43,11 @@ public class ClientInitializationServiceTests
 
         // Assert
         Assert.NotNull(result);
-        Assert.Contains("relative to SPT server root", result);
+        Assert.Contains("relative to the game root", result);
     }
 
     [Fact]
-    public void ValidateSyncPaths_AllowsPathsWithParentDirectory()
+    public void ValidateSyncPaths_RejectsPathsWithParentDirectory()
     {
         // Arrange
         var service = new ClientInitializationService();
@@ -61,7 +61,8 @@ public class ClientInitializationServiceTests
         var result = service.ValidateSyncPaths(syncPaths, serverRoot);
 
         // Assert
-        Assert.Null(result);
+        Assert.NotNull(result);
+        Assert.Contains("must not contain '..'", result);
     }
 
     [Fact]

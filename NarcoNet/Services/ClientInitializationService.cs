@@ -19,7 +19,12 @@ public class ClientInitializationService : IClientInitializationService
         {
             if (Path.IsPathRooted(syncPath.Path))
             {
-                return $"Paths must be relative to SPT server root! Invalid path '{syncPath}'";
+                return $"Paths must be relative to the game root! Invalid path '{syncPath}'";
+            }
+
+            if (syncPath.Path.Contains(".."))
+            {
+                return $"Paths must not contain '..'. Invalid path '{syncPath.Path}'. All paths should be relative to the game root folder.";
             }
 
             // Get the full resolved path

@@ -66,16 +66,15 @@ public class ServerModule
         }
     }
 
-    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, string? localPath = null, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null)
+    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null)
     {
         if (cancellationToken.IsCancellationRequested)
         {
             return;
         }
 
-        // Use localPath if provided, otherwise use file (for backward compatibility)
-        // GetFullPath resolves ".." so VFS/GetDirectory don't need to handle it
-        string downloadPath = Path.GetFullPath(Path.Combine(path, (localPath ?? file).Replace('\\', '/')));
+        // file is already gameroot-relative with forward slashes
+        string downloadPath = Path.GetFullPath(Path.Combine(path, file.Replace('\\', '/')));
 
         VFS.CreateDirectory(downloadPath.GetDirectory());
 

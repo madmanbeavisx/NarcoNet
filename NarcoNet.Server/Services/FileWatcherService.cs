@@ -40,7 +40,8 @@ public class FileWatcherService : IDisposable
                 continue;
             }
 
-            string fullPath = Path.GetFullPath(syncPath.Path);
+            string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
+            string fullPath = Path.GetFullPath(Path.Combine(gameRoot, syncPath.Path));
 
             try
             {

@@ -85,7 +85,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 {
                     try
                     {
-                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(file));
+                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
                         if (File.Exists(fullPath))
                         {
                             File.Delete(fullPath);
@@ -111,7 +111,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(file));
+                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
                     if (File.Exists(fullPath))
                     {
                         File.Delete(fullPath);
@@ -132,7 +132,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(dir));
+                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), dir);
                     Directory.CreateDirectory(fullPath);
                     logger.LogInfo($"Created directory: {dir}");
                 }
@@ -191,9 +191,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             byteProgress.Report((Interlocked.Read(ref bytesDownloaded), Interlocked.Read(ref bytesTotal)));
                         });
 
-                        // Strip ..\ or ../ prefix so paths are relative to game root
-                        string localPath = Sync.StripParentPrefix(file);
-
                         if (syncPath.RestartRequired)
                         {
                             // For restart-required files, download to PendingUpdates
@@ -202,7 +199,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                                 pendingUpdatesDir,
                                 limiter,
                                 cancellationToken,
-                                localPath,
                                 fileByteProgress
                             );
                         }
@@ -213,7 +209,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             Directory.GetCurrentDirectory(),
                             limiter,
                             cancellationToken,
-                            localPath,
                             fileByteProgress
                         );
                     })

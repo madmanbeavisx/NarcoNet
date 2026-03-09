@@ -86,12 +86,8 @@ public class NarcoNetServer(
             fileWatcherService.StartWatching(config.SyncPaths);
 
             // Check for files that will be synced to clients
-            string updaterPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet.Updater.exe");
-            string clientPluginDir = Path.Combine(Directory.GetCurrentDirectory(), @"..\", "BepInEx", "plugins", NarcoNetConstants.PluginDirectoryName);
-
-            logger.LogDebug(!File.Exists(updaterPath)
-                ? "NarcoNet.Updater.exe not found in SPT root - client updates disabled"
-                : "NarcoNet.Updater.exe found - client updates enabled");
+            string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
+            string clientPluginDir = Path.Combine(gameRoot, "BepInEx", "plugins", NarcoNetConstants.PluginDirectoryName);
 
             logger.LogDebug(!Directory.Exists(clientPluginDir)
                 ? $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName} directory not found - client plugin sync disabled"

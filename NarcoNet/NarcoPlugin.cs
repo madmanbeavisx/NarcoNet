@@ -425,7 +425,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 {
                     try
                     {
-                        string fullPath = Path.Combine(gameRoot, Sync.StripParentPrefix(dir));
+                        string fullPath = Path.Combine(gameRoot, dir);
                         Directory.CreateDirectory(fullPath);
                         Logger.LogInfo($"Created directory: {dir}");
                     }
@@ -449,7 +449,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 {
                     try
                     {
-                        string fullPath = Path.Combine(gameRoot, Sync.StripParentPrefix(file));
+                        string fullPath = Path.Combine(gameRoot, file);
                         if (File.Exists(fullPath))
                         {
                             try
@@ -663,18 +663,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
         {
             List<Regex> remoteExclusionRegex = exclusions.Select(Glob.CreateNoEnd).ToList();
-            // Remote exclusions use server-relative paths (../BepInEx/...) but local file
-            // scanning uses game-root-relative paths (BepInEx/...) after StripParentPrefix.
-            // Strip the ../ prefix so the regexes match during local hashing.
-            List<Regex> remoteExclusionRegexLocal = exclusions
-                .Select(e => Glob.CreateNoEnd(Sync.StripParentPrefix(e)))
-                .ToList();
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
 
             Task<SyncPathModFiles> localModFilesTask = Sync.HashLocalFiles(
                 Directory.GetCurrentDirectory(),
                 EnabledSyncPaths,
-                remoteExclusionRegexLocal,
+                remoteExclusionRegex,
                 localExclusionRegex
             );
 

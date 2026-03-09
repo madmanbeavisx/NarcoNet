@@ -3,6 +3,8 @@ using System.Text.Json.Nodes;
 
 using JetBrains.Annotations;
 
+using Microsoft.Extensions.Logging;
+
 using NarcoNet.Server.Models;
 using NarcoNet.Utilities;
 
@@ -19,7 +21,7 @@ namespace NarcoNet.Server.Services;
 /// </summary>
 [Injectable]
 [UsedImplicitly]
-public class ConfigService
+public class ConfigService(ILogger<ConfigService> logger)
 {
     private const string DefaultYamlConfig = """
                                              # ╔══════════════════════════════════════════════════════════════════════╗
@@ -33,28 +35,28 @@ public class ConfigService
                                              #   │   ├── plugins\         <- Client plugins
                                              #   │   ├── patchers\        <- Client patchers
                                              #   │   └── config\          <- Client configs
-                                             #   └── SPT\                 <- Server directory ** WE RUN FROM HERE **
+                                             #   └── SPT\                 <- Server directory
                                              #       ├── SPT.Server.exe
                                              #       └── user\mods\       <- Server-side mods
                                              #
                                              # Path Reference Rules:
-                                             #   - Use "../" to reference the game folder from server folder
-                                             #   - Use "user/" to reference server folder contents (no prefix)
+                                             #   - All paths are relative to the game root folder (where EscapeFromTarkov.exe lives)
+                                             #   - Use forward slashes only
                                              #
                                              # Examples:
-                                             #   "../BepInEx/plugins"        -> C:\SPT\BepInEx\plugins
-                                             #   "user/mods"                 -> C:\SPT\SPT\user\mods
-                                             #   "../BepInEx/config"         -> C:\SPT\BepInEx\config
+                                             #   "BepInEx/plugins"           -> C:\SPT\BepInEx\plugins
+                                             #   "SPT/user/mods"             -> C:\SPT\SPT\user\mods
+                                             #   "BepInEx/config"            -> C:\SPT\BepInEx\config
 
                                              syncPaths:
-                                               # Client-side mods (game folder - one level up)
-                                               - ../BepInEx/plugins
-                                               - ../BepInEx/patchers
-                                               # - ../BepInEx/config    # Disabled by default — client configs are personal preference
+                                               # Client-side mods (in game root)
+                                               - BepInEx/plugins
+                                               - BepInEx/patchers
+                                               # - BepInEx/config    # Disabled by default — client configs are personal preference
 
-                                               # Server-side mods (in server folder)
+                                               # Server-side mods
                                                - name: "(Optional) Server mods"
-                                                 path: user/mods
+                                                 path: SPT/user/mods
                                                  enabled: false           # Set to true to sync this path
                                                  enforced: false          # If true, re-syncs files deleted/modified by client
                                                  silent: false            # If true, updates without showing UI
@@ -66,7 +68,7 @@ public class ConfigService
                                              #   **/*.log           - All .log files in any subdirectory
                                              #   **/cache           - All 'cache' folders anywhere
                                              #   **/node_modules    - All 'node_modules' folders (recursive)
-                                             #   user/mods/*/logs   - 'logs' folder in any immediate subdirectory of user/mods
+                                             #   SPT/user/mods/*/logs - 'logs' folder in any immediate subdirectory
                                              #   **/*.{js,map}      - All .js and .map files anywhere
                                              #   mod-name/**        - Everything inside 'mod-name' folder
                                              #
@@ -77,44 +79,43 @@ public class ConfigService
                                              #   [abc] - Matches any character in brackets
                                              #   {a,b} - Matches any pattern in braces
                                              #
-                                             # Remember: Use "../" prefix for game folder files, no prefix for server folder files
+                                             # All paths are relative to the game root folder
                                              exclusions:
-                                               # SPT Core (never sync) - in game folder
-                                               - ../BepInEx/plugins/spt
-                                               - ../BepInEx/patchers/spt-prepatch.dll
+                                               # SPT Core (never sync)
+                                               - BepInEx/plugins/spt
+                                               - BepInEx/patchers/spt-prepatch.dll
 
                                                # NarcoNet internal (synced via built-in paths, excluded from user sync paths)
                                                # Note: These exclusions are automatically added but shown here for reference
-                                               - NarcoNet.Updater.exe
-                                               - ../BepInEx/plugins/MadManBeavis-NarcoNet/**
+                                               - BepInEx/plugins/MadManBeavis-NarcoNet/**
 
-                                               # Common client mod data folders - in game folder
-                                               - ../BepInEx/plugins/DanW-SPTQuestingBots/log
-                                               - ../BepInEx/plugins/Fika.Headless.dll
-                                               - ../BepInEx/plugins/kmyuhkyuk-EFTApi/cache
+                                               # Common client mod data folders
+                                               - BepInEx/plugins/DanW-SPTQuestingBots/log
+                                               - BepInEx/plugins/Fika.Headless.dll
+                                               - BepInEx/plugins/kmyuhkyuk-EFTApi/cache
 
-                                               # Common server mod data folders - in server folder
-                                               - user/mods/SPT-Realism/ProfileBackups
-                                               - user/mods/fika-server/types
-                                               - user/mods/fika-server/cache
-                                               - user/mods/zzDrakiaXYZ-LiveFleaPrices/config
-                                               - user/mods/ExpandedTaskText/src/**/cache.json
-                                               - user/mods/leaves-loot_fuckery/output
-                                               - user/mods/zz_guiltyman-addmissingquestweaponrequirements/log.log
-                                               - user/mods/zz_guiltyman-addmissingquestweaponrequirements/user/logs
-                                               - user/mods/acidphantasm-progressivebotsystem/logs
+                                               # Common server mod data folders
+                                               - SPT/user/mods/SPT-Realism/ProfileBackups
+                                               - SPT/user/mods/fika-server/types
+                                               - SPT/user/mods/fika-server/cache
+                                               - SPT/user/mods/zzDrakiaXYZ-LiveFleaPrices/config
+                                               - SPT/user/mods/ExpandedTaskText/src/**/cache.json
+                                               - SPT/user/mods/leaves-loot_fuckery/output
+                                               - SPT/user/mods/zz_guiltyman-addmissingquestweaponrequirements/log.log
+                                               - SPT/user/mods/zz_guiltyman-addmissingquestweaponrequirements/user/logs
+                                               - SPT/user/mods/acidphantasm-progressivebotsystem/logs
 
                                                # Admin/Dev exclusions (use .nosync marker files)
                                                - "**/*.nosync"              # Any file ending in .nosync
                                                - "**/*.nosync.txt"          # Any .nosync.txt file
 
                                                # Development files (recursive patterns)
-                                               - user/mods/**/.git          # All .git folders in server mods
-                                               - user/mods/**/node_modules  # All node_modules folders
-                                               - user/mods/**/*.js          # All JavaScript files (recursive)
-                                               - user/mods/**/*.js.map      # All source maps (recursive)
-                                               - user/mods/**/*.ts          # All TypeScript source files
-                                               - "**/src/**/*.ts"           # All TS files in any 'src' folder
+                                               - SPT/user/mods/**/.git          # All .git folders in server mods
+                                               - SPT/user/mods/**/node_modules  # All node_modules folders
+                                               - SPT/user/mods/**/*.js          # All JavaScript files (recursive)
+                                               - SPT/user/mods/**/*.js.map      # All source maps (recursive)
+                                               - SPT/user/mods/**/*.ts          # All TypeScript source files
+                                               - "**/src/**/*.ts"               # All TS files in any 'src' folder
 
                                                # Log files (pattern matching)
                                                - "**/*.log"                 # All .log files anywhere
@@ -144,20 +145,20 @@ public class ConfigService
                                              #
                                              # Real-World Examples:
                                              #
-                                             #   *.dll                    # Only .dll files in root (not subdirectories)
-                                             #   **/*.dll                 # All .dll files recursively in any subdirectory
-                                             #   user/mods/*/config.json  # config.json in immediate subdirectories only
-                                             #   user/mods/**/config.json # config.json in any nested subdirectory
-                                             #   **/{logs,cache}          # Any folder named 'logs' OR 'cache' anywhere
-                                             #   **/*.{log,txt}           # All .log OR .txt files anywhere
-                                             #   mod-??.dll               # Matches: mod-01.dll, mod-ab.dll (2 chars)
-                                             #   config-[0-9].json        # Matches: config-0.json through config-9.json
-                                             #   !important.dll           # Negation - INCLUDE this file (override exclusion)
+                                             #   *.dll                        # Only .dll files in root (not subdirectories)
+                                             #   **/*.dll                     # All .dll files recursively in any subdirectory
+                                             #   SPT/user/mods/*/config.json  # config.json in immediate subdirectories only
+                                             #   SPT/user/mods/**/config.json # config.json in any nested subdirectory
+                                             #   **/{logs,cache}              # Any folder named 'logs' OR 'cache' anywhere
+                                             #   **/*.{log,txt}               # All .log OR .txt files anywhere
+                                             #   mod-??.dll                   # Matches: mod-01.dll, mod-ab.dll (2 chars)
+                                             #   config-[0-9].json            # Matches: config-0.json through config-9.json
+                                             #   !important.dll               # Negation - INCLUDE this file (override exclusion)
                                              #
                                              # Common Use Cases:
                                              #
                                              #   Exclude all logs:             - "**/*.log"
-                                             #   Exclude specific mod:         - "user/mods/problem-mod/**"
+                                             #   Exclude specific mod:         - "SPT/user/mods/problem-mod/**"
                                              #   Exclude all node_modules:     - "**/node_modules/**"
                                              #   Exclude TypeScript sources:   - "**/*.ts"
                                              #   Exclude development folders:  - "**/{.git,node_modules,src}/**"
@@ -166,7 +167,7 @@ public class ConfigService
                                              #
                                              # Pro Tips:
                                              #   - Use quotes around patterns with special chars: "**/*.{js,ts}"
-                                             #   - Remember "../" prefix for game folder paths
+                                             #   - All paths are relative to the game root folder
                                              #   - Test patterns carefully - they match anywhere in the path
                                              #   - More specific patterns = better performance
                                              #   - Order doesn't matter - all patterns are checked
@@ -191,6 +192,9 @@ public class ConfigService
 
         (List<SyncPath> rawSyncPaths, List<string> exclusions) = await LoadConfigFileAsync(configPath);
 
+        // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
+        MigrateOldFormatPaths(ref rawSyncPaths, ref exclusions);
+
         ValidateConfig(rawSyncPaths, exclusions, configPath);
 
         // Build the final config with built-in sync paths
@@ -201,8 +205,7 @@ public class ConfigService
         // Add built-in exclusions to prevent NarcoNet components from being synced via user-configured paths
         var builtInExclusions = new List<string>
         {
-            "NarcoNet.Updater.exe",
-            "../BepInEx/plugins/MadManBeavis-NarcoNet/**"
+            "BepInEx/plugins/MadManBeavis-NarcoNet/**"
         };
         exclusions = exclusions.Concat(builtInExclusions).Distinct().ToList();
 
@@ -426,9 +429,8 @@ public class ConfigService
 
         var uniquePaths = new HashSet<string>();
 
-        // Get the SPT root directory (parent of server directory for SPT 4.0)
-        string serverDir = Directory.GetCurrentDirectory();
-        string sptRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        // All paths are relative to game root
+        string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
 
         foreach (string path in syncPaths.Select(syncPath => syncPath.Path))
         {
@@ -438,13 +440,16 @@ public class ConfigService
             if (Path.IsPathRooted(path))
                 throw new InvalidOperationException($"NarcoNet: SyncPaths must be relative paths. Invalid path '{path}'");
 
-            // Resolve the full path
-            string fullPath = Path.GetFullPath(Path.Combine(serverDir, path));
+            if (path.Contains(".."))
+                throw new InvalidOperationException($"NarcoNet: SyncPaths must not contain '..'. Invalid path '{path}'. All paths should be relative to the game root folder.");
 
-            // Check that the resolved path is within SPT root (allows "../" to reach game folder)
-            string relativePath = Path.GetRelativePath(sptRoot, fullPath);
+            // Resolve the full path from game root
+            string fullPath = Path.GetFullPath(Path.Combine(gameRoot, path));
+
+            // Check that the resolved path is within game root
+            string relativePath = Path.GetRelativePath(gameRoot, fullPath);
             if (relativePath.StartsWith("..") || Path.IsPathRooted(relativePath))
-                throw new InvalidOperationException($"NarcoNet: SyncPaths must stay within SPT installation folder. Invalid path '{path}' resolves outside SPT root.");
+                throw new InvalidOperationException($"NarcoNet: SyncPaths must stay within game root folder. Invalid path '{path}' resolves outside game root.");
 
             if (!uniquePaths.Add(path))
                 throw new InvalidOperationException($"NarcoNet: SyncPaths must be unique. Duplicate path '{path}'");
@@ -452,6 +457,64 @@ public class ConfigService
             if (exclusions.Contains(path))
                 throw new InvalidOperationException($"NarcoNet: '{path}' has been added as a sync path and is also in the 'exclusions' array.");
         }
+    }
+
+    /// <summary>
+    /// Migrate old-format paths that used "../" prefix (server-CWD-relative) to
+    /// gameroot-relative paths. Also migrates bare "user/" paths to "SPT/user/".
+    /// </summary>
+    private void MigrateOldFormatPaths(ref List<SyncPath> syncPaths, ref List<string> exclusions)
+    {
+        bool migrated = false;
+
+        // Migrate sync paths
+        for (int i = 0; i < syncPaths.Count; i++)
+        {
+            string path = syncPaths[i].Path;
+            string? newPath = MigrateSinglePath(path);
+            if (newPath != null)
+            {
+                syncPaths[i] = syncPaths[i] with { Path = newPath, Name = syncPaths[i].Name == path ? newPath : syncPaths[i].Name };
+                migrated = true;
+            }
+        }
+
+        // Migrate exclusions
+        for (int i = 0; i < exclusions.Count; i++)
+        {
+            string? newExclusion = MigrateSinglePath(exclusions[i]);
+            if (newExclusion != null)
+            {
+                exclusions[i] = newExclusion;
+                migrated = true;
+            }
+        }
+
+        if (migrated)
+        {
+            logger.LogWarning("NarcoNet config uses deprecated '../' path format. Paths have been automatically migrated to gameroot-relative format. Please update your config file to use the new format (e.g., 'BepInEx/plugins' instead of '../BepInEx/plugins', 'SPT/user/mods' instead of 'user/mods').");
+        }
+    }
+
+    /// <summary>
+    /// Migrate a single path from old format to new format.
+    /// Returns null if no migration is needed.
+    /// </summary>
+    private static string? MigrateSinglePath(string path)
+    {
+        // Strip ../ or ..\ prefix
+        if (path.StartsWith("../") || path.StartsWith(@"..\"))
+        {
+            return path.Substring(3);
+        }
+
+        // Bare "user/" paths need "SPT/" prefix (they were relative to server CWD which is SPT/)
+        if (path.StartsWith("user/") || path.StartsWith(@"user\"))
+        {
+            return "SPT/" + path;
+        }
+
+        return null;
     }
 
     /// <summary>

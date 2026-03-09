@@ -18,9 +18,9 @@ public class ClientConfigServiceTests
 
         // Assert
         Assert.NotEmpty(exclusions);
-        Assert.Contains("../BepInEx/plugins/AmandsGraphics.dll", exclusions);
-        Assert.Contains("../BepInEx/plugins/AmandsSense.dll", exclusions);
-        Assert.Contains("../BepInEx/plugins/DynamicMaps", exclusions);
+        Assert.Contains("BepInEx/plugins/AmandsGraphics.dll", exclusions);
+        Assert.Contains("BepInEx/plugins/AmandsSense.dll", exclusions);
+        Assert.Contains("BepInEx/plugins/DynamicMaps", exclusions);
     }
 
     [Fact]

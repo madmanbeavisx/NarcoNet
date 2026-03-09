@@ -97,7 +97,7 @@ public static class Sync
                         .Where(kvp => kvp.Value.Directory)
                         .Select(kvp => kvp.Key)
                         .Except(localModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase)
-                        .Where(dir => !Directory.Exists(Path.Combine(basePath, StripParentPrefix(dir))))
+                        .Where(dir => !Directory.Exists(Path.Combine(basePath, dir)))
                         .ToList()
                 );
             })
@@ -145,9 +145,7 @@ public static class Sync
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            // Strip ..\ or ../ prefix from syncPath and combine directly with game root
-            // This avoids relying on ".." resolution which can fail under Wine
-            string path = Path.Combine(basePath, StripParentPrefix(syncPath.Path));
+            string path = Path.Combine(basePath, syncPath.Path);
 
             List<Regex> exclusionsToUse = [.. remoteExclusions, .. (syncPath.Enforced ? [] : localExclusions)];
             results[syncPath.Path] = (
@@ -162,11 +160,9 @@ public static class Sync
                                 limitOpenFiles.Release();
 
                                 processedFiles.Add(file);
-                                // Convert absolute path back to relative path matching syncPath.Path format
-                                // Replace the game root path with empty string, then prepend ".."
-                                // e.g., C:\SPT\BepInEx\plugins\file.dll -> ..\\BepInEx\\plugins\\file.dll
+                                // Convert absolute path back to gameroot-relative path with forward slashes
                                 string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
-                                string relativePath = "../" + pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
+                                string relativePath = pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
                                 return new KeyValuePair<string, ModFile>(relativePath, modFile);
                             }
                         )
@@ -218,18 +214,6 @@ public static class Sync
         updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles);
         removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles);
         createdDirectories = GetCreatedDirectories(basePath, syncPaths, localModFiles, remoteModFiles);
-    }
-
-    /// <summary>
-    ///     Strip the ..\ or ../ prefix from a server-relative path,
-    ///     converting it to a path relative to the game root.
-    ///     Does NOT normalize separators — keeps whatever the caller provides.
-    /// </summary>
-    internal static string StripParentPrefix(string path)
-    {
-        if (path.StartsWith("..\\") || path.StartsWith("../"))
-            return path.Substring(3);
-        return path;
     }
 
     public static bool IsExcluded(List<Regex> exclusions, string path)

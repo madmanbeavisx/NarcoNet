@@ -215,14 +215,14 @@ public class SyncService
         ConcurrentDictionary<string, byte> processedFiles = new();
         DateTime startTime = DateTime.UtcNow;
 
-        string baseDir = Directory.GetCurrentDirectory();
+        string baseDir = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
 #if NARCONET_DEBUG_LOGGING
         _logger.LogDebug($"ComputeHashesAsync: Starting to hash files in {syncPaths.Count} sync paths");
 #endif
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            string fullPath = Path.GetFullPath(syncPath.Path);
+            string fullPath = Path.GetFullPath(Path.Combine(baseDir, syncPath.Path));
             List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, config);
 #if NARCONET_DEBUG_LOGGING
             _logger.LogDebug($"  {syncPath.Path}: Found {files.Count} files");
@@ -259,11 +259,12 @@ public class SyncService
     {
         try
         {
+            string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
             string dumpPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_KnownFiles.txt");
             var sb = new StringBuilder();
             sb.AppendLine($"# NarcoNet Server — Known Files Dump");
             sb.AppendLine($"# Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
-            sb.AppendLine($"# Server CWD: {Directory.GetCurrentDirectory()}");
+            sb.AppendLine($"# Game Root: {gameRoot}");
             sb.AppendLine($"#");
             sb.AppendLine($"# Exclusions ({exclusions.Count}):");
             foreach (string ex in exclusions)
@@ -305,12 +306,12 @@ public class SyncService
     /// </summary>
     public string SanitizeDownloadPath(string file, List<SyncPath> syncPaths)
     {
-        string baseDir = Directory.GetCurrentDirectory();
-        string normalized = Path.GetFullPath(Path.Combine(baseDir, file));
+        string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
+        string normalized = Path.GetFullPath(Path.Combine(gameRoot, file));
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            string fullPath = Path.GetFullPath(Path.Combine(baseDir, syncPath.Path));
+            string fullPath = Path.GetFullPath(Path.Combine(gameRoot, syncPath.Path));
 
             // Check if the normalized file path is within the sync path
             // GetRelativePath returns a path without ".." if the file is within the base
