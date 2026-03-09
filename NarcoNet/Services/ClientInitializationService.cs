@@ -68,9 +68,29 @@ public class ClientInitializationService : IClientInitializationService
             return [];
         }
 
-        // Read-only: never rewrite/reformat the user's file
         string json = File.ReadAllText(localExclusionsPath);
-        return Json.Deserialize<List<string>>(json);
+        List<string> exclusions = Json.Deserialize<List<string>>(json);
+
+        // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
+        bool migrated = false;
+        for (int i = 0; i < exclusions.Count; i++)
+        {
+            string original = exclusions[i];
+            if (original.StartsWith("../") || original.StartsWith(@"..\"))
+            {
+                exclusions[i] = original.Substring(3);
+                migrated = true;
+            }
+        }
+
+        if (migrated)
+        {
+            NarcoPlugin.Logger.LogWarning(
+                $"Exclusions.json uses deprecated '../' path format. Paths have been automatically migrated to gameroot-relative format. The file has been updated.");
+            File.WriteAllText(localExclusionsPath, Json.Serialize(exclusions));
+        }
+
+        return exclusions;
     }
 
     /// <inheritdoc/>

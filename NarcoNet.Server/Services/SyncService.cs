@@ -82,7 +82,15 @@ public class SyncService
             }
 
             List<string> subFiles = await GetFilesInDirectoryAsync(baseDir, subDirPath, config);
-            files.AddRange(subFiles);
+            if (subFiles.Count == 0)
+            {
+                // Include empty directories so clients don't treat them as removed
+                files.Add(subDirPath);
+            }
+            else
+            {
+                files.AddRange(subFiles);
+            }
         }
 
         return files;

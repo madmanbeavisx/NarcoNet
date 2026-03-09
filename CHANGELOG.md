@@ -1,5 +1,10 @@
 # Changelog
 
+  - CHANGED: Added support for server sending empty folders to avoid clients
+    deleting them (AmandsSense/sounds)
+  - CHANGED: Now all paths start from gameroot, no more "../" and "user" is now
+    reached as "SPT/user". A migration path updated the server config and for
+    the client Exclusions.json file
   - CHANGED: addressed potential threading issues by using volatiles for safety
   - CHANGED: correct catch for potential exceptions to avoid letting download
     timeout slip through
