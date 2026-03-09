@@ -50,6 +50,17 @@ depends = ["build:client", "build:server"]
 description = "Build all projects including tests"
 depends = ["build", "build:tests"]
 
+# ── Lint ───────────────────────────────────────────────────────────────────────
+
+[tasks.lint]
+description = "Check code formatting and style"
+run = [
+    "dotnet format NarcoNet.Utilities/NarcoNet.Utilities.csproj --verify-no-changes",
+    "dotnet format NarcoNet.UI/NarcoNet.UI.csproj --verify-no-changes",
+    "dotnet format NarcoNet/NarcoNet.csproj --verify-no-changes",
+    "dotnet format NarcoNet.Server/NarcoNet.Server.csproj --verify-no-changes",
+]
+
 # ── Clean & Package ───────────────────────────────────────────────────────────
 
 [tasks.clean]

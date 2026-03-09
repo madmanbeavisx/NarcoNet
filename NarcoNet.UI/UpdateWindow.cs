@@ -1,4 +1,4 @@
-﻿using NarcoNet.Utilities;
+using NarcoNet.Utilities;
 
 using UnityEngine;
 

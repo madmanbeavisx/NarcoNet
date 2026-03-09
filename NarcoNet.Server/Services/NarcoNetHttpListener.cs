@@ -19,7 +19,7 @@ namespace NarcoNet.Server.Services;
 /// <summary>
 ///     HTTP listener for NarcoNet mod synchronization endpoints
 /// </summary>
-[Injectable(InjectionType = InjectionType.Singleton, TypePriority = OnLoadOrder.PreSptModLoader+1)]
+[Injectable(InjectionType = InjectionType.Singleton, TypePriority = OnLoadOrder.PreSptModLoader + 1)]
 public class NarcoNetHttpListener(
     ILogger<NarcoNetHttpListener> logger,
     SyncService syncService,

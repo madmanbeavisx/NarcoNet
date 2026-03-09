@@ -1,6 +1,7 @@
+using System.Text.RegularExpressions;
+
 using NarcoNet.Utilities;
 using SPT.Common.Utils;
-using System.Text.RegularExpressions;
 
 namespace NarcoNet.Services;
 

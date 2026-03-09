@@ -178,12 +178,12 @@ public class FileComparisonWindow : Bordered
         Rect closeBtnRect = new(windowRect.xMax - Padding - CloseButtonSize,
             windowRect.y + Padding, CloseButtonSize, CloseButtonSize);
         if (GUI.Button(closeBtnRect, "X", new GUIStyle
-            {
-                fontSize = 13,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = Colors.Grey }
-            }))
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = Colors.Grey }
+        }))
         {
             Hide();
         }

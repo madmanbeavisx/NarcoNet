@@ -92,12 +92,12 @@ public class DiagnosticWindow : Bordered
         // Close button
         Rect closeBtnRect = new(windowRect.xMax - Padding - CloseButtonSize, windowRect.y + Padding, CloseButtonSize, CloseButtonSize);
         if (GUI.Button(closeBtnRect, "X", new GUIStyle
-            {
-                fontSize = 13,
-                fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter,
-                normal = { textColor = Colors.Grey }
-            }))
+        {
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleCenter,
+            normal = { textColor = Colors.Grey }
+        }))
         {
             Hide();
         }
@@ -147,13 +147,13 @@ public class DiagnosticWindow : Bordered
             DrawRoundedBox(btnRect, Colors.PrimaryDark.SetAlpha(0.5f), 4);
 
             if (GUI.Button(btnRect, "Show File Comparison", new GUIStyle
-                {
-                    fontSize = 12,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter,
-                    normal = { textColor = Colors.PrimaryLight },
-                    hover = { textColor = Colors.White }
-                }))
+            {
+                fontSize = 12,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = Colors.PrimaryLight },
+                hover = { textColor = Colors.White }
+            }))
             {
                 OnShowFilesClicked();
             }
