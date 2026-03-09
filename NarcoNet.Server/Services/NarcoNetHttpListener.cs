@@ -26,61 +26,6 @@ public class NarcoNetHttpListener(
     MimeTypeHelper mimeTypeHelper)
     : IHttpListener
 {
-    // Fallback data for older client versions
-    private static readonly Dictionary<string, object> FallbackSyncPaths = new()
-    {
-        { "undefined", new[] { "BepInEx\\plugins\\NarcoNet.dll", "NarcoNet.Updater.exe" } },
-        {
-            "0.8.0", new[]
-            {
-                new
-                {
-                    enabled = true,
-                    enforced = true,
-                    path = "BepInEx\\plugins\\NarcoNet.dll",
-                    restartRequired = true,
-                    silent = false
-                },
-                new
-                {
-                    enabled = true,
-                    enforced = true,
-                    path = "NarcoNet.Updater.exe",
-                    restartRequired = false,
-                    silent = false
-                }
-            }
-        }
-    };
-
-    private static readonly Dictionary<string, object> FallbackHashes = new()
-    {
-        {
-            "undefined", new Dictionary<string, object>
-            {
-                { "BepInEx\\plugins\\NarcoNet.dll", new { crc = 999999999 } },
-                { "NarcoNet.Updater.exe", new { crc = 999999999 } }
-            }
-        },
-        {
-            "0.8.0", new Dictionary<string, object>
-            {
-                {
-                    "BepInEx\\plugins\\NarcoNet.dll", new Dictionary<string, object>
-                    {
-                        { "BepInEx\\plugins\\NarcoNet.dll", new { crc = 999999999, nosync = false } }
-                    }
-                },
-                {
-                    "NarcoNet.Updater.exe", new Dictionary<string, object>
-                    {
-                        { "NarcoNet.Updater.exe", new { crc = 999999999, nosync = false } }
-                    }
-                }
-            }
-        }
-    };
-
     private NarcoNetConfig? _config;
     private bool _isInitialized;
     private string? _modVersion;
@@ -177,26 +122,16 @@ public class NarcoNetHttpListener(
 
     private async Task HandleGetSyncPaths(HttpContext context)
     {
-        string? version = context.Request.Headers["narconet-version"].FirstOrDefault();
-
-        string json;
-        if (!string.IsNullOrEmpty(version) && FallbackSyncPaths.ContainsKey(version))
+        var syncPaths = _config!.SyncPaths.Select(sp => new
         {
-            json = JsonSerializer.Serialize(FallbackSyncPaths[version]);
-        }
-        else
-        {
-            var syncPaths = _config!.SyncPaths.Select(sp => new
-            {
-                sp.Name,
-                Path = PathHelper.ToWindowsPath(sp.Path),
-                sp.Enabled,
-                sp.Enforced,
-                sp.Silent,
-                sp.RestartRequired
-            }).ToList();
-            json = JsonSerializer.Serialize(syncPaths);
-        }
+            sp.Name,
+            Path = PathHelper.ToUnixPath(sp.Path),
+            sp.Enabled,
+            sp.Enforced,
+            sp.Silent,
+            sp.RestartRequired
+        }).ToList();
+        string json = JsonSerializer.Serialize(syncPaths);
 
         byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
         context.Response.ContentType = "application/json";
@@ -220,61 +155,40 @@ public class NarcoNetHttpListener(
 
     private async Task HandleGetHashes(HttpContext context)
     {
-        string? version = context.Request.Headers["narconet-version"].FirstOrDefault();
-#if NARCONET_DEBUG_LOGGING
-        logger.LogDebug($"HandleGetHashes: Client version: {version ?? "unknown"}");
-#endif
+        StringValues pathsParam = context.Request.Query["path"];
 
-        string json;
-        if (!string.IsNullOrEmpty(version) && FallbackHashes.ContainsKey(version))
+        List<SyncPath> pathsToHash;
+        if (pathsParam.Count > 0)
         {
-            json = JsonSerializer.Serialize(FallbackHashes[version]);
+            List<string?> requestedPaths = pathsParam.ToList();
+            logger.LogDebug("Client requested {Count} specific paths", requestedPaths.Count);
 #if NARCONET_DEBUG_LOGGING
-            logger.LogDebug($"Using fallback hashes for version {version}");
+            foreach (var reqPath in requestedPaths)
+            {
+                logger.LogDebug($"  - {reqPath}");
+            }
 #endif
+            pathsToHash = _config!.SyncPaths
+                .Where(sp => requestedPaths.Contains(sp.Path))
+                .ToList();
+            logger.LogDebug("Hashing {Count} paths", pathsToHash.Count);
         }
         else
         {
-            StringValues pathsParam = context.Request.Query["path"];
-
-            // Only hash enabled or enforced sync paths
-            List<SyncPath> pathsToHash;
-            if (pathsParam.Count > 0)
-            {
-                // Client requested specific paths - only hash those (if enabled or enforced)
-                List<string?> requestedPaths = pathsParam.ToList();
-                logger.LogDebug("Client requested {Count} specific paths", requestedPaths.Count);
-#if NARCONET_DEBUG_LOGGING
-                foreach (var reqPath in requestedPaths)
-                {
-                    logger.LogDebug($"  - {reqPath}");
-                }
-#endif
-                pathsToHash = _config!.SyncPaths
-                    .Where(sp => (sp.Enabled || sp.Enforced) && requestedPaths.Contains(sp.Path))
-                    .ToList();
-                logger.LogDebug("Hashing {Count} enabled/enforced paths", pathsToHash.Count);
-            }
-            else
-            {
-                // No specific paths requested - hash all enabled/enforced paths
-                logger.LogDebug("Hashing all enabled/enforced sync paths");
-                pathsToHash = _config!.SyncPaths
-                    .Where(sp => sp.Enabled || sp.Enforced)
-                    .ToList();
-            }
-
-            Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, _config, context.RequestAborted);
-
-            // Log total file counts per path
-            foreach (var pathHash in hashResults)
-            {
-                logger.LogDebug("Path '{Path}' has {Count} files",
-                    pathHash.Key, pathHash.Value.Count);
-            }
-
-            json = JsonSerializer.Serialize(hashResults);
+            logger.LogDebug("Hashing all sync paths");
+            pathsToHash = _config!.SyncPaths.ToList();
         }
+
+        Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, _config, context.RequestAborted);
+
+        // Log total file counts per path
+        foreach (var pathHash in hashResults)
+        {
+            logger.LogDebug("Path '{Path}' has {Count} files",
+                pathHash.Key, pathHash.Value.Count);
+        }
+
+        string json = JsonSerializer.Serialize(hashResults);
 
         byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
         context.Response.ContentType = "application/json";

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using Microsoft.Extensions.Logging;
 
@@ -63,7 +64,7 @@ public class SyncService
         foreach (FileInfo file in dirInfo.GetFiles())
         {
             string filePath = file.FullName;
-            if (IsExcluded(filePath, config.Exclusions, baseDir))
+            if (IsExcluded(filePath, config.CompiledExclusions, baseDir))
             {
                 continue;
             }
@@ -75,7 +76,7 @@ public class SyncService
         foreach (DirectoryInfo subDir in dirInfo.GetDirectories())
         {
             string subDirPath = subDir.FullName;
-            if (IsExcluded(subDirPath, config.Exclusions, baseDir))
+            if (IsExcluded(subDirPath, config.CompiledExclusions, baseDir))
             {
                 continue;
             }
@@ -90,7 +91,7 @@ public class SyncService
     /// <summary>
     ///     Check if a path is excluded based on exclusion patterns
     /// </summary>
-    private bool IsExcluded(string path, List<string> exclusions, string? baseDir = null)
+    private bool IsExcluded(string path, List<Regex> compiledExclusions, string? baseDir = null)
     {
         // Convert absolute path to relative path from server root for pattern matching
         string relativePath;
@@ -104,7 +105,7 @@ public class SyncService
         }
 
         string unixPath = PathHelper.ToUnixPath(relativePath);
-        return exclusions.Any(pattern => GlobMatcher.Matches(unixPath, pattern));
+        return compiledExclusions.Any(regex => regex.IsMatch(unixPath));
     }
 
     /// <summary>
@@ -163,7 +164,7 @@ public class SyncService
             Dictionary<string, Dictionary<string, ModFile>> filtered = new();
             foreach (SyncPath syncPath in syncPaths)
             {
-                string key = PathHelper.ToWindowsPath(syncPath.Path);
+                string key = PathHelper.ToUnixPath(syncPath.Path);
                 if (_hashCache.TryGetValue(key, out var cachedFiles))
                 {
                     filtered[key] = cachedFiles;
@@ -183,7 +184,7 @@ public class SyncService
                 Dictionary<string, Dictionary<string, ModFile>> filtered = new();
                 foreach (SyncPath syncPath in syncPaths)
                 {
-                    string key = PathHelper.ToWindowsPath(syncPath.Path);
+                    string key = PathHelper.ToUnixPath(syncPath.Path);
                     if (_hashCache.TryGetValue(key, out var cachedFiles))
                     {
                         filtered[key] = cachedFiles;
@@ -231,16 +232,16 @@ public class SyncService
             {
                 // Convert absolute path to relative path from server root
                 string relativePath = Path.GetRelativePath(baseDir, file);
-                string winPath = PathHelper.ToWindowsPath(relativePath);
-                if (processedFiles.TryAdd(winPath, 0))
+                string unixPath = PathHelper.ToUnixPath(relativePath);
+                if (processedFiles.TryAdd(unixPath, 0))
                 {
                     ModFile modFile = await BuildModFileAsync(file, ct);
-                    filesResult[winPath] = modFile;
+                    filesResult[unixPath] = modFile;
                 }
             });
 
             // Use the original syncPath.Path as dictionary key to match client expectations
-            result[PathHelper.ToWindowsPath(syncPath.Path)] = new Dictionary<string, ModFile>(filesResult);
+            result[PathHelper.ToUnixPath(syncPath.Path)] = new Dictionary<string, ModFile>(filesResult);
         }
 
         double elapsed = (DateTime.UtcNow - startTime).TotalMilliseconds;

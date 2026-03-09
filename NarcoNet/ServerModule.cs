@@ -145,7 +145,7 @@ public class ServerModule
                 }
                 catch (Exception e)
                 {
-                    if (e is TaskCanceledException && cancellationToken.IsCancellationRequested)
+                    if (e is OperationCanceledException && cancellationToken.IsCancellationRequested)
                     {
                         throw;
                     }

@@ -48,7 +48,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private List<string>? _optional;
     private List<string>? _required;
     private List<string>? _noRestart;
-    private bool _pluginFinished;
+    private volatile bool _pluginFinished;
     private CancellationTokenSource _cts = new();
 
     /// <summary>

@@ -5,9 +5,6 @@ namespace NarcoNet.Utilities;
 [SuppressMessage("ReSharper", "ClassNeverInstantiated.Global")]
 public class ImoHash
 {
-    private const long SampleThreshold = 10 * 1024 * 1024;
-    private const int SampleSize = 32 * 1024;
-
     private static void PutUvarint(byte[] buf, ulong x)
     {
         int i = 0;
@@ -21,34 +18,17 @@ public class ImoHash
         buf[i] = (byte)(x & 0xff);
     }
 
-    private static async Task<byte[]> ReadChunk(Stream fs, long position, int length)
-    {
-        byte[] buffer = new byte[length];
-        fs.Seek(position, SeekOrigin.Begin);
-        int bytesRead = await fs.ReadAsync(buffer, 0, length);
-        return bytesRead < length ? throw new IOException("Could not read enough data") : buffer;
-    }
-
-    private static async Task<string> HashFileObject(Stream fs, long sampleThreshold = SampleThreshold,
-        int sampleSize = SampleSize)
+    private static async Task<string> HashFileObject(Stream fs)
     {
         long size = fs.Length;
 
-        byte[] data;
+        byte[] data = new byte[(int)size];
+        fs.Seek(0, SeekOrigin.Begin);
+        int bytesRead = await fs.ReadAsync(data, 0, (int)size);
+        fs.Close(); // Close early to try and avoid conflicts with other mods
 
-        if (size < sampleThreshold || sampleSize < 1 || size < 4 * sampleSize)
-        {
-            data = await ReadChunk(fs, 0, (int)size);
-            fs.Close(); // Close early to try and avoid conflicts with other mods
-        }
-        else
-        {
-            byte[] start = await ReadChunk(fs, 0, sampleSize);
-            byte[] middle = await ReadChunk(fs, size / 2, sampleSize);
-            byte[] end = await ReadChunk(fs, size - sampleSize, sampleSize);
-            fs.Close(); // Close early to try and avoid conflicts with other mods
-            data = [.. start, .. middle, .. end];
-        }
+        if (bytesRead < size)
+            throw new IOException("Could not read enough data");
 
         byte[] hashTmp = MetroHash128.Hash(data);
 
@@ -57,10 +37,9 @@ public class ImoHash
         return BitConverter.ToString(hashTmp).Replace("-", "").ToLower();
     }
 
-    public static async Task<string> HashFile(string filename, long sampleThreshold = SampleThreshold,
-        int sampleSize = SampleSize)
+    public static async Task<string> HashFile(string filename)
     {
         using FileStream fs = new(filename, FileMode.Open, FileAccess.Read, FileShare.Read);
-        return await HashFileObject(fs, sampleThreshold, sampleSize);
+        return await HashFileObject(fs);
     }
 }

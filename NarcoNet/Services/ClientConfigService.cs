@@ -63,23 +63,21 @@ public class ClientConfigService : IClientConfigService
     /// <inheritdoc/>
     public void Initialize(ConfigFile config, List<SyncPath> syncPaths)
     {
-        _syncPaths = syncPaths;
-
-        _deleteRemovedFiles = config.Bind(
+        var deleteRemovedFiles = config.Bind(
             "General",
             "Delete Removed Files",
             true,
             "Should the mod delete files that have been removed from the server?"
         );
 
-        _autoCloseDiagnostic = config.Bind(
+        var autoCloseDiagnostic = config.Bind(
             "General",
             "Auto-Close Diagnostic Window",
             true,
             "Automatically close the sync diagnostic window when sync completes. Disable for debugging."
         );
 
-        _syncPathToggles = syncPaths
+        var syncPathToggles = syncPaths
             .Select(syncPath => new KeyValuePair<string, ConfigEntry<bool>>(
                 syncPath.Path,
                 config.Bind(
@@ -94,6 +92,12 @@ public class ClientConfigService : IClientConfigService
                 )
             ))
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+
+        // Assign all fields only after everything succeeds
+        _syncPaths = syncPaths;
+        _deleteRemovedFiles = deleteRemovedFiles;
+        _autoCloseDiagnostic = autoCloseDiagnostic;
+        _syncPathToggles = syncPathToggles;
     }
 
     /// <inheritdoc/>

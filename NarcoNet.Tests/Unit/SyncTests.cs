@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using NarcoNet.Utilities;
 
 namespace NarcoNet.Tests.Unit;
@@ -164,5 +166,35 @@ public class SyncTests
         Assert.Equal(2, createdDirectories["../BepInEx/plugins"].Count);
         Assert.Contains("../BepInEx/plugins/sinai-dev-UnityExplorer/Scripts", createdDirectories["../BepInEx/plugins"]);
         Assert.Contains("../BepInEx/plugins/DrakiaXYZ-QuestTracker/config", createdDirectories["../BepInEx/plugins"]);
+    }
+
+    [Theory]
+    [InlineData("**/*.dll", "../BepInEx/plugins/test.dll", true)]
+    [InlineData("**/*.dll", "../BepInEx/plugins/test.txt", false)]
+    [InlineData("**/*.log", "logs/debug.log", true)]
+    [InlineData("**/cache/**", "foo/cache/bar.txt", true)]
+    [InlineData("**/*.nosync", "mods/test.nosync", true)]
+    public void IsExcluded_WithGlobPatterns(string pattern, string path, bool expected)
+    {
+        List<Regex> exclusions = [Glob.CreateNoEnd(pattern)];
+        Assert.Equal(expected, Sync.IsExcluded(exclusions, path));
+    }
+
+    [Fact]
+    public void IsExcluded_BackslashNormalization()
+    {
+        // The exclusion pattern uses forward slashes; the path uses backslashes
+        List<Regex> exclusions = [Glob.CreateNoEnd("../BepInEx/plugins/spt")];
+        Assert.True(Sync.IsExcluded(exclusions, @"..\BepInEx\plugins\spt\core.dll"));
+    }
+
+    [Theory]
+    [InlineData(@"..\path\to\file", @"path\to\file")]
+    [InlineData("../path/to/file", "path/to/file")]
+    [InlineData("path/to/file", "path/to/file")]
+    [InlineData("", "")]
+    public void StripParentPrefix_HandlesAllFormats(string input, string expected)
+    {
+        Assert.Equal(expected, Sync.StripParentPrefix(input));
     }
 }

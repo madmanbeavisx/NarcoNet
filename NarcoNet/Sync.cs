@@ -166,7 +166,7 @@ public static class Sync
                                 // Replace the game root path with empty string, then prepend ".."
                                 // e.g., C:\SPT\BepInEx\plugins\file.dll -> ..\\BepInEx\\plugins\\file.dll
                                 string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
-                                string relativePath = "..\\" + pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '\\');
+                                string relativePath = "../" + pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
                                 return new KeyValuePair<string, ModFile>(relativePath, modFile);
                             }
                         )

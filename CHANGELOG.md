@@ -1,5 +1,13 @@
 # Changelog
 
+  - CHANGED: correct catch for potential exceptions to avoid letting download
+    timeout slip through
+  - CHANGED: normalize the path separator to / everywhere for easier cross
+    plateform support
+  - CHANGED: Use same regex/glob implementation on client and server (common lib)
+  - CHANGED: Removed the file sampling for big files in favor or full size hash
+    slower but more accurate. Reliability first...
+  - CHANGE: remove file filtering in http listener (redundant)
   - CHANGED: use constants everywhere instead of hard coded strings
   - CHANGED: remove the migrator system (legacy) and its support file Version.txt
   - CHANGED: remove the old RemovedFiles.json mechanism, not needed anymore
