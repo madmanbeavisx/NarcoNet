@@ -17,7 +17,7 @@ public class FileWatcherService : IDisposable
     private readonly ILogger<FileWatcherService> _logger;
     private readonly SyncService _syncService;
     private readonly List<FileSystemWatcher> _watchers = [];
-    private Timer? _debounceTimer;
+    private readonly Timer _debounceTimer;
 
     public FileWatcherService(
         ILogger<FileWatcherService> logger,
@@ -25,6 +25,7 @@ public class FileWatcherService : IDisposable
     {
         _logger = logger;
         _syncService = syncService;
+        _debounceTimer = new Timer(OnDebounceElapsed, null, Timeout.Infinite, Timeout.Infinite);
     }
 
     /// <summary>
@@ -119,15 +120,7 @@ public class FileWatcherService : IDisposable
 
     private void ResetDebounceTimer()
     {
-        // Reset or create a 1-second one-shot timer
-        if (_debounceTimer != null)
-        {
-            _debounceTimer.Change(1000, Timeout.Infinite);
-        }
-        else
-        {
-            _debounceTimer = new Timer(OnDebounceElapsed, null, 1000, Timeout.Infinite);
-        }
+        _debounceTimer.Change(1000, Timeout.Infinite);
     }
 
     private void OnDebounceElapsed(object? state)
@@ -138,7 +131,7 @@ public class FileWatcherService : IDisposable
 
     public void Dispose()
     {
-        _debounceTimer?.Dispose();
+        _debounceTimer.Dispose();
 
         foreach (FileSystemWatcher watcher in _watchers)
         {

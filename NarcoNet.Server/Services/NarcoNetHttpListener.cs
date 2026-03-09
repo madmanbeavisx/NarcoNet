@@ -27,7 +27,7 @@ public class NarcoNetHttpListener(
     : IHttpListener
 {
     private NarcoNetConfig? _config;
-    private bool _isInitialized;
+    private volatile bool _isInitialized;
     private string? _modVersion;
 
     public bool CanHandle(MongoId sessionId, HttpContext context)

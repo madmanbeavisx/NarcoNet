@@ -21,7 +21,7 @@ public class SyncService
     private readonly SemaphoreSlim _limiter = new(1024, 1024);
     private readonly SemaphoreSlim _hashCacheLock = new(1, 1);
     private readonly ILogger<SyncService> _logger;
-    private Dictionary<string, Dictionary<string, ModFile>>? _hashCache;
+    private volatile Dictionary<string, Dictionary<string, ModFile>>? _hashCache;
 
     public SyncService(ILogger<SyncService> logger)
     {
@@ -157,15 +157,16 @@ public class SyncService
         NarcoNetConfig config,
         CancellationToken cancellationToken = default)
     {
-        // Return cached results if available
-        if (_hashCache != null)
+        // Return cached results if available (snapshot to local to avoid TOCTOU with InvalidateHashCache)
+        var cache = _hashCache;
+        if (cache != null)
         {
             // Filter to only requested sync paths
             Dictionary<string, Dictionary<string, ModFile>> filtered = new();
             foreach (SyncPath syncPath in syncPaths)
             {
                 string key = PathHelper.ToUnixPath(syncPath.Path);
-                if (_hashCache.TryGetValue(key, out var cachedFiles))
+                if (cache.TryGetValue(key, out var cachedFiles))
                 {
                     filtered[key] = cachedFiles;
                 }
@@ -178,14 +179,15 @@ public class SyncService
         await _hashCacheLock.WaitAsync(cancellationToken);
         try
         {
-            // Double-check after acquiring lock
-            if (_hashCache != null)
+            // Double-check after acquiring lock (snapshot again)
+            cache = _hashCache;
+            if (cache != null)
             {
                 Dictionary<string, Dictionary<string, ModFile>> filtered = new();
                 foreach (SyncPath syncPath in syncPaths)
                 {
                     string key = PathHelper.ToUnixPath(syncPath.Path);
-                    if (_hashCache.TryGetValue(key, out var cachedFiles))
+                    if (cache.TryGetValue(key, out var cachedFiles))
                     {
                         filtered[key] = cachedFiles;
                     }

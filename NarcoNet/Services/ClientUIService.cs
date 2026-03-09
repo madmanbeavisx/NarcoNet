@@ -30,11 +30,11 @@ public class ClientUIService : IClientUIService
     private readonly DiagnosticWindow _diagnosticWindow = new();
     private readonly FileComparisonWindow _fileComparisonWindow = new();
 
-    private int _downloadCount;
-    private int _totalDownloadCount;
-    private long _bytesDownloaded;
-    private long _bytesTotal;
-    private Action? _currentCancelAction;
+    private volatile int _downloadCount;
+    private volatile int _totalDownloadCount;
+    private long _bytesDownloaded;   // use Volatile.Read/Write (C# disallows volatile long)
+    private long _bytesTotal;        // use Volatile.Read/Write (C# disallows volatile long)
+    private volatile Action? _currentCancelAction;
     private Action<bool>? _currentAcceptAction;
     private Action? _currentSkipAction;
     private Action? _currentRestartAction;
@@ -81,8 +81,8 @@ public class ClientUIService : IClientUIService
     /// <inheritdoc/>
     public void UpdateByteProgress(long current, long total)
     {
-        _bytesDownloaded = current;
-        _bytesTotal = total;
+        Volatile.Write(ref _bytesDownloaded, current);
+        Volatile.Write(ref _bytesTotal, total);
     }
 
     /// <inheritdoc/>
@@ -168,7 +168,9 @@ public class ClientUIService : IClientUIService
 
         if (_progressWindow.Active)
         {
-            _progressWindow.Draw(_downloadCount, _totalDownloadCount, _bytesDownloaded, _bytesTotal, _currentCancelAction);
+            _progressWindow.Draw(_downloadCount, _totalDownloadCount,
+                Volatile.Read(ref _bytesDownloaded), Volatile.Read(ref _bytesTotal),
+                _currentCancelAction);
         }
 
         if (_updateWindow.Active && _currentAcceptAction != null)

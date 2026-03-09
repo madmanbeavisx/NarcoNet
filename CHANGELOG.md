@@ -1,5 +1,6 @@
 # Changelog
 
+  - CHANGED: addressed potential threading issues by using volatiles for safety
   - CHANGED: correct catch for potential exceptions to avoid letting download
     timeout slip through
   - CHANGED: normalize the path separator to / everywhere for easier cross
