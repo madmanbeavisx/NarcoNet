@@ -25,9 +25,9 @@ namespace NarcoNet.Server;
 [UsedImplicitly]
 public record ModMetadata : AbstractModMetadata
 {
-    public override string ModGuid { get; init; } = "com.madmanbeavis.narconet.server";
-    public override string Name { get; init; } = "NarcoNet";
-    public override string Author { get; init; } = "MadManBeavis";
+    public override string ModGuid { get; init; } = NarcoNetConstants.ServerPluginGuid;
+    public override string Name { get; init; } = NarcoNetConstants.ProductName;
+    public override string Author { get; init; } = NarcoNetConstants.Author;
     public override List<string>? Contributors { get; init; }
     public override Version Version { get; init; } = new(NarcoNetVersion.Version);
     public override Range SptVersion { get; init; } = new("~4.0.0");
@@ -87,15 +87,15 @@ public class NarcoNetServer(
 
             // Check for files that will be synced to clients
             string updaterPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet.Updater.exe");
-            string clientPluginDir = Path.Combine(Directory.GetCurrentDirectory(), @"..\", "BepInEx", "plugins", "MadManBeavis-NarcoNet");
+            string clientPluginDir = Path.Combine(Directory.GetCurrentDirectory(), @"..\", "BepInEx", "plugins", NarcoNetConstants.PluginDirectoryName);
 
             logger.LogDebug(!File.Exists(updaterPath)
                 ? "NarcoNet.Updater.exe not found in SPT root - client updates disabled"
                 : "NarcoNet.Updater.exe found - client updates enabled");
 
             logger.LogDebug(!Directory.Exists(clientPluginDir)
-                ? "BepInEx/plugins/MadManBeavis-NarcoNet directory not found - client plugin sync disabled"
-                : "BepInEx/plugins/MadManBeavis-NarcoNet directory found - client plugin sync enabled");
+                ? $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName} directory not found - client plugin sync disabled"
+                : $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName} directory found - client plugin sync enabled");
 
             // Initialize HTTP listener (only if load succeeded)
             if (!_loadFailed)

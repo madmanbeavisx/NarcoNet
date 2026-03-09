@@ -20,15 +20,15 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 /// <summary>
 ///     Main NarcoNet client plugin that coordinates file synchronization between SPT server and client
 /// </summary>
-[BepInPlugin("com.madmanbeavis.narconet.client", "MadManBeavis's NarcoNet", NarcoNetVersion.Version)]
+[BepInPlugin(NarcoNetConstants.ClientPluginGuid, NarcoNetConstants.PluginDisplayName, NarcoNetVersion.Version)]
 public class NarcoPlugin : BaseUnityPlugin, IDisposable
 {
     // Static paths
-    private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_Data");
-    private static readonly string PendingUpdatesDir = Path.Combine(NarcoNetDir, "PendingUpdates");
+    private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.DataDirectoryName);
+    private static readonly string PendingUpdatesDir = Path.Combine(NarcoNetDir, NarcoNetConstants.PendingUpdatesDirectoryName);
     private static readonly string LocalHashesPath = Path.Combine(NarcoNetDir, "LocalHashes.json");
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
-    public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource("NarcoNet");
+    public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(NarcoNetConstants.ProductName);
 
     // Services
     private readonly IClientUIService _uiService;
