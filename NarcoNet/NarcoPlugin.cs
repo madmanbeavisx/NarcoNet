@@ -597,9 +597,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             yield break;
         }
 
-        Logger.LogDebug("Checking for data migration...");
-        new Migrator(Directory.GetCurrentDirectory()).TryMigrate(Info.Metadata.Version, syncPaths);
-
         Logger.LogDebug("Loading configuration...");
         try
         {

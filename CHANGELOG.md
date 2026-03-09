@@ -1,5 +1,6 @@
 # Changelog
 
+  - CHANGED: remove the migrator system (legacy) and its support file Version.txt
   - CHANGED: remove the old RemovedFiles.json mechanism, not needed anymore
     since we now have a rename then delete special extension files on startup
   - CHANGED: remove the client's previous-state tracking file, that was only
