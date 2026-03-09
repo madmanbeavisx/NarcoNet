@@ -67,13 +67,8 @@ public class SyncTests
             }
         };
 
-        var previousRemoteModFiles = new SyncPathModFiles
-        {
-            ["../BepInEx/plugins"] = new Dictionary<string, ModFile>()
-        };
-
         // Act
-        var updatedFiles = Sync.GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles, previousRemoteModFiles);
+        var updatedFiles = Sync.GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles);
 
         // Assert
         Assert.Single(updatedFiles["../BepInEx/plugins"]);
@@ -147,14 +142,9 @@ public class SyncTests
             }
         };
 
-        var previousRemoteModFiles = new SyncPathModFiles
-        {
-            ["../BepInEx/plugins"] = new Dictionary<string, ModFile>()
-        };
-
         // Act
         var addedFiles = Sync.GetAddedFiles(syncPaths, localModFiles, remoteModFiles);
-        var updatedFiles = Sync.GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles, previousRemoteModFiles);
+        var updatedFiles = Sync.GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles);
         var createdDirectories = Sync.GetCreatedDirectories(Directory.GetCurrentDirectory(), syncPaths, localModFiles, remoteModFiles);
 
         // Assert: Files should only contain actual files, not directories

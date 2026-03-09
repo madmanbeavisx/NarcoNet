@@ -26,7 +26,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     // Static paths
     private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_Data");
     private static readonly string PendingUpdatesDir = Path.Combine(NarcoNetDir, "PendingUpdates");
-    private static readonly string PreviousSyncPath = Path.Combine(NarcoNetDir, "PreviousSync.json");
     private static readonly string LocalHashesPath = Path.Combine(NarcoNetDir, "LocalHashes.json");
     private static readonly string RemovedFilesPath = Path.Combine(NarcoNetDir, "RemovedFiles.json");
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
@@ -44,7 +43,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private SyncPathFileList _updatedFiles = [];
     private SyncPathFileList _removedFiles = [];
     private SyncPathFileList _createdDirectories = [];
-    private SyncPathModFiles _previousSync = [];
     private SyncPathModFiles _localModFiles = [];
     private SyncPathModFiles _remoteModFiles = [];
     private List<string> _localExclusions = [];
@@ -223,7 +221,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         _syncService.AnalyzeModFiles(
             localModFiles,
             _remoteModFiles,
-            _previousSync,
             EnabledSyncPaths,
             out _addedFiles,
             out _updatedFiles,
@@ -252,7 +249,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
         else
         {
-            _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
+            _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
         }
     }
 
@@ -289,10 +286,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
         else
         {
-            // Update PreviousSync.json even when skipping, so the client's view of
-            // remote state stays current. Without this, excluded/removed files would
-            // trigger the update dialog on every restart.
-            _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
+            _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
             _pluginFinished = true;
             _uiService.HideAllWindows();
         }
@@ -346,7 +340,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 if (NoRestartMode)
                 {
                     // No restart-required files changed — updates were applied immediately.
-                    _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
+                    _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
                     if (Directory.Exists(PendingUpdatesDir))
                     {
                         Directory.Delete(PendingUpdatesDir, true);
@@ -487,7 +481,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             }
 
             // Persist sync data
-            _syncService.WriteNarcoNetData(_remoteModFiles, _removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
+            _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
 
             // Clean up
             if (Directory.Exists(PendingUpdatesDir))
@@ -625,27 +619,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             );
         }
 
-        Logger.LogDebug("Loading previous sync data...");
-        try
-        {
-            _previousSync = _initService.LoadPreviousSync(PreviousSyncPath);
-        }
-        catch (Exception e)
-        {
-            Logger.LogError(e);
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to malformed previous sync data. Please check NarcoNet_Data/PreviousSync.json for errors or delete it, and try again."
-            );
-            yield break;
-        }
-
         Logger.LogDebug("Loading local exclusions...");
         try
         {
             _localExclusions = _initService.LoadLocalExclusions(
                 LocalExclusionsPath,
                 _configService.IsHeadless(),
-                _configService.GetHeadlessDefaultExclusions()
+                _configService.GetHeadlessExclusionTemplates()
             );
         }
         catch (Exception e)

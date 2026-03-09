@@ -1,5 +1,12 @@
 # Changelog
 
+  - CHANGED: remove the client's previous-state tracking file, that was only
+    used for conserving client side server-deleted files. This mechanism is
+    possible using the Exclusion.jons file on the client. It will only work
+    if the deleted file is not in an enforced path
+    (which is the desired outcome).
+    This change makes the code slimer and easier to maintain.
+
 ## [1.0.11] - 2026/03/09
 
   - Fixed a bug where client default exclusions for headless would be applied

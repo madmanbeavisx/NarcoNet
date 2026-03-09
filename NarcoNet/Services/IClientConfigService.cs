@@ -39,7 +39,7 @@ public interface IClientConfigService
     bool IsHeadless();
 
     /// <summary>
-    ///     Gets the default headless exclusions
+    ///     Gets the headless exclusion templates (written to Exclusions.json on first headless run)
     /// </summary>
-    List<string> GetHeadlessDefaultExclusions();
+    List<string> GetHeadlessExclusionTemplates();
 }

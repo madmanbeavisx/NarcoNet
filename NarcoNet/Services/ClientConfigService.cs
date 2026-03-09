@@ -9,7 +9,7 @@ namespace NarcoNet.Services;
 /// </summary>
 public class ClientConfigService : IClientConfigService
 {
-    private static readonly List<string> HeadlessDefaultExclusions =
+    private static readonly List<string> HeadlessExclusionTemplates =
     [
         "../BepInEx/plugins/AmandsGraphics.dll",
         "../BepInEx/plugins/AmandsSense.dll",
@@ -103,8 +103,8 @@ public class ClientConfigService : IClientConfigService
     }
 
     /// <inheritdoc/>
-    public List<string> GetHeadlessDefaultExclusions()
+    public List<string> GetHeadlessExclusionTemplates()
     {
-        return HeadlessDefaultExclusions;
+        return HeadlessExclusionTemplates;
     }
 }

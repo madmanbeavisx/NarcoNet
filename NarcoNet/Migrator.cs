@@ -2,15 +2,12 @@ using NarcoNet.Utilities;
 
 using Newtonsoft.Json.Linq;
 
-using SPT.Common.Utils;
-
 namespace NarcoNet;
 
 public class Migrator(string baseDir)
 {
     private string NarcoNetDir => Path.Combine(baseDir, "NarcoNet_Data");
     private string VersionPath => Path.Combine(NarcoNetDir, "Version.txt");
-    private string PreviousSyncPath => Path.Combine(NarcoNetDir, "PreviousSync.json");
     private string NarcoNetPath => Path.Combine(baseDir, ".narconet");
 
     private List<string> CleanupFiles =>
@@ -77,78 +74,11 @@ public class Migrator(string baseDir)
 
         if (oldVersion < Version.Parse("0.8.0"))
         {
-            JObject persist = JObject.Parse(File.ReadAllText(NarcoNetPath));
-
-            if (!persist.ContainsKey("previousSync") || persist["previousSync"] == null)
-            {
-                Cleanup(pluginVersion);
-                return;
-            }
-
-            JObject oldPreviousSync = (JObject)persist["previousSync"]!;
-            JObject newPreviousSync = new();
-
-            foreach (SyncPath syncPath in syncPaths)
-            {
-                newPreviousSync.Add(syncPath.Path, new JObject());
-            }
-
-            foreach (JProperty property in oldPreviousSync.Properties())
-            {
-                SyncPath? syncPath = syncPaths.Find(s => property.Name.StartsWith($"{s.Path}\\"));
-                if (syncPath == null)
-                {
-                    NarcoPlugin.Logger.LogDebug(
-                        $"Sync path '{property.Name}' no longer exists, discarding...");
-                    continue;
-                }
-
-                JObject modFile = (JObject)property.Value;
-                if (!modFile.ContainsKey("crc"))
-                {
-                    NarcoPlugin.Logger.LogWarning($"Sync record for '{property.Name}' is malformed");
-                    continue;
-                }
-
-                (newPreviousSync.Property(syncPath.Path)!.Value as JObject)!.Add(property.Name,
-                    new JObject { ["crc"] = modFile["crc"]!.Value<uint>() });
-            }
-
-            if (!Directory.Exists(NarcoNetDir))
-            {
-                Directory.CreateDirectory(NarcoNetDir);
-            }
-
-            File.WriteAllText(PreviousSyncPath, Json.Serialize(newPreviousSync));
-            File.WriteAllText(VersionPath, pluginVersion.ToString());
-
-            foreach (string file in CleanupFiles.Where(File.Exists))
-            {
-                File.Delete(file);
-            }
+            Cleanup(pluginVersion);
+            return;
         }
 
-        if (oldVersion < Version.Parse("0.9.0"))
-        {
-            JObject previousSync = JObject.Parse(File.ReadAllText(PreviousSyncPath));
-
-            foreach (JProperty property in previousSync.Properties())
-            {
-                foreach (JProperty file in (property.Value as JObject)!.Properties())
-                {
-                    JObject fileObject = (file.Value as JObject)!;
-
-                    fileObject.Property("nosync")?.Remove();
-                    fileObject.Property("crc")?.Remove();
-                    fileObject.Add("hash", "");
-                    fileObject.Add("directory", false);
-                }
-            }
-
-            File.WriteAllText(PreviousSyncPath, Json.Serialize(previousSync));
-            File.WriteAllText(VersionPath, pluginVersion.ToString());
-        }
-        else if (oldVersion.Minor == pluginVersion.Minor && oldVersion != pluginVersion)
+        if (oldVersion.Minor == pluginVersion.Minor && oldVersion != pluginVersion)
         {
             NarcoPlugin.Logger.LogWarning(
                 "Previous version mismatch detected - may cause issues");

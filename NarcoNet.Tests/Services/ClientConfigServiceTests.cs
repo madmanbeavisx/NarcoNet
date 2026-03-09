@@ -8,13 +8,13 @@ namespace NarcoNet.Tests.Services;
 public class ClientConfigServiceTests
 {
     [Fact]
-    public void GetHeadlessDefaultExclusions_ReturnsExpectedList()
+    public void GetHeadlessExclusionTemplates_ReturnsExpectedList()
     {
         // Arrange
         var service = new ClientConfigService();
 
         // Act
-        var exclusions = service.GetHeadlessDefaultExclusions();
+        var exclusions = service.GetHeadlessExclusionTemplates();
 
         // Assert
         Assert.NotEmpty(exclusions);

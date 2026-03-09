@@ -13,14 +13,12 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 public class ClientSyncService(ManualLogSource logger, ServerModule serverModule) : IClientSyncService
 {
     private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_Data");
-    private static readonly string PreviousSyncPath = Path.Combine(NarcoNetDir, "PreviousSync.json");
     private static readonly string RemovedFilesPath = Path.Combine(NarcoNetDir, "RemovedFiles.json");
 
     /// <inheritdoc/>
     public void AnalyzeModFiles(
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousSync,
         List<SyncPath> enabledSyncPaths,
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
@@ -35,7 +33,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             enabledSyncPaths,
             localModFiles,
             remoteModFiles,
-            previousSync,
             out addedFiles,
             out updatedFiles,
             out removedFiles,
@@ -324,13 +321,10 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
 
     /// <inheritdoc/>
     public void WriteNarcoNetData(
-        SyncPathModFiles remoteModFiles,
         SyncPathFileList removedFiles,
         List<SyncPath> enabledSyncPaths,
         bool deleteRemovedFiles)
     {
-        VFS.WriteTextFile(PreviousSyncPath, Json.Serialize(remoteModFiles));
-
         if (enabledSyncPaths.Any(syncPath =>
             (deleteRemovedFiles || syncPath.Enforced) && removedFiles[syncPath.Path].Count != 0))
         {

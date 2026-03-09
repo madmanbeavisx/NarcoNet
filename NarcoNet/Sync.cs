@@ -32,8 +32,7 @@ public static class Sync
     public static SyncPathFileList GetUpdatedFiles(
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
-        SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousRemoteModFiles
+        SyncPathModFiles remoteModFiles
     )
     {
         return syncPaths
@@ -48,15 +47,6 @@ public static class Sync
                     .Where(kvp => !kvp.Value.Directory)
                     .Select(kvp => kvp.Key)
                     .Intersect(localPathFiles.Keys, StringComparer.OrdinalIgnoreCase);
-
-                if (!syncPath.Enabled)
-                {
-                    query = query.Where(file =>
-                        !previousRemoteModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? previousPathFiles)
-                        || !previousPathFiles.TryGetValue(file, out ModFile? modFile)
-                        || remoteModFiles[syncPath.Path][file].Hash != modFile.Hash
-                    );
-                }
 
                 query = query.Where(file =>
                 {
@@ -73,8 +63,7 @@ public static class Sync
     public static SyncPathFileList GetRemovedFiles(
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
-        SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousRemoteModFiles
+        SyncPathModFiles remoteModFiles
     )
     {
         return syncPaths
@@ -85,22 +74,7 @@ public static class Sync
                     return new KeyValuePair<string, List<string>>(syncPath.Path, []);
                 }
 
-                IEnumerable<string> query;
-                if (syncPath.Enforced)
-                {
-                    // For ENFORCED paths, remove any local files that don't exist on the server
-                    query = localPathFiles.Keys.Except(remoteModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase);
-                }
-                else
-                {
-                    // For NON-ENFORCED paths, only remove files that the SERVER explicitly deleted
-                    // (files that existed in previous sync, still exist locally, but are gone from server)
-                    query = !previousRemoteModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? previousPathFiles)
-                        ? []
-                        : previousPathFiles
-                            .Keys.Intersect(localPathFiles.Keys, StringComparer.OrdinalIgnoreCase)
-                            .Except(remoteModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase);
-                }
+                IEnumerable<string> query = localPathFiles.Keys.Except(remoteModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase);
 
                 return new KeyValuePair<string, List<string>>(syncPath.Path, query.ToList());
             })
@@ -234,7 +208,6 @@ public static class Sync
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousSync,
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
         out SyncPathFileList removedFiles,
@@ -242,8 +215,8 @@ public static class Sync
     )
     {
         addedFiles = GetAddedFiles(syncPaths, localModFiles, remoteModFiles);
-        updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles, previousSync);
-        removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles, previousSync);
+        updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles);
+        removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles);
         createdDirectories = GetCreatedDirectories(basePath, syncPaths, localModFiles, remoteModFiles);
     }
 

@@ -19,7 +19,6 @@ public static class NarcoNetConstants
     public const string PendingUpdatesDirectoryName = "PendingUpdates";
     public const string LogFileName = "NarcoNet.log";
     public const string RemovedFilesFileName = "RemovedFiles.json";
-    public const string PreviousSyncFileName = "PreviousSync.json";
 
     // Logging Prefixes
     public const string LogPrefix = "[MadManBeavis-NarcoNet]";

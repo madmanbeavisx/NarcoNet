@@ -40,27 +40,15 @@ public class ClientInitializationService : IClientInitializationService
     }
 
     /// <inheritdoc/>
-    public SyncPathModFiles LoadPreviousSync(string previousSyncPath)
-    {
-        if (!VFS.Exists(previousSyncPath))
-        {
-            return [];
-        }
-
-        string json = VFS.ReadTextFile(previousSyncPath);
-        return Json.Deserialize<SyncPathModFiles>(json);
-    }
-
-    /// <inheritdoc/>
-    public List<string> LoadLocalExclusions(string localExclusionsPath, bool isHeadless, List<string>? defaultExclusions)
+    public List<string> LoadLocalExclusions(string localExclusionsPath, bool isHeadless, List<string>? headlessExclusionTemplates)
     {
         if (!File.Exists(localExclusionsPath))
         {
-            // Auto-create defaults for headless clients so users have a template to edit
-            if (isHeadless && defaultExclusions != null)
+            // Auto-create a template file for headless clients so users have a starting point to edit
+            if (isHeadless && headlessExclusionTemplates != null)
             {
-                File.WriteAllText(localExclusionsPath, Json.Serialize(defaultExclusions));
-                return defaultExclusions;
+                File.WriteAllText(localExclusionsPath, Json.Serialize(headlessExclusionTemplates));
+                return headlessExclusionTemplates;
             }
 
             return [];

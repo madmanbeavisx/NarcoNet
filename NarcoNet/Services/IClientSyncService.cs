@@ -16,7 +16,6 @@ public interface IClientSyncService
     void AnalyzeModFiles(
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousSync,
         List<SyncPath> enabledSyncPaths,
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
@@ -76,7 +75,6 @@ public interface IClientSyncService
     ///     Writes sync data to persistent storage
     /// </summary>
     void WriteNarcoNetData(
-        SyncPathModFiles remoteModFiles,
         SyncPathFileList removedFiles,
         List<SyncPath> enabledSyncPaths,
         bool deleteRemovedFiles);
