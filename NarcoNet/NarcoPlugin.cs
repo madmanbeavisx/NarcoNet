@@ -465,10 +465,15 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                             }
                             Logger.LogInfo($"Deleted: {file}");
                         }
+                        else if (Directory.Exists(fullPath))
+                        {
+                            Directory.Delete(fullPath, true);
+                            Logger.LogInfo($"Deleted directory: {file}");
+                        }
                     }
                     catch (Exception ex)
                     {
-                        Logger.LogError($"Failed to delete file '{file}': {ex.Message}");
+                        Logger.LogError($"Failed to delete '{file}': {ex.Message}");
                     }
                 }
             }

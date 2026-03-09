@@ -91,10 +91,15 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             File.Delete(fullPath);
                             logger.LogInfo($"Deleted: {file}");
                         }
+                        else if (Directory.Exists(fullPath))
+                        {
+                            Directory.Delete(fullPath, true);
+                            logger.LogInfo($"Deleted directory: {file}");
+                        }
                     }
                     catch (Exception e)
                     {
-                        logger.LogError($"Failed to delete file '{file}': {e.Message}");
+                        logger.LogError($"Failed to delete '{file}': {e.Message}");
                     }
                 }
             }
@@ -117,10 +122,15 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                         File.Delete(fullPath);
                         logger.LogInfo($"Deleted (enforced): {file}");
                     }
+                    else if (Directory.Exists(fullPath))
+                    {
+                        Directory.Delete(fullPath, true);
+                        logger.LogInfo($"Deleted directory (enforced): {file}");
+                    }
                 }
                 catch (Exception e)
                 {
-                    logger.LogError($"Failed to delete enforced file '{file}': {e.Message}");
+                    logger.LogError($"Failed to delete '{file}': {e.Message}");
                 }
             }
         }

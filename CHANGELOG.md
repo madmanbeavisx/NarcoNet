@@ -1,5 +1,6 @@
 # Changelog
 
+  - CHANGED: added support on client to delete folders when needed
   - CHANGED: Added support for server sending empty folders to avoid clients
     deleting them (AmandsSense/sounds)
   - CHANGED: Now all paths start from gameroot, no more "../" and "user" is now
