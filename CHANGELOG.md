@@ -1,5 +1,6 @@
 # Changelog
 
+  - CHANGED: handle leftover empty dir deletion in one pass without restart
   - CHANGED: added support for the rename strat for Win10 clients (not the
     same exception as windows 11)
   - CHANGED: added support on client to delete folders when needed

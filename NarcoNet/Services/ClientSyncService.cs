@@ -135,10 +135,13 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             }
         }
 
-        // Create directories (only for non-restart-required paths)
-        foreach (SyncPath syncPath in enabledSyncPaths.Where(sp => !sp.RestartRequired))
+        // Create directories for ALL paths (directories are never locked, no restart needed)
+        foreach (SyncPath syncPath in enabledSyncPaths)
         {
-            foreach (string dir in directoriesToCreate[syncPath.Path])
+            if (!directoriesToCreate.TryGetValue(syncPath.Path, out var dirsToCreate))
+                continue;
+
+            foreach (string dir in dirsToCreate)
             {
                 try
                 {
@@ -151,6 +154,44 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                     logger.LogError($"Failed to create directory: {e}");
                 }
             }
+
+            // Clear handled entries so they don't count toward restart
+            if (syncPath.RestartRequired)
+                dirsToCreate.Clear();
+        }
+
+        // Delete empty directory entries for restart-required paths immediately
+        // (empty dirs are never locked — dirs with files are left for the restart path)
+        foreach (SyncPath syncPath in enabledSyncPaths.Where(sp => sp.RestartRequired))
+        {
+            if (!(deleteRemovedFiles || syncPath.Enforced))
+                continue;
+
+            if (!filesToRemove.TryGetValue(syncPath.Path, out var removeFiles))
+                continue;
+
+            List<string> handledDirs = [];
+            foreach (string file in removeFiles)
+            {
+                string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
+                if (Directory.Exists(fullPath) && !Directory.EnumerateFileSystemEntries(fullPath).Any())
+                {
+                    try
+                    {
+                        Directory.Delete(fullPath);
+                        logger.LogInfo($"Deleted empty directory: {file}");
+                        handledDirs.Add(file);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.LogError($"Failed to delete directory '{file}': {e.Message}");
+                    }
+                }
+            }
+
+            // Remove handled directories so they don't count toward restart
+            foreach (string dir in handledDirs)
+                removeFiles.Remove(dir);
         }
 
         // Prepare download tasks
