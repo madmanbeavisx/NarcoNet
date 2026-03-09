@@ -27,7 +27,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_Data");
     private static readonly string PendingUpdatesDir = Path.Combine(NarcoNetDir, "PendingUpdates");
     private static readonly string LocalHashesPath = Path.Combine(NarcoNetDir, "LocalHashes.json");
-    private static readonly string RemovedFilesPath = Path.Combine(NarcoNetDir, "RemovedFiles.json");
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
     public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource("NarcoNet");
 
@@ -247,10 +246,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 );
             }
         }
-        else
-        {
-            _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
-        }
     }
 
     /// <summary>
@@ -286,7 +281,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
         else
         {
-            _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
             _pluginFinished = true;
             _uiService.HideAllWindows();
         }
@@ -340,7 +334,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 if (NoRestartMode)
                 {
                     // No restart-required files changed — updates were applied immediately.
-                    _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
                     if (Directory.Exists(PendingUpdatesDir))
                     {
                         Directory.Delete(PendingUpdatesDir, true);
@@ -480,14 +473,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
             }
 
-            // Persist sync data
-            _syncService.WriteNarcoNetData(_removedFiles, EnabledSyncPaths, _configService.DeleteRemovedFiles.Value);
-
             // Clean up
             if (Directory.Exists(PendingUpdatesDir))
                 Directory.Delete(PendingUpdatesDir, true);
-            if (File.Exists(RemovedFilesPath))
-                File.Delete(RemovedFilesPath);
 
             Logger.LogInfo("Restart-required updates applied successfully. Exiting for restart.");
         }
@@ -540,11 +528,17 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         // Clean up .narconet_old files left over from rename-then-copy updates
         CleanupRenamedFiles();
 
-        if (Directory.Exists(PendingUpdatesDir) || File.Exists(RemovedFilesPath))
+        if (Directory.Exists(PendingUpdatesDir))
         {
-            Logger.LogWarning(
-                "Found pending updates from previous session. Check 'NarcoNet_Data/Updater.log' for details."
-            );
+            Logger.LogWarning("Cleaning up stale pending updates from previous session.");
+            try
+            {
+                Directory.Delete(PendingUpdatesDir, true);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"Failed to clean up pending updates directory: {ex.Message}");
+            }
         }
 
         Logger.LogDebug("Requesting server version...");

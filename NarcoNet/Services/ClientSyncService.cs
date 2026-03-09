@@ -1,6 +1,5 @@
 using BepInEx.Logging;
 using NarcoNet.Utilities;
-using SPT.Common.Utils;
 
 namespace NarcoNet.Services;
 
@@ -12,9 +11,6 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 /// </summary>
 public class ClientSyncService(ManualLogSource logger, ServerModule serverModule) : IClientSyncService
 {
-    private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_Data");
-    private static readonly string RemovedFilesPath = Path.Combine(NarcoNetDir, "RemovedFiles.json");
-
     /// <inheritdoc/>
     public void AnalyzeModFiles(
         SyncPathModFiles localModFiles,
@@ -317,19 +313,6 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             && (!(deleteRemovedFiles || syncPath.Enforced) || removedFiles[syncPath.Path].Count == 0)
             && createdDirectories[syncPath.Path].Count == 0
         );
-    }
-
-    /// <inheritdoc/>
-    public void WriteNarcoNetData(
-        SyncPathFileList removedFiles,
-        List<SyncPath> enabledSyncPaths,
-        bool deleteRemovedFiles)
-    {
-        if (enabledSyncPaths.Any(syncPath =>
-            (deleteRemovedFiles || syncPath.Enforced) && removedFiles[syncPath.Path].Count != 0))
-        {
-            VFS.WriteTextFile(RemovedFilesPath, Json.Serialize(removedFiles.SelectMany(kvp => kvp.Value).ToList()));
-        }
     }
 
     private void LogFileChanges(string changeType, SyncPathFileList changes)

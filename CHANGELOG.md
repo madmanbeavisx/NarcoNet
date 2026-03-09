@@ -1,5 +1,7 @@
 # Changelog
 
+  - CHANGED: remove the old RemovedFiles.json mechanism, not needed anymore
+    since we now have a rename then delete special extension files on startup
   - CHANGED: remove the client's previous-state tracking file, that was only
     used for conserving client side server-deleted files. This mechanism is
     possible using the Exclusion.jons file on the client. It will only work

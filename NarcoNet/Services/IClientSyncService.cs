@@ -71,11 +71,4 @@ public interface IClientSyncService
         List<SyncPath> enabledSyncPaths,
         bool deleteRemovedFiles);
 
-    /// <summary>
-    ///     Writes sync data to persistent storage
-    /// </summary>
-    void WriteNarcoNetData(
-        SyncPathFileList removedFiles,
-        List<SyncPath> enabledSyncPaths,
-        bool deleteRemovedFiles);
 }
