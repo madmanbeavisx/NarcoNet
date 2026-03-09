@@ -139,6 +139,7 @@ public class ServerModule
                                 }
                             }
                         } while (bytesRead > 0);
+                        NarcoPlugin.Logger.LogInfo($"Downloaded: {file} ({bytesDownloaded} bytes)");
                     }
 
                     return;

@@ -48,7 +48,15 @@ public class ClientInitializationService : IClientInitializationService
             // Auto-create a template file for headless clients so users have a starting point to edit
             if (isHeadless && headlessExclusionTemplates != null)
             {
+                string? parentDir = Path.GetDirectoryName(localExclusionsPath);
+                if (!string.IsNullOrEmpty(parentDir))
+                {
+                    Directory.CreateDirectory(parentDir);
+                }
+
                 File.WriteAllText(localExclusionsPath, Json.Serialize(headlessExclusionTemplates));
+                NarcoPlugin.Logger.LogInfo(
+                    $"Created default exclusions file at '{localExclusionsPath}'. Edit this file to customize which files are excluded from sync.");
                 return headlessExclusionTemplates;
             }
 

@@ -412,9 +412,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                         if (File.Exists(backup)) File.Delete(backup);
                         File.Move(dst, backup);
                         File.Copy(src, dst);
-                        Logger.LogDebug($"Replaced locked file via rename: {relativePath}");
+                        Logger.LogInfo($"Replaced locked file via rename: {relativePath}");
                     }
-                    Logger.LogDebug($"Copied: {relativePath}");
+                    Logger.LogInfo($"Copied: {relativePath}");
                 }
             }
 
@@ -427,7 +427,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     {
                         string fullPath = Path.Combine(gameRoot, Sync.StripParentPrefix(dir));
                         Directory.CreateDirectory(fullPath);
-                        Logger.LogDebug($"Created directory: {dir}");
+                        Logger.LogInfo($"Created directory: {dir}");
                     }
                     catch (Exception ex)
                     {
@@ -461,9 +461,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                                 string backup = fullPath + ".narconet_old";
                                 if (File.Exists(backup)) File.Delete(backup);
                                 File.Move(fullPath, backup);
-                                Logger.LogDebug($"Renamed locked file for deletion: {file}");
+                                Logger.LogInfo($"Renamed locked file for deletion: {file}");
                             }
-                            Logger.LogDebug($"Deleted: {file}");
+                            Logger.LogInfo($"Deleted: {file}");
                         }
                     }
                     catch (Exception ex)

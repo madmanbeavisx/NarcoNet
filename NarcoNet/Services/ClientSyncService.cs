@@ -89,7 +89,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                         if (File.Exists(fullPath))
                         {
                             File.Delete(fullPath);
-                            logger.LogDebug($"Deleted file: {file}");
+                            logger.LogInfo($"Deleted: {file}");
                         }
                     }
                     catch (Exception e)
@@ -115,7 +115,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                     if (File.Exists(fullPath))
                     {
                         File.Delete(fullPath);
-                        logger.LogDebug($"Deleted enforced file: {file}");
+                        logger.LogInfo($"Deleted (enforced): {file}");
                     }
                 }
                 catch (Exception e)
@@ -134,6 +134,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 {
                     string fullPath = Path.Combine(Directory.GetCurrentDirectory(), Sync.StripParentPrefix(dir));
                     Directory.CreateDirectory(fullPath);
+                    logger.LogInfo($"Created directory: {dir}");
                 }
                 catch (Exception e)
                 {
