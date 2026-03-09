@@ -89,9 +89,15 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                # Note: These exclusions are automatically added but shown here for reference
                                                - BepInEx/plugins/MadManBeavis-NarcoNet/**
 
+                                               # Fika Headless
+                                               - BepInEx/plugins/Fika/Fika.Headless*
+                                               - BepInEx/plugins/Fika/LICENSE-HEADLESS*
+
                                                # Common client mod data folders
+                                               - BepInEx/plugins/DrakiaXYZ-QuestTracker/config/*
+                                               # this is not perfect but Santa Claus.json keeps being created by clients and deleted by server
+                                               - BepInEx/plugins/SAIN/Default Bot Config Values/Santa Claus.json
                                                - BepInEx/plugins/DanW-SPTQuestingBots/log
-                                               - BepInEx/plugins/Fika.Headless.dll
                                                - BepInEx/plugins/kmyuhkyuk-EFTApi/cache
 
                                                # Common server mod data folders
