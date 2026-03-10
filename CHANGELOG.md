@@ -1,9 +1,10 @@
 # Changelog
 
+  - CHANGE: fix a subtle bug that could occur with overlapping sync paths and
+    triggered a bad dedup bug on the client only ending in removing the files
+    because the server only had the files in the narrower sync path
   - CHANGED: use sha256 for file hashing dropping old custom algos: less tricky
     code to maintain and less possible collision.
-  - ADDED: a sample narconet client plugin enforced syncpath in the server
-    config template.
 
 ## [1.0.12] - 2026/03/10
 
