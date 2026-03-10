@@ -49,6 +49,14 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #   "BepInEx/config"            -> C:\SPT\BepInEx\config
 
                                              syncPaths:
+                                               # NarcoNet auto-update (keeps all clients on the same NarcoNet version)
+                                               - name: NarcoNet
+                                                 path: BepInEx/plugins/MadManBeavis-NarcoNet
+                                                 enabled: true
+                                                 enforced: true         # client cannot opt out via local exclusions
+                                                 silent: false
+                                                 restartRequired: true
+
                                                # Client-side mods (in game root)
                                                - BepInEx/plugins
                                                - BepInEx/patchers
@@ -58,7 +66,7 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                - name: "(Optional) Server mods"
                                                  path: SPT/user/mods
                                                  enabled: false           # Set to true to sync this path
-                                                 enforced: false          # If true, re-syncs files deleted/modified by client
+                                                 enforced: false          # If true, client cannot opt out via local exclusions
                                                  silent: false            # If true, updates without showing UI
                                                  restartRequired: false   # If true, prompts client to restart after update
 
@@ -84,10 +92,6 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                # SPT Core (never sync)
                                                - BepInEx/plugins/spt
                                                - BepInEx/patchers/spt-prepatch.dll
-
-                                               # NarcoNet internal (synced via built-in paths, excluded from user sync paths)
-                                               # Note: These exclusions are automatically added but shown here for reference
-                                               - BepInEx/plugins/MadManBeavis-NarcoNet/**
 
                                                # Fika Headless
                                                - BepInEx/plugins/Fika/Fika.Headless*
@@ -203,17 +207,7 @@ public class ConfigService(ILogger<ConfigService> logger)
 
         ValidateConfig(rawSyncPaths, exclusions, configPath);
 
-        // Build the final config with built-in sync paths
-        // NOTE: Built-in sync paths are DISABLED to prevent self-update loops
-        // NarcoNet components should be updated manually or through a separate mechanism
         var syncPaths = new List<SyncPath>();
-
-        // Add built-in exclusions to prevent NarcoNet components from being synced via user-configured paths
-        var builtInExclusions = new List<string>
-        {
-            "BepInEx/plugins/MadManBeavis-NarcoNet/**"
-        };
-        exclusions = exclusions.Concat(builtInExclusions).Distinct().ToList();
 
         // Only add enabled or enforced sync paths
         var filteredPaths = rawSyncPaths.Where(sp => sp.Enabled || sp.Enforced).ToList();

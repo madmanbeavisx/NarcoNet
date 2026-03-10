@@ -122,8 +122,8 @@ public class SyncPathFilteringTests(ITestOutputHelper testOutputHelper)
         // Arrange - simulating the actual config from the screenshot
         var paths = new List<SyncPath>
         {
-            // Builtins (always included)
-            new(Path: "BepInEx/plugins/MadManBeavis-NarcoNet", Name: "(Builtin) Plugin", Enabled: true, Enforced: true, Silent: true, RestartRequired: true),
+            // NarcoNet auto-update (from default config template)
+            new(Path: "BepInEx/plugins/MadManBeavis-NarcoNet", Name: "NarcoNet", Enabled: true, Enforced: true, Silent: true, RestartRequired: true),
 
             // User config
             new(Path: "BepInEx/plugins", Name: "Plugins", Enabled: true, Enforced: false, Silent: false, RestartRequired: true),
