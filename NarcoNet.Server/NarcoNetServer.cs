@@ -68,30 +68,22 @@ public class NarcoNetServer(
             }
 
 #if NARCONET_DEBUG_LOGGING
-            logger.LogDebug($"Mod path found: {modPath}");
+            logger.LogDebug("Mod path found: {ModPath}", modPath);
 #endif
 
             // Load configuration
             NarcoNetConfig config = await configService.LoadConfigAsync(modPath);
 #if NARCONET_DEBUG_LOGGING
-            logger.LogDebug($"Configuration loaded successfully");
-            logger.LogDebug($"Sync paths configured: {config.SyncPaths.Count}");
+            logger.LogDebug("Configuration loaded successfully");
+            logger.LogDebug("Sync paths configured: {SyncPathsCount}", config.SyncPaths.Count);
             foreach (var syncPath in config.SyncPaths)
             {
-                logger.LogDebug($"  - {syncPath.Path} (Enabled: {syncPath.Enabled}, RestartRequired: {syncPath.RestartRequired}, Enforced: {syncPath.Enforced})");
+                logger.LogDebug("  - {SyncPathPath} (Enabled: {SyncPathEnabled}, RestartRequired: {SyncPathRestartRequired}, Enforced: {SyncPathEnforced})", syncPath.Path, syncPath.Enabled, syncPath.RestartRequired, syncPath.Enforced);
             }
 #endif
 
             // Start watching for runtime file changes (invalidates hash cache on disk changes)
             fileWatcherService.StartWatching(config.SyncPaths);
-
-            // Check for files that will be synced to clients
-            string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
-            string clientPluginDir = Path.Combine(gameRoot, "BepInEx", "plugins", NarcoNetConstants.PluginDirectoryName);
-
-            logger.LogDebug(!Directory.Exists(clientPluginDir)
-                ? $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName} directory not found - client plugin sync disabled"
-                : $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName} directory found - client plugin sync enabled");
 
             // Initialize HTTP listener (only if load succeeded)
             if (!_loadFailed)
