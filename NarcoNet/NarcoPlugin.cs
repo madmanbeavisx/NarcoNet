@@ -702,12 +702,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             Logger.LogDebug("Requesting remote hashes...");
             _uiService.UpdateDiagnosticStep("remote_hash", "Fetching remote hashes...", DiagnosticState.InProgress);
-            Task<Dictionary<string, Dictionary<string, ModFile>>> remoteHashesTask =
+            Task<SyncPathModFiles> remoteHashesTask =
                 _server.GetRemoteHashes(EnabledSyncPaths);
             yield return new WaitUntil(() => remoteHashesTask is { IsCompleted: true });
             try
             {
-                Dictionary<string, Dictionary<string, ModFile>>? remoteHashes = remoteHashesTask.Result;
+                SyncPathModFiles? remoteHashes = remoteHashesTask.Result;
                 if (remoteHashes == null)
                 {
                     Logger.LogError("Remote hashes task returned null");
@@ -782,7 +782,6 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 Chainloader.DependencyErrors.Add(
                     $"Could not load {Info.Metadata.Name} due to error analyzing mod files: {e.Message}"
                 );
-                yield break;
             }
         }
     }

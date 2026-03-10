@@ -14,5 +14,5 @@ public record NarcoNetConfig
 
     private List<Regex>? _compiledExclusions;
     public List<Regex> CompiledExclusions =>
-        _compiledExclusions ??= Exclusions.Select(e => Glob.CreateNoEnd(e)).ToList();
+        _compiledExclusions ??= Exclusions.Select(Glob.CreateNoEnd).ToList();
 }

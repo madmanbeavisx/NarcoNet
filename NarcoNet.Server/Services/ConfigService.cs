@@ -241,9 +241,7 @@ public class ConfigService(ILogger<ConfigService> logger)
         if (File.Exists(jsoncPath)) return jsoncPath;
 
         string jsonPath = Path.Combine(modPath, "config.json");
-        if (File.Exists(jsonPath)) return jsonPath;
-
-        return null;
+        return File.Exists(jsonPath) ? jsonPath : null;
     }
 
     /// <summary>
@@ -278,77 +276,80 @@ public class ConfigService(ILogger<ConfigService> logger)
         {
             foreach (object item in config.SyncPaths)
             {
-                if (item is string pathStr)
+                switch (item)
                 {
-                    // Simple string format
-                    syncPaths.Add(new SyncPath(
-                        Path: pathStr,
-                        Name: pathStr,
-                        Enabled: true,
-                        Enforced: false,
-                        Silent: false,
-                        RestartRequired: true
-                    ));
-                }
-                else if (item is Dictionary<object, object> dict)
-                {
-                    // Object format
-                    string? path = dict.TryGetValue("path", out object? p)
-                        ? p.ToString()
-                        : throw new InvalidOperationException("Missing 'path' in syncPath object");
-
-                    var enabledValue = true;
-                    if (dict.TryGetValue("enabled", out object? e))
+                    case string pathStr:
+                        // Simple string format
+                        syncPaths.Add(new SyncPath(
+                            Path: pathStr,
+                            Name: pathStr,
+                            Enabled: true,
+                            Enforced: false,
+                            Silent: false,
+                            RestartRequired: true
+                        ));
+                        break;
+                    case Dictionary<object, object> dict:
                     {
-                        enabledValue = e switch
-                        {
-                            bool b => b,
-                            string s => bool.Parse(s),
-                            _ => true
-                        };
-                    }
+                        // Object format
+                        string? path = dict.TryGetValue("path", out object? p)
+                            ? p.ToString()
+                            : throw new InvalidOperationException("Missing 'path' in syncPath object");
 
-                    var enforcedValue = false;
-                    if (dict.TryGetValue("enforced", out object? enf))
-                    {
-                        enforcedValue = enf switch
+                        var enabledValue = true;
+                        if (dict.TryGetValue("enabled", out object? e))
                         {
-                            bool b => b,
-                            string s => bool.Parse(s),
-                            _ => false
-                        };
-                    }
+                            enabledValue = e switch
+                            {
+                                bool b => b,
+                                string s => bool.Parse(s),
+                                _ => true
+                            };
+                        }
 
-                    var silentValue = false;
-                    if (dict.TryGetValue("silent", out object? sil))
-                    {
-                        silentValue = sil switch
+                        var enforcedValue = false;
+                        if (dict.TryGetValue("enforced", out object? enf))
                         {
-                            bool b => b,
-                            string s => bool.Parse(s),
-                            _ => false
-                        };
-                    }
+                            enforcedValue = enf switch
+                            {
+                                bool b => b,
+                                string s => bool.Parse(s),
+                                _ => false
+                            };
+                        }
 
-                    var restartValue = true;
-                    if (dict.TryGetValue("restartRequired", out object? r))
-                    {
-                        restartValue = r switch
+                        var silentValue = false;
+                        if (dict.TryGetValue("silent", out object? sil))
                         {
-                            bool b => b,
-                            string s => bool.Parse(s),
-                            _ => true
-                        };
-                    }
+                            silentValue = sil switch
+                            {
+                                bool b => b,
+                                string s => bool.Parse(s),
+                                _ => false
+                            };
+                        }
 
-                    syncPaths.Add(new SyncPath(
-                        Path: path!,
-                        Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
-                        Enabled: enabledValue,
-                        Enforced: enforcedValue,
-                        Silent: silentValue,
-                        RestartRequired: restartValue
-                    ));
+                        var restartValue = true;
+                        if (dict.TryGetValue("restartRequired", out object? r))
+                        {
+                            restartValue = r switch
+                            {
+                                bool b => b,
+                                string s => bool.Parse(s),
+                                _ => true
+                            };
+                        }
+
+                        syncPaths.Add(new SyncPath(
+                            Path: path!,
+                            Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
+                            Enabled: enabledValue,
+                            Enforced: enforcedValue,
+                            Silent: silentValue,
+                            RestartRequired: restartValue
+                        ));
+                        break;
+                    }
                 }
             }
         }
@@ -372,37 +373,42 @@ public class ConfigService(ILogger<ConfigService> logger)
         {
             foreach (JsonNode? node in syncPathsNode)
             {
-                if (node is JsonValue && node.GetValueKind() == JsonValueKind.String)
+                switch (node)
                 {
-                    // String path
-                    var pathStr = node.GetValue<string>();
-                    rawSyncPaths.Add(new SyncPath(
-                        Path: pathStr,
-                        Name: pathStr,
-                        Enabled: true,
-                        Enforced: false,
-                        Silent: false,
-                        RestartRequired: true
-                    ));
-                }
-                else if (node is JsonObject obj)
-                {
-                    // Object path
-                    string path = obj["path"]?.GetValue<string>() ?? throw new InvalidOperationException("Missing 'path' in syncPath object");
-                    rawSyncPaths.Add(new SyncPath(
-                        Path: path,
-                        Name: obj["name"]?.GetValue<string>() ?? path,
-                        Enabled: obj["enabled"]?.GetValue<bool>() ?? true,
-                        Enforced: obj["enforced"]?.GetValue<bool>() ?? false,
-                        Silent: obj["silent"]?.GetValue<bool>() ?? false,
-                        RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true
-                    ));
+                    case JsonValue when node.GetValueKind() == JsonValueKind.String:
+                    {
+                        // String path
+                        var pathStr = node.GetValue<string>();
+                        rawSyncPaths.Add(new SyncPath(
+                            Path: pathStr,
+                            Name: pathStr,
+                            Enabled: true,
+                            Enforced: false,
+                            Silent: false,
+                            RestartRequired: true
+                        ));
+                        break;
+                    }
+                    case JsonObject obj:
+                    {
+                        // Object path
+                        string path = obj["path"]?.GetValue<string>() ?? throw new InvalidOperationException("Missing 'path' in syncPath object");
+                        rawSyncPaths.Add(new SyncPath(
+                            Path: path,
+                            Name: obj["name"]?.GetValue<string>() ?? path,
+                            Enabled: obj["enabled"]?.GetValue<bool>() ?? true,
+                            Enforced: obj["enforced"]?.GetValue<bool>() ?? false,
+                            Silent: obj["silent"]?.GetValue<bool>() ?? false,
+                            RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true
+                        ));
+                        break;
+                    }
                 }
             }
         }
 
         var exclusions = new List<string>();
-        if (exclusionsNode != null)
+        if (exclusionsNode == null) return (rawSyncPaths, exclusions);
         {
             foreach (JsonNode? node in exclusionsNode)
             {
@@ -472,22 +478,20 @@ public class ConfigService(ILogger<ConfigService> logger)
         {
             string path = syncPaths[i].Path;
             string? newPath = MigrateSinglePath(path);
-            if (newPath != null)
-            {
-                syncPaths[i] = syncPaths[i] with { Path = newPath, Name = syncPaths[i].Name == path ? newPath : syncPaths[i].Name };
-                migrated = true;
-            }
+            if (newPath == null) continue;
+            
+            syncPaths[i] = syncPaths[i] with { Path = newPath, Name = syncPaths[i].Name == path ? newPath : syncPaths[i].Name };
+            migrated = true;
         }
 
         // Migrate exclusions
         for (int i = 0; i < exclusions.Count; i++)
         {
             string? newExclusion = MigrateSinglePath(exclusions[i]);
-            if (newExclusion != null)
-            {
-                exclusions[i] = newExclusion;
-                migrated = true;
-            }
+            if (newExclusion == null) continue;
+
+            exclusions[i] = newExclusion;
+            migrated = true;
         }
 
         if (migrated)
