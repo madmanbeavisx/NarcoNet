@@ -231,7 +231,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         {
             if (SilentMode)
             {
-                Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories));
+                Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories, _removedFiles));
             }
             else
             {
@@ -240,7 +240,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     Required,
                     (keepDeletedFiles) => Task.Run(() => SyncMods(
                         _addedFiles, _updatedFiles, _createdDirectories,
-                        keepDeletedFiles ? FilterEnforcedRemovals() : null!)),
+                        keepDeletedFiles ? FilterEnforcedRemovals() : _removedFiles)),
                     Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods,
                     HasRemovableFiles
                 );
@@ -277,7 +277,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             || enforcedCreatedDirectories.Values.Any(files => files.Any())
         )
         {
-            Task.Run(() => SyncMods(enforcedAddedFiles, enforcedUpdatedFiles, enforcedCreatedDirectories));
+            Task.Run(() => SyncMods(enforcedAddedFiles, enforcedUpdatedFiles, enforcedCreatedDirectories, FilterEnforcedRemovals()));
         }
         else
         {
@@ -290,11 +290,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     ///     Downloads and synchronizes mod files, showing progress UI
     /// </summary>
     private async Task SyncMods(SyncPathFileList filesToAdd, SyncPathFileList filesToUpdate,
-        SyncPathFileList directoriesToCreate, SyncPathFileList filesToRemove = null!)
+        SyncPathFileList directoriesToCreate, SyncPathFileList filesToRemove)
     {
         _uiService.HideAllWindows();
 
-        var effectiveRemovedFiles = filesToRemove ?? _removedFiles;
+        var effectiveRemovedFiles = filesToRemove;
 
         if (!_configService.IsHeadless())
         {
