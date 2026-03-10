@@ -48,15 +48,6 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #   "SPT/user/mods"             -> C:\SPT\SPT\user\mods
                                              #   "BepInEx/config"            -> C:\SPT\BepInEx\config
 
-                                             syncPaths:
-                                               # NarcoNet auto-update (keeps all clients on the same NarcoNet version)
-                                               - name: NarcoNet
-                                                 path: BepInEx/plugins/MadManBeavis-NarcoNet
-                                                 enabled: true
-                                                 enforced: true         # client cannot opt out via local exclusions
-                                                 silent: false
-                                                 restartRequired: true
-
                                                # Client-side mods (in game root)
                                                - BepInEx/plugins
                                                - BepInEx/patchers
@@ -92,6 +83,9 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                # SPT Core (never sync)
                                                - BepInEx/plugins/spt
                                                - BepInEx/patchers/spt-prepatch.dll
+                                               # if you comment this line clients will need
+                                               # to update the narconet plugin manually
+                                               - BepInEx/plugins/MadManBeavis-NarcoNet
 
                                                # Fika Headless
                                                - BepInEx/plugins/Fika/Fika.Headless*

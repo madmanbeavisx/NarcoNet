@@ -138,7 +138,11 @@ public static class Sync
     )
     {
         Stopwatch watch = Stopwatch.StartNew();
-        ConcurrentBag<string> processedFiles = new();
+        // Use ConcurrentDictionary with case-insensitive comparison (matching Windows FS behavior)
+        // to deduplicate files across overlapping sync paths. Keyed on normalized absolute paths
+        // to avoid mixed-slash mismatches from Path.Combine preserving forward slashes in config
+        // paths while Directory.GetDirectories uses backslashes for discovered subdirectories.
+        ConcurrentDictionary<string, byte> processedFiles = new(StringComparer.OrdinalIgnoreCase);
         SemaphoreSlim limitOpenFiles = new(1024);
 
         SyncPathModFiles results = new();
@@ -151,7 +155,8 @@ public static class Sync
             results[syncPath.Path] = (
                 await Task.WhenAll(
                     GetFilesInDirectory(basePath, path, exclusionsToUse)
-                        .Where(file => !processedFiles.Contains(file))
+                        .Where(file => processedFiles.TryAdd(
+                            file.Replace('/', Path.DirectorySeparatorChar), 0))
                         .AsParallel()
                         .Select(async file =>
                             {
@@ -159,7 +164,6 @@ public static class Sync
                                 ModFile modFile = await CreateModFile(file);
                                 limitOpenFiles.Release();
 
-                                processedFiles.Add(file);
                                 // Convert absolute path back to gameroot-relative path with forward slashes
                                 string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
                                 string relativePath = pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
