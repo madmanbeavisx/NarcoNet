@@ -227,24 +227,22 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             out _createdDirectories
         );
 
-        if (UpdateCount > 0)
+        if (UpdateCount <= 0) return;
+        if (SilentMode)
         {
-            if (SilentMode)
-            {
-                Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories, _removedFiles));
-            }
-            else
-            {
-                _uiService.ShowUpdateWindow(
-                    Optional,
-                    Required,
-                    (keepDeletedFiles) => Task.Run(() => SyncMods(
-                        _addedFiles, _updatedFiles, _createdDirectories,
-                        keepDeletedFiles ? FilterEnforcedRemovals() : _removedFiles)),
-                    Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods,
-                    HasRemovableFiles
-                );
-            }
+            Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories, _removedFiles));
+        }
+        else
+        {
+            _uiService.ShowUpdateWindow(
+                Optional,
+                Required,
+                (keepDeletedFiles) => Task.Run(() => SyncMods(
+                    _addedFiles, _updatedFiles, _createdDirectories,
+                    keepDeletedFiles ? FilterEnforcedRemovals() : _removedFiles)),
+                Required.Count != 0 && Optional.Count == 0 ? null : SkipUpdatingMods,
+                HasRemovableFiles
+            );
         }
     }
 
@@ -272,9 +270,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         );
 
         if (
-            enforcedAddedFiles.Values.Any(files => files.Any())
-            || enforcedUpdatedFiles.Values.Any(files => files.Any())
-            || enforcedCreatedDirectories.Values.Any(files => files.Any())
+            enforcedAddedFiles.Values.Any(files => files.Count != 0)
+            || enforcedUpdatedFiles.Values.Any(files => files.Count != 0)
+            || enforcedCreatedDirectories.Values.Any(files => files.Count != 0)
         )
         {
             Task.Run(() => SyncMods(enforcedAddedFiles, enforcedUpdatedFiles, enforcedCreatedDirectories, FilterEnforcedRemovals()));
@@ -301,16 +299,10 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _uiService.ShowProgressWindow();
         }
 
-        Progress<(int current, int total)> progress = new(p =>
-        {
-            _uiService.UpdateProgress(p.current, p.total,
-                Required.Count != 0 || NoRestart.Count != 0 ? null : () => Task.Run(CancelUpdatingMods));
-        });
+        Progress<(int current, int total)> progress = new(p => _uiService.UpdateProgress(p.current, p.total,
+                Required.Count != 0 || NoRestart.Count != 0 ? null : () => Task.Run(CancelUpdatingMods)));
 
-        Progress<(long current, long total)> byteProgress = new(p =>
-        {
-            _uiService.UpdateByteProgress(p.current, p.total);
-        });
+        Progress<(long current, long total)> byteProgress = new(p => _uiService.UpdateByteProgress(p.current, p.total));
 
         try
         {
@@ -831,14 +823,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     continue;
                 }
 
-                if (!syncPath.Enforced)
+                if (syncPath.Enforced) continue;
                 {
                     Regex? matchedLocal = localExclusions.FirstOrDefault(r => r.IsMatch(normalized));
-                    if (matchedLocal != null)
-                    {
-                        keysToRemove.Add(filePath);
-                        filteredLog.AppendLine($"LOCAL_EXCL  | {filePath} | pattern: {matchedLocal}");
-                    }
+                    if (matchedLocal == null) continue;
+                    keysToRemove.Add(filePath);
+                    filteredLog.AppendLine($"LOCAL_EXCL  | {filePath} | pattern: {matchedLocal}");
                 }
             }
 
