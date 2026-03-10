@@ -188,7 +188,7 @@ public static class Sync
 
         try
         {
-            hash = await ImoHash.HashFile(file);
+            hash = await FileHash.HashFile(file);
         }
         catch (Exception e)
         {

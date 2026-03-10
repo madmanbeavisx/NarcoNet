@@ -2,13 +2,13 @@ using NarcoNet.Utilities;
 
 namespace NarcoNet.Tests.Unit;
 
-public class ImoHashTests : IDisposable
+public class FileHashTests : IDisposable
 {
     private readonly string _tempDir;
 
-    public ImoHashTests()
+    public FileHashTests()
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"ImoHashTests_{Guid.NewGuid():N}");
+        _tempDir = Path.Combine(Path.GetTempPath(), $"FileHashTests_{Guid.NewGuid():N}");
         Directory.CreateDirectory(_tempDir);
     }
 
@@ -27,8 +27,8 @@ public class ImoHashTests : IDisposable
         await File.WriteAllBytesAsync(file1, content);
         await File.WriteAllBytesAsync(file2, content);
 
-        string hash1 = await ImoHash.HashFile(file1);
-        string hash2 = await ImoHash.HashFile(file2);
+        string hash1 = await FileHash.HashFile(file1);
+        string hash2 = await FileHash.HashFile(file2);
 
         Assert.Equal(hash1, hash2);
     }
@@ -43,8 +43,8 @@ public class ImoHashTests : IDisposable
         await File.WriteAllBytesAsync(file1, content1);
         await File.WriteAllBytesAsync(file2, content2);
 
-        string hash1 = await ImoHash.HashFile(file1);
-        string hash2 = await ImoHash.HashFile(file2);
+        string hash1 = await FileHash.HashFile(file1);
+        string hash2 = await FileHash.HashFile(file2);
 
         Assert.NotEqual(hash1, hash2);
     }
@@ -55,7 +55,7 @@ public class ImoHashTests : IDisposable
         string file = Path.Combine(_tempDir, "empty.bin");
         await File.WriteAllBytesAsync(file, []);
 
-        string hash = await ImoHash.HashFile(file);
+        string hash = await FileHash.HashFile(file);
 
         Assert.False(string.IsNullOrEmpty(hash));
         Assert.Matches("^[0-9a-f]+$", hash);
@@ -69,8 +69,8 @@ public class ImoHashTests : IDisposable
         string file = Path.Combine(_tempDir, "deterministic.bin");
         await File.WriteAllBytesAsync(file, content);
 
-        string hash1 = await ImoHash.HashFile(file);
-        string hash2 = await ImoHash.HashFile(file);
+        string hash1 = await FileHash.HashFile(file);
+        string hash2 = await FileHash.HashFile(file);
 
         Assert.Equal(hash1, hash2);
     }

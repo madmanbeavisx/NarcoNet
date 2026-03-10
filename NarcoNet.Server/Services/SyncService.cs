@@ -135,7 +135,7 @@ public class SyncService
                 await _limiter.WaitAsync(cancellationToken);
                 try
                 {
-                    string hash = await ImoHash.HashFile(file);
+                    string hash = await FileHash.HashFile(file);
                     return new ModFile(hash);
                 }
                 finally

@@ -1,5 +1,10 @@
 # Changelog
 
+  - CHANGED: use sha256 for file hashing dropping old custom algos: less tricky
+    code to maintain and less possible collision.
+  - ADDED: a sample narconet client plugin enforced syncpath in the server
+    config template.
+
 ## [1.0.12] - 2026/03/10
 
   - CHANGED: handle leftover empty dir deletion in one pass without restart
