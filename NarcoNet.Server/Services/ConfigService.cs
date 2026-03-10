@@ -479,7 +479,7 @@ public class ConfigService(ILogger<ConfigService> logger)
             string path = syncPaths[i].Path;
             string? newPath = MigrateSinglePath(path);
             if (newPath == null) continue;
-            
+
             syncPaths[i] = syncPaths[i] with { Path = newPath, Name = syncPaths[i].Name == path ? newPath : syncPaths[i].Name };
             migrated = true;
         }

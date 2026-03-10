@@ -55,33 +55,37 @@ public class NarcoNetHttpListener(
         {
             string path = context.Request.Path.Value ?? "";
 #if NARCONET_DEBUG_LOGGING
-            logger.LogDebug($"NarcoNet request received: {context.Request.Method} {path}");
+            logger.LogDebug("NarcoNet request received: {RequestMethod} {Path}", context.Request.Method, path);
 #endif
 
-            if (path == "/narconet/version")
+            switch (path)
             {
-                await HandleGetVersion(context);
-            }
-            else if (path == "/narconet/syncpaths")
-            {
-                await HandleGetSyncPaths(context);
-            }
-            else if (path == "/narconet/exclusions")
-            {
-                await HandleGetExclusions(context);
-            }
-            else if (path == "/narconet/hashes")
-            {
-                await HandleGetHashes(context);
-            }
-            else if (path.StartsWith("/narconet/fetch/"))
-            {
-                await HandleFetchModFile(context);
-            }
-            else
-            {
-                context.Response.StatusCode = 404;
-                await context.Response.WriteAsync("NarcoNet: Unknown route");
+                case "/narconet/version":
+                    await HandleGetVersion(context);
+                    break;
+                case "/narconet/syncpaths":
+                    await HandleGetSyncPaths(context);
+                    break;
+                case "/narconet/exclusions":
+                    await HandleGetExclusions(context);
+                    break;
+                case "/narconet/hashes":
+                    await HandleGetHashes(context);
+                    break;
+                default:
+                {
+                    if (path.StartsWith("/narconet/fetch/"))
+                    {
+                        await HandleFetchModFile(context);
+                    }
+                    else
+                    {
+                        context.Response.StatusCode = 404;
+                        await context.Response.WriteAsync("NarcoNet: Unknown route");
+                    }
+
+                    break;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -165,7 +169,7 @@ public class NarcoNetHttpListener(
 #if NARCONET_DEBUG_LOGGING
             foreach (var reqPath in requestedPaths)
             {
-                logger.LogDebug($"  - {reqPath}");
+                logger.LogDebug("  - {ReqPath}", reqPath);
             }
 #endif
             pathsToHash = _config!.SyncPaths
