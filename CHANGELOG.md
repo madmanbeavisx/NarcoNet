@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.14] - 2026/04/01
+
+  - FIX: the template config was missing a node and failed to unserialize. Added
+    a fix to the template and a migration path for the broken config.
+
 ## [1.0.13] - 2026/03/10
 
   - CHANGE: fix a subtle bug that could occur with overlapping sync paths and

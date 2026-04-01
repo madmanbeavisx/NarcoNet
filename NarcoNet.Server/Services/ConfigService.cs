@@ -48,6 +48,7 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #   "SPT/user/mods"             -> C:\SPT\SPT\user\mods
                                              #   "BepInEx/config"            -> C:\SPT\BepInEx\config
 
+                                             syncPaths:
                                                # Client-side mods (in game root)
                                                - BepInEx/plugins
                                                - BepInEx/patchers
@@ -263,7 +264,19 @@ public class ConfigService(ILogger<ConfigService> logger)
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
             .Build();
 
-        YamlConfig config = deserializer.Deserialize<YamlConfig>(yamlContent);
+        YamlConfig config;
+        try
+        {
+            config = deserializer.Deserialize<YamlConfig>(yamlContent);
+        }
+        catch (Exception) when (!yamlContent.Contains("\nsyncPaths:") && !yamlContent.StartsWith("syncPaths:"))
+        {
+            // Auto-fix: older config templates may be missing the 'syncPaths:' key (removed in v1.0.13)
+            yamlContent = InsertSyncPathsKey(yamlContent);
+            logger.LogWarning("NarcoNet config is missing 'syncPaths:' key — auto-fixed for this session. " +
+                              "Please delete your config.yaml and restart the server to regenerate a clean template.");
+            config = deserializer.Deserialize<YamlConfig>(yamlContent);
+        }
 
         var syncPaths = new List<SyncPath>();
         if (config.SyncPaths != null)
@@ -513,6 +526,29 @@ public class ConfigService(ILogger<ConfigService> logger)
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Insert the missing 'syncPaths:' key before the first list item in the YAML content.
+    /// Handles broken configs generated between v1.0.13 and the fix.
+    /// </summary>
+    private static string InsertSyncPathsKey(string yamlContent)
+    {
+        var lines = yamlContent.Split('\n').ToList();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            string trimmed = lines[i].TrimStart();
+            // Stop at exclusions: — only insert before sync path items
+            if (trimmed.StartsWith("exclusions:"))
+                break;
+            if (trimmed.StartsWith("- "))
+            {
+                lines.Insert(i, "syncPaths:");
+                break;
+            }
+        }
+
+        return string.Join('\n', lines);
     }
 
     /// <summary>
