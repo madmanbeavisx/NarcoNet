@@ -50,6 +50,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private List<string>? _noRestart;
     private volatile bool _pluginFinished;
     private CancellationTokenSource _cts = new();
+    private const string NarcoNetOldExtension = ".narconet_old";
 
     /// <summary>
     ///     Constructor - initializes services
@@ -400,7 +401,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        string backup = dst + ".narconet_old";
+                        string backup = dst + NarcoNetOldExtension;
                         if (File.Exists(backup)) File.Delete(backup);
                         File.Move(dst, backup);
                         File.Copy(src, dst);
@@ -450,7 +451,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                             }
                             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                             {
-                                string backup = fullPath + ".narconet_old";
+                                string backup = fullPath + NarcoNetOldExtension;
                                 if (File.Exists(backup)) File.Delete(backup);
                                 File.Move(fullPath, backup);
                                 Logger.LogInfo($"Renamed locked file for deletion: {file}");
@@ -496,7 +497,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         try
         {
             string gameRoot = Directory.GetCurrentDirectory();
-            foreach (string file in Directory.EnumerateFiles(gameRoot, "*.narconet_old", SearchOption.AllDirectories))
+            foreach (string file in Directory.EnumerateFiles(gameRoot, "*"+NarcoNetOldExtension, SearchOption.AllDirectories))
             {
                 try
                 {
