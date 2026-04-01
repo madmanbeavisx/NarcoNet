@@ -27,6 +27,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\NarcoNet\NarcoNet.csproj"/>
+        <ProjectReference Include="..\NarcoNet.Server\NarcoNet.Server.csproj"/>
         <ProjectReference Include="..\NarcoNet.Utilities\NarcoNet.Utilities.csproj"/>
     </ItemGroup>
 

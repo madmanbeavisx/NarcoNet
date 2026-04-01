@@ -23,7 +23,7 @@ namespace NarcoNet.Server.Services;
 [UsedImplicitly]
 public class ConfigService(ILogger<ConfigService> logger)
 {
-    private const string DefaultYamlConfig = """
+    internal const string DefaultYamlConfig = """
                                              # ╔══════════════════════════════════════════════════════════════════════╗
                                              # ║                    NarcoNet Configuration                            ║
                                              # ║          Sync mods & plugins from SPT server to clients              ║
@@ -258,7 +258,7 @@ public class ConfigService(ILogger<ConfigService> logger)
     /// <summary>
     /// Load YAML configuration
     /// </summary>
-    private (List<SyncPath>, List<string>) LoadYamlConfig(string yamlContent)
+    internal (List<SyncPath>, List<string>) LoadYamlConfig(string yamlContent)
     {
         IDeserializer deserializer = new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)

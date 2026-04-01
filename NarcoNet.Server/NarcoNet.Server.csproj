@@ -58,6 +58,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="NarcoNet.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\NarcoNet.Utilities\NarcoNet.Utilities.csproj" />
     </ItemGroup>
 
