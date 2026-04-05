@@ -1,5 +1,16 @@
 # Changelog
 
+
+## [1.0.15] - 2026/04/06
+
+  - FIX: a potential leak when some hasing errors occur because we did not
+    catch the errors
+  - FIX: a potential issue with reactivating UI elements "blindly" (each frame)
+    even it the game was trying to perform a transition and thus hiding our UI
+    elements.
+  - FIX: in case a hasing error occurs, report it to the game error system and
+    signal the plugin as "finished loading".
+
 ## [1.0.14] - 2026/04/01
 
   - FIX: the template config was missing a node and failed to unserialize. Added

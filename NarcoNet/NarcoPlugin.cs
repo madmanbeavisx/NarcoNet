@@ -681,6 +681,10 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
                 Logger.LogError($"Stack trace: {localModFilesTask.Exception?.StackTrace}");
                 _uiService.UpdateDiagnosticStep("local_hash", "Error hashing local files", DiagnosticState.Error);
+                Chainloader.DependencyErrors.Add(
+                    $"Could not load {Info.Metadata.Name} due to error hashing local files: {localModFilesTask.Exception?.InnerException?.Message ?? localModFilesTask.Exception?.Message}"
+                );
+                _pluginFinished = true;
                 yield break;
             }
 

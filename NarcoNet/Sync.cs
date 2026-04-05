@@ -161,13 +161,19 @@ public static class Sync
                         .Select(async file =>
                             {
                                 await limitOpenFiles.WaitAsync();
-                                ModFile modFile = await CreateModFile(file);
-                                limitOpenFiles.Release();
+                                try
+                                {
+                                    ModFile modFile = await CreateModFile(file);
 
-                                // Convert absolute path back to gameroot-relative path with forward slashes
-                                string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
-                                string relativePath = pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
-                                return new KeyValuePair<string, ModFile>(relativePath, modFile);
+                                    // Convert absolute path back to gameroot-relative path with forward slashes
+                                    string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
+                                    string relativePath = pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
+                                    return new KeyValuePair<string, ModFile>(relativePath, modFile);
+                                }
+                                finally
+                                {
+                                    limitOpenFiles.Release();
+                                }
                             }
                         )
                 )

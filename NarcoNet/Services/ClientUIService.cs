@@ -34,6 +34,11 @@ public class ClientUIService : IClientUIService
     private volatile int _totalDownloadCount;
     private long _bytesDownloaded;   // use Volatile.Read/Write (C# disallows volatile long)
     private long _bytesTotal;        // use Volatile.Read/Write (C# disallows volatile long)
+
+    // Track which game UI objects we hid, so we only restore what we disabled
+    private bool _hidLoginUI;
+    private bool _hidPreloaderUI;
+    private bool _hidCommonUI;
     private volatile Action? _currentCancelAction;
     private Action<bool>? _currentAcceptAction;
     private Action? _currentSkipAction;
@@ -202,33 +207,39 @@ public class ClientUIService : IClientUIService
             if (Singleton<LoginUI>.Instantiated && Singleton<LoginUI>.Instance.gameObject.activeSelf)
             {
                 Singleton<LoginUI>.Instance.gameObject.SetActive(false);
+                _hidLoginUI = true;
             }
 
             if (Singleton<PreloaderUI>.Instantiated && Singleton<PreloaderUI>.Instance.gameObject.activeSelf)
             {
                 Singleton<PreloaderUI>.Instance.gameObject.SetActive(false);
+                _hidPreloaderUI = true;
             }
 
             if (Singleton<CommonUI>.Instantiated && Singleton<CommonUI>.Instance.gameObject.activeSelf)
             {
                 Singleton<CommonUI>.Instance.gameObject.SetActive(false);
+                _hidCommonUI = true;
             }
         }
         else
         {
-            if (Singleton<LoginUI>.Instantiated && !Singleton<LoginUI>.Instance.gameObject.activeSelf)
+            if (_hidLoginUI && Singleton<LoginUI>.Instantiated)
             {
                 Singleton<LoginUI>.Instance.gameObject.SetActive(true);
+                _hidLoginUI = false;
             }
 
-            if (Singleton<PreloaderUI>.Instantiated && !Singleton<PreloaderUI>.Instance.gameObject.activeSelf)
+            if (_hidPreloaderUI && Singleton<PreloaderUI>.Instantiated)
             {
                 Singleton<PreloaderUI>.Instance.gameObject.SetActive(true);
+                _hidPreloaderUI = false;
             }
 
-            if (Singleton<CommonUI>.Instantiated && !Singleton<CommonUI>.Instance.gameObject.activeSelf)
+            if (_hidCommonUI && Singleton<CommonUI>.Instantiated)
             {
                 Singleton<CommonUI>.Instance.gameObject.SetActive(true);
+                _hidCommonUI = false;
             }
         }
     }
