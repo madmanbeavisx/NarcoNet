@@ -88,14 +88,17 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                # to update the narconet plugin manually
                                                - BepInEx/plugins/MadManBeavis-NarcoNet
 
+                                               # sain auto generates those files and modifies them
+                                               - BepInEx/plugins/SAIN/BotTypes.json
+                                               - BepInEx/plugins/SAIN/Presets/ConfigSettings.json
+                                               - BepInEx/plugins/SAIN/Default Bot Config Values/Santa Claus.json
+
                                                # Fika Headless
                                                - BepInEx/plugins/Fika/Fika.Headless*
                                                - BepInEx/plugins/Fika/LICENSE-HEADLESS*
 
                                                # Common client mod data folders
                                                - BepInEx/plugins/DrakiaXYZ-QuestTracker/config/*
-                                               # this is not perfect but Santa Claus.json keeps being created by clients and deleted by server
-                                               - BepInEx/plugins/SAIN/Default Bot Config Values/Santa Claus.json
                                                - BepInEx/plugins/DanW-SPTQuestingBots/log
                                                - BepInEx/plugins/kmyuhkyuk-EFTApi/cache
 
