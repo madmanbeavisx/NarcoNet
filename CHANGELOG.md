@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.16] - 2026/04/10
+
+  - ADD: more exclusions for the headless client in the exclusion templates
+  - ADD: more server exclusions to avoid removing client generated files (those
+    are added in the template and will be create in the config file if you start
+    your server without a config file)
 
 ## [1.0.15] - 2026/04/06
 
