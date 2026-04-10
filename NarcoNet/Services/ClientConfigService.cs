@@ -53,7 +53,10 @@ public class ClientConfigService : IClientConfigService
         "BepInEx/plugins/Kaeno-TraderScrolling.dll",
         "BepInEx/Plugins/NerfBotGrenades.dll",
         "BepInEx/plugins/Terkoiz.Skipper.dll",
-        "BepInEx/plugins/ChouUn.Iof.dll"
+        "BepInEx/plugins/ChouUn.Iof.dll",
+        "BepInEx/plugins/acidphantasm-stattrack/",
+        "BepInEx/plugins/HealingAutoCancel.dll",
+        "BepInEx/plugins/InteractableExfilsAPI/"
     ];
 
     private ConfigEntry<bool>? _deleteRemovedFiles;
