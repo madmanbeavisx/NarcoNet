@@ -7,6 +7,7 @@
 *.dll
 
 # User-specific files
+mise.local.toml
 *.rsuser
 *.suo
 *.user
@@ -20,6 +21,7 @@
 mono_crash.*
 
 # Build results
+dist/
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/
@@ -367,3 +369,46 @@ MigrationBackup/
 FodyWeavers.xsd
 
 **/[Bb]uild/
+
+# Game references packaging (DLLs copied by pack.sh)
+GameReferences/tools/
+
+# ── GSD self-heal: .gsd is a symlink to external state ──
+.gsd
+
+# ── GSD baseline (auto-generated) ──
+.gsd-worktrees/
+.gsd-id
+.mcp.json
+.bg-shell/
+.DS_Store
+Thumbs.db
+nul
+nul.*
+con
+con.*
+prn
+prn.*
+aux
+aux.*
+com[1-9]
+com[1-9].*
+lpt[1-9]
+lpt[1-9].*
+*.swp
+*.swo
+.idea/
+.vscode/
+*.code-workspace
+.env
+.env.*
+!.env.example
+.next/
+build/
+.venv/
+venv/
+target/
+vendor/
+coverage/
+.cache/
+tmp/

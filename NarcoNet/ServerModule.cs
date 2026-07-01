@@ -1,6 +1,6 @@
+using System.Net;
 using System.Net.Http;
 
-using NarcoNet.Models;
 using NarcoNet.Utilities;
 
 using SPT.Common.Http;
@@ -11,19 +11,34 @@ namespace NarcoNet;
 /// <summary>
 ///     Handles communication with the NarcoNet server
 /// </summary>
-public class ServerModule(Version pluginVersion)
+public class ServerModule
 {
+    private readonly HttpClient _httpClient;
+
+    public ServerModule(Version pluginVersion)
+    {
+        var handler = new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        };
+        _httpClient = new HttpClient(handler)
+        {
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+        _httpClient.DefaultRequestHeaders.Add("narconet-version", pluginVersion.ToString());
+    }
+
     private async Task<string> GetJsonTask(string jsonPath)
     {
         try
         {
-            using HttpClient client = new();
-            client.DefaultRequestHeaders.Add("narconet-version", pluginVersion.ToString());
-            client.Timeout = TimeSpan.FromMinutes(3);
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 #if NARCONET_DEBUG_LOGGING
             NarcoPlugin.Logger.LogDebug($"GetJsonTask: Requesting {RequestHandler.Host}{jsonPath}");
 #endif
-            string jsonResponse = await client.GetStringAsync($"{RequestHandler.Host}{jsonPath}");
+            HttpResponseMessage response = await _httpClient.GetAsync($"{RequestHandler.Host}{jsonPath}", cts.Token);
+            response.EnsureSuccessStatusCode();
+            string jsonResponse = await response.Content.ReadAsStringAsync();
             return jsonResponse;
         }
         catch (Exception e)
@@ -51,80 +66,122 @@ public class ServerModule(Version pluginVersion)
         }
     }
 
-    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, string? localPath = null)
+    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null)
     {
         if (cancellationToken.IsCancellationRequested)
         {
             return;
         }
 
-        // Use localPath if provided, otherwise use file (for backward compatibility)
-        string downloadPath = Path.Combine(path, localPath ?? file);
+        // file is already gameroot-relative with forward slashes
+        string downloadPath = Path.GetFullPath(Path.Combine(path, file.Replace('\\', '/')));
 
         VFS.CreateDirectory(downloadPath.GetDirectory());
 
         var retryCount = 0;
 
         await limiter.WaitAsync(cancellationToken);
-        while (!cancellationToken.IsCancellationRequested)
+        try
         {
-            try
+            while (!cancellationToken.IsCancellationRequested)
             {
-                using (HttpClient client = new())
+                try
                 {
-                    if (retryCount > 0)
-                    {
-                        client.Timeout = TimeSpan.FromMinutes(3 * retryCount);
-                    }
-
                     // URL-encode the file path to preserve ../ and other special characters
                     string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
-                    using (Stream responseStream =
-                           await client.GetStreamAsync($"{RequestHandler.Host}/narconet/fetch/{encodedPath}"))
-                    using (FileStream filestream = new(downloadPath, FileMode.Create))
+
+                    // Use SendAsync with ResponseHeadersRead to get headers before streaming
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"{RequestHandler.Host}/narconet/fetch/{encodedPath}");
+                    using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    response.EnsureSuccessStatusCode();
+
+                    // Prefer X-Uncompressed-Length (sent by server for gzip responses) for
+                    // accurate progress; fall back to Content-Length for uncompressed responses.
+                    long totalBytes = -1;
+                    if (response.Headers.TryGetValues("X-Uncompressed-Length", out var uncompressedValues) &&
+                        long.TryParse(uncompressedValues.FirstOrDefault(), out long uncompressedLength))
                     {
-                        await responseStream.CopyToAsync(filestream, 81920, cancellationToken);
+                        totalBytes = uncompressedLength;
+                    }
+                    else
+                    {
+                        totalBytes = response.Content.Headers.ContentLength ?? -1;
                     }
 
-                    limiter.Release();
+                    if (byteProgress != null && totalBytes > 0)
+                    {
+                        byteProgress.Report((0, totalBytes));
+                    }
+
+                    using (Stream responseStream = await response.Content.ReadAsStreamAsync())
+                    using (FileStream filestream = new(downloadPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+                    {
+                        // Manual read loop with per-read activity timeout (30s).
+                        // If no data arrives for 30s the download is considered stalled.
+                        byte[] buffer = new byte[81920];
+                        long bytesDownloaded = 0;
+                        int bytesRead;
+                        do
+                        {
+                            using (var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                            {
+                                readCts.CancelAfter(TimeSpan.FromSeconds(30));
+                                bytesRead = await responseStream.ReadAsync(buffer, 0, buffer.Length, readCts.Token);
+                            }
+                            if (bytesRead > 0)
+                            {
+                                await filestream.WriteAsync(buffer, 0, bytesRead, cancellationToken);
+                                bytesDownloaded += bytesRead;
+                                if (byteProgress != null && totalBytes > 0)
+                                {
+                                    byteProgress.Report((bytesDownloaded, totalBytes));
+                                }
+                            }
+                        } while (bytesRead > 0);
+                        NarcoPlugin.Logger.LogInfo($"Downloaded: {file} ({bytesDownloaded} bytes)");
+                    }
 
                     return;
                 }
-            }
-            catch (Exception e)
-            {
-                if (e is TaskCanceledException && cancellationToken.IsCancellationRequested)
+                catch (Exception e)
                 {
-                    throw;
-                }
-
-                retryCount++;
-                await Task.Delay(1000 * retryCount, cancellationToken);
-                switch (retryCount)
-                {
-                    case >= 1 and <= 5:
-                        int retryTime = 2 * retryCount;
-                        NarcoPlugin.Logger.LogDebug(
-                            $"Download failed for '{file}', retrying in {retryTime} seconds (Attempt {retryCount}/5)");
-#if NARCONET_DEBUG_LOGGING
-                        NarcoPlugin.Logger.LogDebug($"  Exception: {e.GetType().FullName}: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
-#endif
-                        break;
-                    case > 5:
-                        NarcoPlugin.Logger.LogError($"Download failed for '{file}' after {retryCount} attempts");
-                        NarcoPlugin.Logger.LogError($"  Exception Type: {e.GetType().FullName}");
-                        NarcoPlugin.Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
-
-                        if (e.InnerException != null)
-                        {
-                            NarcoPlugin.Logger.LogError($"  Inner Exception: {e.InnerException.GetType().FullName}");
-                            NarcoPlugin.Logger.LogError($"  Inner Message: {(string.IsNullOrEmpty(e.InnerException.Message) ? "<empty>" : e.InnerException.Message)}");
-                        }
-
-                        NarcoPlugin.Logger.LogError($"  Stack Trace: {e.StackTrace}");
+                    if (e is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                    {
                         throw;
+                    }
+
+                    retryCount++;
+                    await Task.Delay(1000 * retryCount, cancellationToken);
+                    switch (retryCount)
+                    {
+                        case >= 1 and <= 5:
+                            int retryTime = 2 * retryCount;
+                            NarcoPlugin.Logger.LogDebug(
+                                $"Download failed for '{file}', retrying in {retryTime} seconds (Attempt {retryCount}/5)");
+#if NARCONET_DEBUG_LOGGING
+                            NarcoPlugin.Logger.LogDebug($"  Exception: {e.GetType().FullName}: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
+#endif
+                            break;
+                        case > 5:
+                            NarcoPlugin.Logger.LogError($"Download failed for '{file}' after {retryCount} attempts");
+                            NarcoPlugin.Logger.LogError($"  Exception Type: {e.GetType().FullName}");
+                            NarcoPlugin.Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
+
+                            if (e.InnerException != null)
+                            {
+                                NarcoPlugin.Logger.LogError($"  Inner Exception: {e.InnerException.GetType().FullName}");
+                                NarcoPlugin.Logger.LogError($"  Inner Message: {(string.IsNullOrEmpty(e.InnerException.Message) ? "<empty>" : e.InnerException.Message)}");
+                            }
+
+                            NarcoPlugin.Logger.LogError($"  Stack Trace: {e.StackTrace}");
+                            throw;
+                    }
                 }
             }
+        }
+        finally
+        {
+            limiter.Release();
         }
     }
 
@@ -141,6 +198,38 @@ public class ServerModule(Version pluginVersion)
     internal async Task<List<string>> GetListExclusions()
     {
         return Json.Deserialize<List<string>>(await GetJsonTask("/narconet/exclusions"));
+    }
+
+    internal async Task<List<string>> GetIgnoredProfiles()
+    {
+        return Json.Deserialize<List<string>>(await GetJsonTask("/narconet/ignored-profiles"));
+    }
+
+    /// <summary>
+    ///     Notify the server that the active profile is configured to bypass NarcoNet sync,
+    ///     so server logs record the ignored profile. Best-effort: failures never block the client.
+    /// </summary>
+    internal async Task NotifyProfileBypass(string profileId)
+    {
+        try
+        {
+            string json = Newtonsoft.Json.JsonConvert.SerializeObject(new { ProfileId = profileId });
+            using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using HttpResponseMessage response =
+                await _httpClient.PostAsync($"{RequestHandler.Host}/narconet/profile-bypass", content, cts.Token);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                NarcoPlugin.Logger.LogWarning(
+                    $"Failed to notify server of NarcoNet profile bypass: {(int)response.StatusCode} {response.ReasonPhrase}");
+            }
+        }
+        catch (Exception e)
+        {
+            NarcoPlugin.Logger.LogWarning(
+                $"Failed to notify server of NarcoNet profile bypass: {e.GetType().Name}: {e.Message}");
+        }
     }
 
     internal async Task<Dictionary<string, Dictionary<string, ModFile>>> GetRemoteHashes(List<SyncPath> paths)
@@ -189,39 +278,4 @@ public class ServerModule(Version pluginVersion)
         }
     }
 
-    /// <summary>
-    ///     Get the current sequence number from the server
-    /// </summary>
-    internal async Task<long> GetCurrentSequence()
-    {
-        try
-        {
-            string json = await GetJsonTask("/narconet/sequence");
-            var response = Json.Deserialize<SequenceResponse>(json);
-            return response.CurrentSequence;
-        }
-        catch (Exception e)
-        {
-            NarcoPlugin.Logger.LogError($"Failed to get current sequence: {e.Message}");
-            throw;
-        }
-    }
-
-    /// <summary>
-    ///     Get incremental file changes since a specific sequence number
-    /// </summary>
-    internal async Task<ChangesResponse> GetChangesSince(long sinceSequence)
-    {
-        try
-        {
-            string json = await GetJsonTask($"/narconet/changes?since={sinceSequence}");
-            var response = Json.Deserialize<ChangesResponse>(json);
-            return response;
-        }
-        catch (Exception e)
-        {
-            NarcoPlugin.Logger.LogError($"Failed to get changes since {sinceSequence}: {e.Message}");
-            throw;
-        }
-    }
 }

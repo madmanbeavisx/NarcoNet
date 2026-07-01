@@ -41,7 +41,6 @@ public class ClientSyncServiceTests
                 ["file2.dll"] = new ModFile("hash3", false)  // Added
             }
         };
-        var previousSync = new SyncPathModFiles();
         var syncPaths = new List<SyncPath>
         {
             new("path1", "Path 1", true, false, false, true)
@@ -51,7 +50,6 @@ public class ClientSyncServiceTests
         service.AnalyzeModFiles(
             localFiles,
             remoteFiles,
-            previousSync,
             syncPaths,
             out var addedFiles,
             out var updatedFiles,
@@ -64,6 +62,119 @@ public class ClientSyncServiceTests
         Assert.Single(updatedFiles["path1"]); // file1.dll updated
         Assert.Empty(removedFiles["path1"]);
         Assert.Empty(createdDirectories["path1"]); // no new directories
+    }
+
+    [Fact]
+    public void AnalyzeModFiles_WithPreviousManifest_PreservesLocalOnlyChanges()
+    {
+        // Arrange
+        const string syncPath = "BepInEx/plugins";
+        const string locallyEditedUnchangedServerFile = "BepInEx/plugins/local-edit-preserved.dll";
+        const string locallyEditedChangedServerFile = "BepInEx/plugins/local-edit-updated.dll";
+        const string untrackedLocalExtraFile = "BepInEx/plugins/user-created.dll";
+        const string serverDeletedTrackedFile = "BepInEx/plugins/server-deleted.dll";
+        var service = new ClientSyncService(_logger, _server);
+        var localFiles = new SyncPathModFiles
+        {
+            [syncPath] = new Dictionary<string, ModFile>
+            {
+                [locallyEditedUnchangedServerFile] = new ModFile("local-edited-hash", false),
+                [locallyEditedChangedServerFile] = new ModFile("local-edited-hash", false),
+                [untrackedLocalExtraFile] = new ModFile("user-created-hash", false),
+                [serverDeletedTrackedFile] = new ModFile("server-old-hash", false)
+            }
+        };
+        var remoteFiles = new SyncPathModFiles
+        {
+            [syncPath] = new Dictionary<string, ModFile>
+            {
+                [locallyEditedUnchangedServerFile] = new ModFile("server-original-hash", false),
+                [locallyEditedChangedServerFile] = new ModFile("server-updated-hash", false)
+            }
+        };
+        var previousServerFiles = new SyncPathModFiles
+        {
+            [syncPath] = new Dictionary<string, ModFile>
+            {
+                [locallyEditedUnchangedServerFile] = new ModFile("server-original-hash", false),
+                [locallyEditedChangedServerFile] = new ModFile("server-original-hash", false),
+                [serverDeletedTrackedFile] = new ModFile("server-old-hash", false)
+            }
+        };
+        var syncPaths = new List<SyncPath>
+        {
+            new(syncPath, "Plugins", true, false, false, true)
+        };
+
+        // Act
+        service.AnalyzeModFiles(
+            localFiles,
+            remoteFiles,
+            previousServerFiles,
+            syncPaths,
+            out var addedFiles,
+            out var updatedFiles,
+            out var removedFiles,
+            out var createdDirectories
+        );
+
+        // Assert
+        Assert.Empty(addedFiles[syncPath]);
+        Assert.Single(updatedFiles[syncPath]);
+        Assert.Contains(locallyEditedChangedServerFile, updatedFiles[syncPath]);
+        Assert.DoesNotContain(locallyEditedUnchangedServerFile, updatedFiles[syncPath]);
+        Assert.Single(removedFiles[syncPath]);
+        Assert.Contains(serverDeletedTrackedFile, removedFiles[syncPath]);
+        Assert.DoesNotContain(untrackedLocalExtraFile, removedFiles[syncPath]);
+        Assert.Empty(createdDirectories[syncPath]);
+    }
+
+    [Fact]
+    public void AnalyzeModFiles_WithNullPreviousManifest_UsesLegacyTwoWayDiff()
+    {
+        // Arrange
+        const string syncPath = "BepInEx/plugins";
+        const string locallyEditedUnchangedServerFile = "BepInEx/plugins/local-edit-preserved.dll";
+        const string localExtraFile = "BepInEx/plugins/local-extra.dll";
+        var service = new ClientSyncService(_logger, _server);
+        var localFiles = new SyncPathModFiles
+        {
+            [syncPath] = new Dictionary<string, ModFile>
+            {
+                [locallyEditedUnchangedServerFile] = new ModFile("local-edited-hash", false),
+                [localExtraFile] = new ModFile("local-extra-hash", false)
+            }
+        };
+        var remoteFiles = new SyncPathModFiles
+        {
+            [syncPath] = new Dictionary<string, ModFile>
+            {
+                [locallyEditedUnchangedServerFile] = new ModFile("server-original-hash", false)
+            }
+        };
+        var syncPaths = new List<SyncPath>
+        {
+            new(syncPath, "Plugins", true, false, false, true)
+        };
+
+        // Act
+        service.AnalyzeModFiles(
+            localFiles,
+            remoteFiles,
+            syncPaths,
+            out var addedFiles,
+            out var updatedFiles,
+            out var removedFiles,
+            out var createdDirectories
+        );
+
+        // Assert
+        Assert.Empty(addedFiles[syncPath]);
+        Assert.Single(updatedFiles[syncPath]);
+        Assert.Contains(locallyEditedUnchangedServerFile, updatedFiles[syncPath]);
+        Assert.Single(removedFiles[syncPath]);
+        Assert.Contains(localExtraFile, removedFiles[syncPath]);
+        Assert.Empty(createdDirectories[syncPath]);
     }
 
     [Fact]
@@ -173,4 +284,5 @@ public class ClientSyncServiceTests
         // Assert
         Assert.Equal(2, count); // 1 file + 1 directory
     }
+
 }

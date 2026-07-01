@@ -33,36 +33,42 @@ public static class Sync
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousRemoteModFiles
+        SyncPathModFiles? previousServerModFiles = null
     )
     {
         return syncPaths
             .Select(syncPath =>
             {
-                if (!localModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? localPathFiles))
+                if (!TryGetPathFiles(localModFiles, syncPath.Path, out Dictionary<string, ModFile>? localPathFiles))
                 {
                     return new KeyValuePair<string, List<string>>(syncPath.Path, []);
                 }
 
-                IEnumerable<string> query = remoteModFiles[syncPath.Path]
+                Dictionary<string, ModFile> remotePathFiles = GetRequiredPathFiles(remoteModFiles, syncPath.Path);
+                Dictionary<string, ModFile>? previousPathFiles = previousServerModFiles != null
+                    && TryGetPathFiles(previousServerModFiles, syncPath.Path, out Dictionary<string, ModFile>? matchedPreviousPathFiles)
+                        ? matchedPreviousPathFiles
+                        : null;
+
+                IEnumerable<string> query = remotePathFiles
                     .Where(kvp => !kvp.Value.Directory)
                     .Select(kvp => kvp.Key)
-                    .Intersect(localPathFiles.Keys, StringComparer.OrdinalIgnoreCase);
-
-                if (!syncPath.Enabled)
-                {
-                    query = query.Where(file =>
-                        !previousRemoteModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? previousPathFiles)
-                        || !previousPathFiles.TryGetValue(file, out ModFile? modFile)
-                        || remoteModFiles[syncPath.Path][file].Hash != modFile.Hash
-                    );
-                }
+                    .Where(file => TryGetFile(localPathFiles, file, out ModFile _));
 
                 query = query.Where(file =>
                 {
-                    // Find the actual key in localPathFiles (case-insensitive)
-                    string? localKey = localPathFiles.Keys.FirstOrDefault(k => string.Equals(k, file, StringComparison.OrdinalIgnoreCase));
-                    return localKey == null || remoteModFiles[syncPath.Path][file].Hash != localPathFiles[localKey].Hash;
+                    ModFile remoteFile = remotePathFiles[file];
+                    if (!TryGetFile(localPathFiles, file, out ModFile localFile))
+                    {
+                        return false;
+                    }
+
+                    if (syncPath.Enforced || previousPathFiles == null || !TryGetFile(previousPathFiles, file, out ModFile previousServerFile))
+                    {
+                        return remoteFile.Hash != localFile.Hash;
+                    }
+
+                    return previousServerFile.Hash != remoteFile.Hash && remoteFile.Hash != localFile.Hash;
                 });
 
                 return new KeyValuePair<string, List<string>>(syncPath.Path, query.ToList());
@@ -70,36 +76,83 @@ public static class Sync
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
     }
 
+    private static Dictionary<string, ModFile> GetRequiredPathFiles(SyncPathModFiles modFiles, string syncPath)
+    {
+        return TryGetPathFiles(modFiles, syncPath, out Dictionary<string, ModFile>? pathFiles)
+            ? pathFiles
+            : modFiles[syncPath];
+    }
+
+    private static bool TryGetPathFiles(
+        SyncPathModFiles modFiles,
+        string syncPath,
+        out Dictionary<string, ModFile>? pathFiles
+    )
+    {
+        if (modFiles.TryGetValue(syncPath, out pathFiles))
+        {
+            return true;
+        }
+
+        string? matchedPathKey = modFiles.Keys.FirstOrDefault(key => string.Equals(key, syncPath, StringComparison.OrdinalIgnoreCase));
+        if (matchedPathKey == null)
+        {
+            pathFiles = null;
+            return false;
+        }
+
+        pathFiles = modFiles[matchedPathKey];
+        return true;
+    }
+
+    private static bool TryGetFile(
+        Dictionary<string, ModFile> pathFiles,
+        string file,
+        out ModFile modFile
+    )
+    {
+        if (pathFiles.TryGetValue(file, out modFile!))
+        {
+            return true;
+        }
+
+        string? matchedFileKey = pathFiles.Keys.FirstOrDefault(key => string.Equals(key, file, StringComparison.OrdinalIgnoreCase));
+        if (matchedFileKey == null)
+        {
+            modFile = null!;
+            return false;
+        }
+
+        modFile = pathFiles[matchedFileKey];
+        return true;
+    }
+
     public static SyncPathFileList GetRemovedFiles(
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousRemoteModFiles
+        SyncPathModFiles? previousServerModFiles = null
     )
     {
         return syncPaths
             .Select(syncPath =>
             {
-                if (!localModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? localPathFiles))
+                if (!TryGetPathFiles(localModFiles, syncPath.Path, out Dictionary<string, ModFile>? localPathFiles))
                 {
                     return new KeyValuePair<string, List<string>>(syncPath.Path, []);
                 }
 
-                IEnumerable<string> query;
-                if (syncPath.Enforced)
+                Dictionary<string, ModFile> remotePathFiles = GetRequiredPathFiles(remoteModFiles, syncPath.Path);
+                Dictionary<string, ModFile>? previousPathFiles = previousServerModFiles != null
+                    && TryGetPathFiles(previousServerModFiles, syncPath.Path, out Dictionary<string, ModFile>? matchedPreviousPathFiles)
+                        ? matchedPreviousPathFiles
+                        : null;
+
+                IEnumerable<string> query = localPathFiles.Keys.Except(remotePathFiles.Keys, StringComparer.OrdinalIgnoreCase);
+
+                if (previousServerModFiles != null)
                 {
-                    // For ENFORCED paths, remove any local files that don't exist on the server
-                    query = localPathFiles.Keys.Except(remoteModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase);
-                }
-                else
-                {
-                    // For NON-ENFORCED paths, only remove files that the SERVER explicitly deleted
-                    // (files that existed in previous sync, still exist locally, but are gone from server)
-                    query = !previousRemoteModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? previousPathFiles)
-                        ? []
-                        : previousPathFiles
-                            .Keys.Intersect(localPathFiles.Keys, StringComparer.OrdinalIgnoreCase)
-                            .Except(remoteModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase);
+                    query = query.Where(file => previousPathFiles != null && TryGetFile(previousPathFiles, file, out ModFile _));
                 }
 
                 return new KeyValuePair<string, List<string>>(syncPath.Path, query.ToList());
@@ -144,11 +197,11 @@ public static class Sync
 
         return Directory
             .GetFiles(directory, "*", SearchOption.TopDirectoryOnly)
-            .Where(file => !IsExcluded(exclusions, file.Replace($"{basePath}\\", "")))
+            .Where(file => !IsExcluded(exclusions, file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "")))
             .Concat(
                 Directory
                     .GetDirectories(directory, "*", SearchOption.TopDirectoryOnly)
-                    .Where(subDir => !IsExcluded(exclusions, subDir.Replace($"{basePath}\\", "")))
+                    .Where(subDir => !IsExcluded(exclusions, subDir.Replace($"{basePath}{Path.DirectorySeparatorChar}", "")))
                     .SelectMany(subDir => Directory.GetFileSystemEntries(subDir).Length == 0
                         ? [subDir]
                         : GetFilesInDirectory(basePath, subDir, exclusions))
@@ -164,35 +217,42 @@ public static class Sync
     )
     {
         Stopwatch watch = Stopwatch.StartNew();
-        ConcurrentBag<string> processedFiles = new();
+        // Use ConcurrentDictionary with case-insensitive comparison (matching Windows FS behavior)
+        // to deduplicate files across overlapping sync paths. Keyed on normalized absolute paths
+        // to avoid mixed-slash mismatches from Path.Combine preserving forward slashes in config
+        // paths while Directory.GetDirectories uses backslashes for discovered subdirectories.
+        ConcurrentDictionary<string, byte> processedFiles = new(StringComparer.OrdinalIgnoreCase);
         SemaphoreSlim limitOpenFiles = new(1024);
 
         SyncPathModFiles results = new();
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            string narcoNetDataPath = Path.Combine(basePath, "NarcoNet_Data");
-            string path = Path.GetFullPath(Path.Combine(narcoNetDataPath, syncPath.Path));
+            string path = Path.Combine(basePath, syncPath.Path);
 
             List<Regex> exclusionsToUse = [.. remoteExclusions, .. (syncPath.Enforced ? [] : localExclusions)];
             results[syncPath.Path] = (
                 await Task.WhenAll(
                     GetFilesInDirectory(basePath, path, exclusionsToUse)
-                        .Where(file => !processedFiles.Contains(file))
+                        .Where(file => processedFiles.TryAdd(
+                            file.Replace('/', Path.DirectorySeparatorChar), 0))
                         .AsParallel()
                         .Select(async file =>
                             {
                                 await limitOpenFiles.WaitAsync();
-                                ModFile modFile = await CreateModFile(file);
-                                limitOpenFiles.Release();
+                                try
+                                {
+                                    ModFile modFile = await CreateModFile(file);
 
-                                processedFiles.Add(file);
-                                // Convert absolute path back to relative path matching syncPath.Path format
-                                // Replace the game root path with empty string, then prepend ".."
-                                // e.g., C:\SPT\BepInEx\plugins\file.dll -> ..\\BepInEx\\plugins\\file.dll
-                                string pathFromGameRoot = file.Replace($"{basePath}\\", "");
-                                string relativePath = "..\\" + pathFromGameRoot;
-                                return new KeyValuePair<string, ModFile>(relativePath, modFile);
+                                    // Convert absolute path back to gameroot-relative path with forward slashes
+                                    string pathFromGameRoot = file.Replace($"{basePath}{Path.DirectorySeparatorChar}", "");
+                                    string relativePath = pathFromGameRoot.Replace(Path.DirectorySeparatorChar, '/');
+                                    return new KeyValuePair<string, ModFile>(relativePath, modFile);
+                                }
+                                finally
+                                {
+                                    limitOpenFiles.Release();
+                                }
                             }
                         )
                 )
@@ -217,7 +277,7 @@ public static class Sync
 
         try
         {
-            hash = await ImoHash.HashFile(file);
+            hash = await FileHash.HashFile(file);
         }
         catch (Exception e)
         {
@@ -233,7 +293,31 @@ public static class Sync
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathModFiles previousSync,
+        out SyncPathFileList addedFiles,
+        out SyncPathFileList updatedFiles,
+        out SyncPathFileList removedFiles,
+        out SyncPathFileList createdDirectories
+    )
+    {
+        CompareModFiles(
+            basePath,
+            syncPaths,
+            localModFiles,
+            remoteModFiles,
+            previousServerModFiles: null,
+            out addedFiles,
+            out updatedFiles,
+            out removedFiles,
+            out createdDirectories
+        );
+    }
+
+    public static void CompareModFiles(
+        string basePath,
+        List<SyncPath> syncPaths,
+        SyncPathModFiles localModFiles,
+        SyncPathModFiles remoteModFiles,
+        SyncPathModFiles? previousServerModFiles,
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
         out SyncPathFileList removedFiles,
@@ -241,8 +325,8 @@ public static class Sync
     )
     {
         addedFiles = GetAddedFiles(syncPaths, localModFiles, remoteModFiles);
-        updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles, previousSync);
-        removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles, previousSync);
+        updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles, previousServerModFiles);
+        removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles, previousServerModFiles);
         createdDirectories = GetCreatedDirectories(basePath, syncPaths, localModFiles, remoteModFiles);
     }
 
