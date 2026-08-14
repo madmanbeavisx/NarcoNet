@@ -7,22 +7,14 @@
   - CHANGED: the server mod now targets .NET 10 (SPT 4.1 runtime), as do the
     net-core side of NarcoNet.Utilities and the test project
   - CHANGED: server mod metadata now implements IModMetadata (the
-    AbstractModMetadata base record was removed in 4.1); IsBundleMod is gone
-    and HasPrepatcher was added
-  - CHANGED: the mod entry point moved from IPreSptLoadModAsync (removed in
-    4.1) to IOnLoad, running at OnLoadOrder.Preload (the 4.1 replacement for
-    OnLoadOrder.PreSptModLoader)
+    AbstractModMetadata base record was removed in 4.1);
   - CHANGED: IHttpListener now exposes CanHandle(HttpContext) and
     HandleAsync(MongoId, HttpContext, CancellationToken); NarcoNet honors the
     new token by linking it with HttpContext.RequestAborted, so in-flight
     hashing and file downloads abort on a graceful server shutdown as well as
     on a client disconnect
   - CHANGED: client plugin rebuilt against the 4.1 game assemblies
-  - REMOVED: the server mod's package.json. It was a leftover from the SPT 3.x
-    (TypeScript) mod manifest format; since 4.0 the server reads all of that
-    from the mod metadata record instead, and the file had been advertising a
-    stale "1.0.0" version for sixteen releases with nothing noticing. The
-    packaging steps no longer copy *.json out of the server mod output.
+  - REMOVED: the server mod's package.json. leftover from the SPT 3.x
 
 ## [1.0.16] - 2026/04/10
 
