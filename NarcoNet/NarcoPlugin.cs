@@ -14,6 +14,7 @@ using SPT.Common.Utils;
 using UnityEngine;
 
 namespace NarcoNet;
+
 using SyncPathFileList = Dictionary<string, List<string>>;
 using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 
@@ -497,7 +498,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         try
         {
             string gameRoot = Directory.GetCurrentDirectory();
-            foreach (string file in Directory.EnumerateFiles(gameRoot, "*"+NarcoNetOldExtension, SearchOption.AllDirectories))
+            foreach (string file in Directory.EnumerateFiles(gameRoot, "*" + NarcoNetOldExtension, SearchOption.AllDirectories))
             {
                 try
                 {

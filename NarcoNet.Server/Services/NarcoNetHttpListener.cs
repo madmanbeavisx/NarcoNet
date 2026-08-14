@@ -77,19 +77,19 @@ public class NarcoNetHttpListener(
                     await HandleGetHashes(context, requestToken);
                     break;
                 default:
-                {
-                    if (path.StartsWith("/narconet/fetch/"))
                     {
-                        await HandleFetchModFile(context, requestToken);
-                    }
-                    else
-                    {
-                        context.Response.StatusCode = 404;
-                        await context.Response.WriteAsync("NarcoNet: Unknown route");
-                    }
+                        if (path.StartsWith("/narconet/fetch/"))
+                        {
+                            await HandleFetchModFile(context, requestToken);
+                        }
+                        else
+                        {
+                            context.Response.StatusCode = 404;
+                            await context.Response.WriteAsync("NarcoNet: Unknown route");
+                        }
 
-                    break;
-                }
+                        break;
+                    }
             }
         }
         catch (OperationCanceledException)

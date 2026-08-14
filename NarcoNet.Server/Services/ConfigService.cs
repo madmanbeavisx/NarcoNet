@@ -311,66 +311,66 @@ public class ConfigService(ILogger<ConfigService> logger)
                         ));
                         break;
                     case Dictionary<object, object> dict:
-                    {
-                        // Object format
-                        string? path = dict.TryGetValue("path", out object? p)
-                            ? p.ToString()
-                            : throw new InvalidOperationException("Missing 'path' in syncPath object");
-
-                        var enabledValue = true;
-                        if (dict.TryGetValue("enabled", out object? e))
                         {
-                            enabledValue = e switch
-                            {
-                                bool b => b,
-                                string s => bool.Parse(s),
-                                _ => true
-                            };
-                        }
+                            // Object format
+                            string? path = dict.TryGetValue("path", out object? p)
+                                ? p.ToString()
+                                : throw new InvalidOperationException("Missing 'path' in syncPath object");
 
-                        var enforcedValue = false;
-                        if (dict.TryGetValue("enforced", out object? enf))
-                        {
-                            enforcedValue = enf switch
+                            var enabledValue = true;
+                            if (dict.TryGetValue("enabled", out object? e))
                             {
-                                bool b => b,
-                                string s => bool.Parse(s),
-                                _ => false
-                            };
-                        }
+                                enabledValue = e switch
+                                {
+                                    bool b => b,
+                                    string s => bool.Parse(s),
+                                    _ => true
+                                };
+                            }
 
-                        var silentValue = false;
-                        if (dict.TryGetValue("silent", out object? sil))
-                        {
-                            silentValue = sil switch
+                            var enforcedValue = false;
+                            if (dict.TryGetValue("enforced", out object? enf))
                             {
-                                bool b => b,
-                                string s => bool.Parse(s),
-                                _ => false
-                            };
-                        }
+                                enforcedValue = enf switch
+                                {
+                                    bool b => b,
+                                    string s => bool.Parse(s),
+                                    _ => false
+                                };
+                            }
 
-                        var restartValue = true;
-                        if (dict.TryGetValue("restartRequired", out object? r))
-                        {
-                            restartValue = r switch
+                            var silentValue = false;
+                            if (dict.TryGetValue("silent", out object? sil))
                             {
-                                bool b => b,
-                                string s => bool.Parse(s),
-                                _ => true
-                            };
-                        }
+                                silentValue = sil switch
+                                {
+                                    bool b => b,
+                                    string s => bool.Parse(s),
+                                    _ => false
+                                };
+                            }
 
-                        syncPaths.Add(new SyncPath(
-                            Path: path!,
-                            Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
-                            Enabled: enabledValue,
-                            Enforced: enforcedValue,
-                            Silent: silentValue,
-                            RestartRequired: restartValue
-                        ));
-                        break;
-                    }
+                            var restartValue = true;
+                            if (dict.TryGetValue("restartRequired", out object? r))
+                            {
+                                restartValue = r switch
+                                {
+                                    bool b => b,
+                                    string s => bool.Parse(s),
+                                    _ => true
+                                };
+                            }
+
+                            syncPaths.Add(new SyncPath(
+                                Path: path!,
+                                Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
+                                Enabled: enabledValue,
+                                Enforced: enforcedValue,
+                                Silent: silentValue,
+                                RestartRequired: restartValue
+                            ));
+                            break;
+                        }
                 }
             }
         }
@@ -397,33 +397,33 @@ public class ConfigService(ILogger<ConfigService> logger)
                 switch (node)
                 {
                     case JsonValue when node.GetValueKind() == JsonValueKind.String:
-                    {
-                        // String path
-                        var pathStr = node.GetValue<string>();
-                        rawSyncPaths.Add(new SyncPath(
-                            Path: pathStr,
-                            Name: pathStr,
-                            Enabled: true,
-                            Enforced: false,
-                            Silent: false,
-                            RestartRequired: true
-                        ));
-                        break;
-                    }
+                        {
+                            // String path
+                            var pathStr = node.GetValue<string>();
+                            rawSyncPaths.Add(new SyncPath(
+                                Path: pathStr,
+                                Name: pathStr,
+                                Enabled: true,
+                                Enforced: false,
+                                Silent: false,
+                                RestartRequired: true
+                            ));
+                            break;
+                        }
                     case JsonObject obj:
-                    {
-                        // Object path
-                        string path = obj["path"]?.GetValue<string>() ?? throw new InvalidOperationException("Missing 'path' in syncPath object");
-                        rawSyncPaths.Add(new SyncPath(
-                            Path: path,
-                            Name: obj["name"]?.GetValue<string>() ?? path,
-                            Enabled: obj["enabled"]?.GetValue<bool>() ?? true,
-                            Enforced: obj["enforced"]?.GetValue<bool>() ?? false,
-                            Silent: obj["silent"]?.GetValue<bool>() ?? false,
-                            RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true
-                        ));
-                        break;
-                    }
+                        {
+                            // Object path
+                            string path = obj["path"]?.GetValue<string>() ?? throw new InvalidOperationException("Missing 'path' in syncPath object");
+                            rawSyncPaths.Add(new SyncPath(
+                                Path: path,
+                                Name: obj["name"]?.GetValue<string>() ?? path,
+                                Enabled: obj["enabled"]?.GetValue<bool>() ?? true,
+                                Enforced: obj["enforced"]?.GetValue<bool>() ?? false,
+                                Silent: obj["silent"]?.GetValue<bool>() ?? false,
+                                RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true
+                            ));
+                            break;
+                        }
                 }
             }
         }
