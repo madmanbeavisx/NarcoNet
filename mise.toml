@@ -66,12 +66,14 @@ run = [
 [tasks.clean]
 description = "Clean all build outputs"
 run = [
-    "rm -rf Build/ dist/",
-    "dotnet clean NarcoNet.Utilities/NarcoNet.Utilities.csproj -c $CONFIGURATION -q",
-    "dotnet clean NarcoNet.UI/NarcoNet.UI.csproj -c $CONFIGURATION -q",
-    "dotnet clean NarcoNet/NarcoNet.csproj -c $CONFIGURATION -q",
-    "dotnet clean NarcoNet.Server/NarcoNet.Server.csproj -c $CONFIGURATION -q",
-    "dotnet clean NarcoNet.Tests/NarcoNet.Tests.csproj -c $CONFIGURATION -q",
+    # NarcoNet.Server's OutputPath lands under the project dir when the .csproj is built
+    # directly (build:server) and under the solution dir when the .slnx is built
+    "rm -rf Build/ dist/ NarcoNet.Server/Build/",
+    "dotnet clean NarcoNet.Utilities/NarcoNet.Utilities.csproj -c $CONFIGURATION -v q",
+    "dotnet clean NarcoNet.UI/NarcoNet.UI.csproj -c $CONFIGURATION -v q",
+    "dotnet clean NarcoNet/NarcoNet.csproj -c $CONFIGURATION -v q",
+    "dotnet clean NarcoNet.Server/NarcoNet.Server.csproj -c $CONFIGURATION -v q",
+    "dotnet clean NarcoNet.Tests/NarcoNet.Tests.csproj -c $CONFIGURATION -v q",
 ]
 
 [tasks.package]
@@ -85,15 +87,27 @@ VERSION=$(xmllint --xpath 'string(//VersionPrefix)' Directory.Build.props 2>/dev
 STAGING="dist/staging"
 rm -rf dist/
 mkdir -p "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
-mkdir -p "$STAGING/SPT/user/mods/NarcoNet-Server"
+mkdir -p "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server"
 
 # Client plugin DLLs
 cp NarcoNet/bin/Release/NarcoNet.dll                     "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
 cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll               "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
 cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
 
-# Server mod
-cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.dll  "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
+# Server mod — OutputPath lands under the solution dir when building the .slnx and under the
+# project dir when building the .csproj directly (as the build:server task does)
+SERVER_BUILD=""
+for candidate in NarcoNet.Server/Build Build; do
+    if [ -n "$(ls -1 "$candidate"/SPT_Runtime/user/mods/NarcoNet-Server/*.dll 2>/dev/null)" ]; then
+        SERVER_BUILD="$candidate"
+        break
+    fi
+done
+if [ -z "$SERVER_BUILD" ]; then
+    echo "ERROR: No server mod DLLs found under */SPT_Runtime/user/mods/NarcoNet-Server/ — run 'mise run build:server' first"
+    exit 1
+fi
+cp "$SERVER_BUILD"/SPT_Runtime/user/mods/NarcoNet-Server/*.dll "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server/"
 
 # Create archive (flat — no root directory)
 cd "$STAGING"

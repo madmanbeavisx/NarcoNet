@@ -4,7 +4,7 @@ public class ServerModuleTests
 {
     [Theory]
     [InlineData("BepInEx/plugins/file.dll", "BepInEx%2Fplugins%2Ffile.dll")]
-    [InlineData("SPT/user/mods/mod.zip", "SPT%2Fuser%2Fmods%2Fmod.zip")]
+    [InlineData("SPT_Runtime/user/mods/mod.zip", "SPT_Runtime%2Fuser%2Fmods%2Fmod.zip")]
     [InlineData("BepInEx/config/settings.json", "BepInEx%2Fconfig%2Fsettings.json")]
     [InlineData("path with spaces/file.txt", "path%20with%20spaces%2Ffile.txt")]
     public void DownloadFile_Should_Encode_File_Paths_Correctly(string inputPath, string expectedEncoded)
@@ -24,7 +24,7 @@ public class ServerModuleTests
         var testPaths = new List<Utilities.SyncPath>
         {
             new(Path: "BepInEx/plugins", Name: "Plugins", Enabled: true, Enforced: false),
-            new(Path: "SPT/user/mods", Name: "Mods", Enabled: true, Enforced: false)
+            new(Path: "SPT_Runtime/user/mods", Name: "Mods", Enabled: true, Enforced: false)
         };
 
         // Act: Simulate the encoding logic from GetRemoteHashes
@@ -32,6 +32,6 @@ public class ServerModuleTests
 
         // Assert
         Assert.Equal("BepInEx%2Fplugins", encodedPaths[0]);
-        Assert.Equal("SPT%2Fuser%2Fmods", encodedPaths[1]);
+        Assert.Equal("SPT_Runtime%2Fuser%2Fmods", encodedPaths[1]);
     }
 }

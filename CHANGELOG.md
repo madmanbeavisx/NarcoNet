@@ -1,9 +1,20 @@
 # Changelog
 
-## [1.0.17] - 2026/08/14
+## [1.1.0] - 2026/08/14
 
   - CHANGED: ported to SPT 4.1 (SPTarkov.* packages 4.0.3 -> 4.1.2). This
     release is NOT compatible with SPT 4.0, use 1.0.16 for that.
+  - CHANGED: SPT 4.1 renamed the server directory from "SPT" to "SPT_Runtime".
+    The config template, its examples and its default exclusions now use
+    "SPT_Runtime/user/mods", and the release archive ships the server mod under
+    "SPT_Runtime/user/mods/NarcoNet-Server" so it can be extracted over the
+    game root as before.
+  - CHANGED: configs carried over from SPT 4.0 are NOT supported and not
+    rewritten automatically.
+    Update your "SPT/..." paths to "SPT_Runtime/..." by hand.
+  - ADD: at startup the server now warns for every sync path that does not
+    exist under the game root, and names the SPT_Runtime rename explicitly when
+    that is the cause (including for exclusions still rooted at "SPT/").
   - CHANGED: the server mod now targets .NET 10 (SPT 4.1 runtime), as do the
     net-core side of NarcoNet.Utilities and the test project
   - CHANGED: server mod metadata now implements IModMetadata (the

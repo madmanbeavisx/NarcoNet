@@ -37,11 +37,11 @@ package:
     - dotnet build -c Release -p:DeployAfterBuild=false -p:VersionPrefix=${VERSION}
     - PACKAGE_FILE="NarcoNet-v${VERSION}.zip"
     - mkdir -p dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet
-    - mkdir -p dist/staging/SPT/user/mods/NarcoNet-Server
+    - mkdir -p dist/staging/SPT_Runtime/user/mods/NarcoNet-Server
     - cp NarcoNet/bin/Release/NarcoNet.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cp Build/SPT/user/mods/NarcoNet-Server/*.dll dist/staging/SPT/user/mods/NarcoNet-Server/
+    - cp Build/SPT_Runtime/user/mods/NarcoNet-Server/*.dll dist/staging/SPT_Runtime/user/mods/NarcoNet-Server/
     - cd dist/staging && zip -qr "../${PACKAGE_FILE}" . && cd ../..
     - |
       PACKAGE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/narconet/${VERSION}/${PACKAGE_FILE}"

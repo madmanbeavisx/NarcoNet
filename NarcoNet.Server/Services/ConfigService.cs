@@ -23,21 +23,32 @@ namespace NarcoNet.Server.Services;
 [UsedImplicitly]
 public class ConfigService(ILogger<ConfigService> logger)
 {
+    /// <summary>Gameroot-relative name of the SPT server directory (SPT 4.1 and later).</summary>
+    internal const string ServerDirName = "SPT_Runtime";
+
+    /// <summary>Name the server directory had up to SPT 4.0, before the SPT_Runtime rename.</summary>
+    internal const string LegacyServerDirName = "SPT";
+
     internal const string DefaultYamlConfig = """
                                              # ╔══════════════════════════════════════════════════════════════════════╗
                                              # ║                    NarcoNet Configuration                            ║
                                              # ║          Sync mods & plugins from SPT server to clients              ║
                                              # ╚══════════════════════════════════════════════════════════════════════╝
                                              #
-                                             # SPT 4.0 Folder Structure:
+                                             # SPT 4.1 Folder Structure:
                                              #   C:\SPT\                  <- Game root (EscapeFromTarkov.exe)
                                              #   ├── BepInEx\             <- Client-side mods (synced to clients)
                                              #   │   ├── plugins\         <- Client plugins
                                              #   │   ├── patchers\        <- Client patchers
                                              #   │   └── config\          <- Client configs
-                                             #   └── SPT\                 <- Server directory
+                                             #   └── SPT_Runtime\         <- Server directory
                                              #       ├── SPT.Server.exe
                                              #       └── user\mods\       <- Server-side mods
+                                             #
+                                             # NOTE: SPT 4.1 renamed the server directory from 'SPT' to 'SPT_Runtime'.
+                                             #       If you carried a config over from SPT 4.0, update any 'SPT/...'
+                                             #       paths to 'SPT_Runtime/...' — the old ones no longer match anything
+                                             #       and the affected paths will silently sync nothing.
                                              #
                                              # Path Reference Rules:
                                              #   - All paths are relative to the game root folder (where EscapeFromTarkov.exe lives)
@@ -45,7 +56,7 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #
                                              # Examples:
                                              #   "BepInEx/plugins"           -> C:\SPT\BepInEx\plugins
-                                             #   "SPT/user/mods"             -> C:\SPT\SPT\user\mods
+                                             #   "SPT_Runtime/user/mods"     -> C:\SPT\SPT_Runtime\user\mods
                                              #   "BepInEx/config"            -> C:\SPT\BepInEx\config
 
                                              syncPaths:
@@ -56,7 +67,7 @@ public class ConfigService(ILogger<ConfigService> logger)
 
                                                # Server-side mods
                                                - name: "(Optional) Server mods"
-                                                 path: SPT/user/mods
+                                                 path: SPT_Runtime/user/mods
                                                  enabled: false           # Set to true to sync this path
                                                  enforced: false          # If true, client cannot opt out via local exclusions
                                                  silent: false            # If true, updates without showing UI
@@ -68,7 +79,7 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #   **/*.log           - All .log files in any subdirectory
                                              #   **/cache           - All 'cache' folders anywhere
                                              #   **/node_modules    - All 'node_modules' folders (recursive)
-                                             #   SPT/user/mods/*/logs - 'logs' folder in any immediate subdirectory
+                                             #   SPT_Runtime/user/mods/*/logs - 'logs' folder in any immediate subdirectory
                                              #   **/*.{js,map}      - All .js and .map files anywhere
                                              #   mod-name/**        - Everything inside 'mod-name' folder
                                              #
@@ -103,26 +114,26 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                - BepInEx/plugins/kmyuhkyuk-EFTApi/cache
 
                                                # Common server mod data folders
-                                               - SPT/user/mods/SPT-Realism/ProfileBackups
-                                               - SPT/user/mods/fika-server/types
-                                               - SPT/user/mods/fika-server/cache
-                                               - SPT/user/mods/zzDrakiaXYZ-LiveFleaPrices/config
-                                               - SPT/user/mods/ExpandedTaskText/src/**/cache.json
-                                               - SPT/user/mods/leaves-loot_fuckery/output
-                                               - SPT/user/mods/zz_guiltyman-addmissingquestweaponrequirements/log.log
-                                               - SPT/user/mods/zz_guiltyman-addmissingquestweaponrequirements/user/logs
-                                               - SPT/user/mods/acidphantasm-progressivebotsystem/logs
+                                               - SPT_Runtime/user/mods/SPT-Realism/ProfileBackups
+                                               - SPT_Runtime/user/mods/fika-server/types
+                                               - SPT_Runtime/user/mods/fika-server/cache
+                                               - SPT_Runtime/user/mods/zzDrakiaXYZ-LiveFleaPrices/config
+                                               - SPT_Runtime/user/mods/ExpandedTaskText/src/**/cache.json
+                                               - SPT_Runtime/user/mods/leaves-loot_fuckery/output
+                                               - SPT_Runtime/user/mods/zz_guiltyman-addmissingquestweaponrequirements/log.log
+                                               - SPT_Runtime/user/mods/zz_guiltyman-addmissingquestweaponrequirements/user/logs
+                                               - SPT_Runtime/user/mods/acidphantasm-progressivebotsystem/logs
 
                                                # Admin/Dev exclusions (use .nosync marker files)
                                                - "**/*.nosync"              # Any file ending in .nosync
                                                - "**/*.nosync.txt"          # Any .nosync.txt file
 
                                                # Development files (recursive patterns)
-                                               - SPT/user/mods/**/.git          # All .git folders in server mods
-                                               - SPT/user/mods/**/node_modules  # All node_modules folders
-                                               - SPT/user/mods/**/*.js          # All JavaScript files (recursive)
-                                               - SPT/user/mods/**/*.js.map      # All source maps (recursive)
-                                               - SPT/user/mods/**/*.ts          # All TypeScript source files
+                                               - SPT_Runtime/user/mods/**/.git          # All .git folders in server mods
+                                               - SPT_Runtime/user/mods/**/node_modules  # All node_modules folders
+                                               - SPT_Runtime/user/mods/**/*.js          # All JavaScript files (recursive)
+                                               - SPT_Runtime/user/mods/**/*.js.map      # All source maps (recursive)
+                                               - SPT_Runtime/user/mods/**/*.ts          # All TypeScript source files
                                                - "**/src/**/*.ts"               # All TS files in any 'src' folder
 
                                                # Log files (pattern matching)
@@ -155,8 +166,8 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #
                                              #   *.dll                        # Only .dll files in root (not subdirectories)
                                              #   **/*.dll                     # All .dll files recursively in any subdirectory
-                                             #   SPT/user/mods/*/config.json  # config.json in immediate subdirectories only
-                                             #   SPT/user/mods/**/config.json # config.json in any nested subdirectory
+                                             #   SPT_Runtime/user/mods/*/config.json  # config.json in immediate subdirectories only
+                                             #   SPT_Runtime/user/mods/**/config.json # config.json in any nested subdirectory
                                              #   **/{logs,cache}              # Any folder named 'logs' OR 'cache' anywhere
                                              #   **/*.{log,txt}               # All .log OR .txt files anywhere
                                              #   mod-??.dll                   # Matches: mod-01.dll, mod-ab.dll (2 chars)
@@ -166,7 +177,7 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              # Common Use Cases:
                                              #
                                              #   Exclude all logs:             - "**/*.log"
-                                             #   Exclude specific mod:         - "SPT/user/mods/problem-mod/**"
+                                             #   Exclude specific mod:         - "SPT_Runtime/user/mods/problem-mod/**"
                                              #   Exclude all node_modules:     - "**/node_modules/**"
                                              #   Exclude TypeScript sources:   - "**/*.ts"
                                              #   Exclude development folders:  - "**/{.git,node_modules,src}/**"
@@ -472,12 +483,61 @@ public class ConfigService(ILogger<ConfigService> logger)
 
             if (exclusions.Contains(path))
                 throw new InvalidOperationException($"NarcoNet: '{path}' has been added as a sync path and is also in the 'exclusions' array.");
+
+            // A sync path pointing at a directory that does not exist is not fatal — it is simply
+            // skipped when hashing — but it means the path silently syncs nothing, so say so loudly.
+            if (!Directory.Exists(fullPath))
+                WarnMissingPath("syncPaths", path, gameRoot);
         }
+
+        // Exclusions are glob patterns so we cannot check them for existence, but once the rename
+        // is confirmed on disk a literal 'SPT/' prefix is a dead pattern with a known replacement.
+        if (!IsServerDirRenamed(gameRoot)) return;
+
+        foreach (string exclusion in exclusions.Where(IsLegacyServerDirPath))
+            WarnLegacyServerDirPath("exclusions", exclusion);
     }
 
     /// <summary>
+    /// Warn that a configured sync path does not resolve to anything on disk, pointing at the
+    /// SPT 4.1 server directory rename when that is the likely cause.
+    /// </summary>
+    private void WarnMissingPath(string section, string path, string gameRoot)
+    {
+        if (IsLegacyServerDirPath(path) && IsServerDirRenamed(gameRoot))
+        {
+            WarnLegacyServerDirPath(section, path);
+            return;
+        }
+
+        logger.LogWarning(
+            "NarcoNet: '{Path}' in '{Section}' does not exist under the game root ({GameRoot}) and will sync nothing.",
+            path, section, gameRoot);
+    }
+
+    private void WarnLegacyServerDirPath(string section, string path) =>
+        logger.LogWarning(
+            "NarcoNet: '{Path}' in '{Section}' points at the pre-4.1 '{LegacyServerDir}' server directory, which no longer exists. SPT 4.1 renamed it to '{ServerDir}' — update this path to '{Suggestion}' or it will match nothing.",
+            path, section, LegacyServerDirName, ServerDirName, ServerDirName + path[LegacyServerDirName.Length..]);
+
+    /// <summary>
+    /// True when the game root shows the SPT 4.1 layout: the 'SPT_Runtime' server directory is
+    /// present and the pre-4.1 'SPT' one is gone.
+    /// </summary>
+    private static bool IsServerDirRenamed(string gameRoot) =>
+        Directory.Exists(Path.Combine(gameRoot, ServerDirName)) &&
+        !Directory.Exists(Path.Combine(gameRoot, LegacyServerDirName));
+
+    /// <summary>
+    /// True when the path is rooted at the pre-4.1 'SPT' server directory.
+    /// </summary>
+    private static bool IsLegacyServerDirPath(string path) =>
+        path.StartsWith(LegacyServerDirName + "/", StringComparison.OrdinalIgnoreCase) ||
+        path.StartsWith(LegacyServerDirName + @"\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Migrate old-format paths that used "../" prefix (server-CWD-relative) to
-    /// gameroot-relative paths. Also migrates bare "user/" paths to "SPT/user/".
+    /// gameroot-relative paths. Also migrates bare "user/" paths to "SPT_Runtime/user/".
     /// </summary>
     private void MigrateOldFormatPaths(ref List<SyncPath> syncPaths, ref List<string> exclusions)
     {
@@ -506,7 +566,7 @@ public class ConfigService(ILogger<ConfigService> logger)
 
         if (migrated)
         {
-            logger.LogWarning("NarcoNet config uses deprecated '../' path format. Paths have been automatically migrated to gameroot-relative format. Please update your config file to use the new format (e.g., 'BepInEx/plugins' instead of '../BepInEx/plugins', 'SPT/user/mods' instead of 'user/mods').");
+            logger.LogWarning("NarcoNet config uses deprecated '../' path format. Paths have been automatically migrated to gameroot-relative format. Please update your config file to use the new format (e.g., 'BepInEx/plugins' instead of '../BepInEx/plugins', 'SPT_Runtime/user/mods' instead of 'user/mods').");
         }
     }
 
@@ -522,10 +582,10 @@ public class ConfigService(ILogger<ConfigService> logger)
             return path.Substring(3);
         }
 
-        // Bare "user/" paths need "SPT/" prefix (they were relative to server CWD which is SPT/)
+        // Bare "user/" paths need the server directory prefix (they were relative to the server CWD)
         if (path.StartsWith("user/") || path.StartsWith(@"user\"))
         {
-            return "SPT/" + path;
+            return ServerDirName + "/" + path;
         }
 
         return null;

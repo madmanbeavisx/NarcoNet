@@ -19,7 +19,7 @@ public class SyncPathFilteringTests(ITestOutputHelper testOutputHelper)
         {
             new(Path: "BepInEx/plugins", Name: "Plugins", Enabled: true, Enforced: false, Silent: false, RestartRequired: true),
             new(Path: "BepInEx/config", Name: "Config", Enabled: true, Enforced: false, Silent: false, RestartRequired: true),
-            new(Path: "SPT/user/mods", Name: "Server mods", Enabled: false, Enforced: false, Silent: false, RestartRequired: false),
+            new(Path: "SPT_Runtime/user/mods", Name: "Server mods", Enabled: false, Enforced: false, Silent: false, RestartRequired: false),
         };
 
         testOutputHelper.WriteLine("Input paths:");
@@ -43,9 +43,9 @@ public class SyncPathFilteringTests(ITestOutputHelper testOutputHelper)
         Assert.Equal(2, filtered.Count);
         Assert.Contains(filtered, sp => sp.Path == "BepInEx/plugins");
         Assert.Contains(filtered, sp => sp.Path == "BepInEx/config");
-        Assert.DoesNotContain(filtered, sp => sp.Path == "SPT/user/mods");
+        Assert.DoesNotContain(filtered, sp => sp.Path == "SPT_Runtime/user/mods");
 
-        testOutputHelper.WriteLine("\n✓ TEST PASSED: SPT/user/mods was correctly filtered out\n");
+        testOutputHelper.WriteLine("\n✓ TEST PASSED: SPT_Runtime/user/mods was correctly filtered out\n");
     }
 
     [Fact]
@@ -129,7 +129,7 @@ public class SyncPathFilteringTests(ITestOutputHelper testOutputHelper)
             new(Path: "BepInEx/plugins", Name: "Plugins", Enabled: true, Enforced: false, Silent: false, RestartRequired: true),
             new(Path: "BepInEx/patchers", Name: "Patchers", Enabled: true, Enforced: false, Silent: false, RestartRequired: true),
             new(Path: "BepInEx/config", Name: "Config", Enabled: true, Enforced: false, Silent: false, RestartRequired: true),
-            new(Path: "SPT/user/mods", Name: "(Optional) Server mods", Enabled: false, Enforced: false, Silent: false, RestartRequired: false),
+            new(Path: "SPT_Runtime/user/mods", Name: "(Optional) Server mods", Enabled: false, Enforced: false, Silent: false, RestartRequired: false),
         };
 
         testOutputHelper.WriteLine("All sync paths:");
@@ -149,7 +149,7 @@ public class SyncPathFilteringTests(ITestOutputHelper testOutputHelper)
         }
 
         Assert.Equal(4, filtered.Count); // 1 builtin + 3 enabled user paths
-        Assert.DoesNotContain(filtered, sp => sp.Path == "SPT/user/mods");
+        Assert.DoesNotContain(filtered, sp => sp.Path == "SPT_Runtime/user/mods");
 
         testOutputHelper.WriteLine("\n✓ TEST PASSED.: Real world scenario works correctly\n");
     }

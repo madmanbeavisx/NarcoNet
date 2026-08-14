@@ -5,8 +5,8 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
 
-        <!-- Output to SPT mods folder -->
-        <OutputPath>$(SolutionDir)Build\SPT\user\mods\NarcoNet-Server\</OutputPath>
+        <!-- Output to SPT mods folder (SPT 4.1 renamed the server dir from SPT to SPT_Runtime) -->
+        <OutputPath>$(SolutionDir)Build\SPT_Runtime\user\mods\NarcoNet-Server\</OutputPath>
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
         <!-- Don't generate XML documentation for this project -->

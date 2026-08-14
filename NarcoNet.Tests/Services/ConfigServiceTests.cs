@@ -37,7 +37,7 @@ public class ConfigServiceTests
         Assert.Contains(syncPaths, sp => sp.Path == "BepInEx/patchers" && sp.Enabled);
 
         // The optional server mods path is present but disabled
-        Assert.Contains(syncPaths, sp => sp.Path == "SPT/user/mods" && !sp.Enabled);
+        Assert.Contains(syncPaths, sp => sp.Path == "SPT_Runtime/user/mods" && !sp.Enabled);
     }
 
     [Fact]
@@ -66,5 +66,22 @@ public class ConfigServiceTests
         Assert.False(plugins.Enforced);
         Assert.False(plugins.Silent);
         Assert.True(plugins.RestartRequired);
+    }
+
+    [Fact]
+    public void DefaultYamlConfig_Uses_The_SPT_41_Server_Directory()
+    {
+        (List<SyncPath> syncPaths, List<string> exclusions) =
+            _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
+
+        // SPT 4.1 renamed the server directory from 'SPT' to 'SPT_Runtime'. Nothing the template
+        // ships may still be rooted at the old name — such paths silently match nothing.
+        string legacyPrefix = ConfigService.LegacyServerDirName + "/";
+        Assert.DoesNotContain(syncPaths, sp => sp.Path.StartsWith(legacyPrefix, StringComparison.Ordinal));
+        Assert.DoesNotContain(exclusions, e => e.StartsWith(legacyPrefix, StringComparison.Ordinal));
+
+        // ...and the server-side entries it does ship must use the new name
+        Assert.Contains(syncPaths, sp => sp.Path == $"{ConfigService.ServerDirName}/user/mods");
+        Assert.Contains(exclusions, e => e.StartsWith($"{ConfigService.ServerDirName}/user/mods", StringComparison.Ordinal));
     }
 }
