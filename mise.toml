@@ -1,5 +1,5 @@
 [tools]
-dotnet = "9.0"
+dotnet = "10.0"
 
 [env]
 DEPLOY_AFTER_BUILD = "false"
@@ -19,7 +19,7 @@ depends = ["build:utilities"]
 run = "dotnet build NarcoNet.UI/NarcoNet.UI.csproj $DOTNET_NODEPS"
 
 [tasks."build:server"]
-description = "Build NarcoNet.Server (SPT server mod, net9.0)"
+description = "Build NarcoNet.Server (SPT server mod, net10.0)"
 depends = ["build:utilities"]
 run = "dotnet build NarcoNet.Server/NarcoNet.Server.csproj $DOTNET_NODEPS"
 
@@ -31,7 +31,7 @@ run = "dotnet build NarcoNet/NarcoNet.csproj $DOTNET_NODEPS"
 # ── Tests ──────────────────────────────────────────────────────────────────────
 
 [tasks."build:tests"]
-description = "Build NarcoNet.Tests (net9.0)"
+description = "Build NarcoNet.Tests (net10.0)"
 depends = ["build:client", "build:server"]
 run = "dotnet build NarcoNet.Tests/NarcoNet.Tests.csproj $DOTNET_NODEPS"
 
@@ -94,7 +94,6 @@ cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$STAGING/BepInE
 
 # Server mod
 cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.dll  "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
-cp NarcoNet.Server/Build/SPT/user/mods/NarcoNet-Server/*.json "$STAGING/SPT/user/mods/NarcoNet-Server/" 2>/dev/null || true
 
 # Create archive (flat — no root directory)
 cd "$STAGING"
@@ -130,7 +129,7 @@ if [ -z "${GITLAB_PROJECT_ID:-}" ]; then
     echo "ERROR: Set GITLAB_PROJECT_ID to your GitLab project ID"
     exit 1
 fi
-NUPKG=$(ls -1 GameReferences/bin/*.nupkg 2>/dev/null | head -1)
+NUPKG=$(ls -1t GameReferences/bin/*.nupkg 2>/dev/null | head -1)
 if [ -z "$NUPKG" ]; then
     echo "ERROR: No .nupkg found in GameReferences/bin/ — run 'mise run gamerefs:pack' first"
     exit 1

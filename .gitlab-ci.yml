@@ -1,4 +1,4 @@
-image: mcr.microsoft.com/dotnet/sdk:9.0
+image: mcr.microsoft.com/dotnet/sdk:10.0
 
 stages:
   - build
@@ -42,7 +42,6 @@ package:
     - cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp Build/SPT/user/mods/NarcoNet-Server/*.dll dist/staging/SPT/user/mods/NarcoNet-Server/
-    - cp Build/SPT/user/mods/NarcoNet-Server/*.json dist/staging/SPT/user/mods/NarcoNet-Server/
     - cd dist/staging && zip -qr "../${PACKAGE_FILE}" . && cd ../..
     - |
       PACKAGE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/narconet/${VERSION}/${PACKAGE_FILE}"

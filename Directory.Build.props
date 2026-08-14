@@ -61,6 +61,6 @@
 
     <!-- Game DLL references via NuGet (fallback for CI when local Tarkov install is absent) -->
     <ItemGroup Condition="!Exists('$(TarkovManagedDir)')">
-        <PackageReference Include="NarcoNet.GameReferences" Version="4.0.3" PrivateAssets="all" ExcludeAssets="runtime" />
+        <PackageReference Include="NarcoNet.GameReferences" Version="4.1.2" PrivateAssets="all" ExcludeAssets="runtime" />
     </ItemGroup>
 </Project>

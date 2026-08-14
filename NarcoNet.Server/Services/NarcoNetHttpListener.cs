@@ -19,7 +19,7 @@ namespace NarcoNet.Server.Services;
 /// <summary>
 ///     HTTP listener for NarcoNet mod synchronization endpoints
 /// </summary>
-[Injectable(InjectionType = InjectionType.Singleton, TypePriority = OnLoadOrder.PreSptModLoader + 1)]
+[Injectable(InjectionType = InjectionType.Singleton, TypePriority = OnLoadOrder.Preload + 1)]
 public class NarcoNetHttpListener(
     ILogger<NarcoNetHttpListener> logger,
     SyncService syncService,
@@ -30,12 +30,12 @@ public class NarcoNetHttpListener(
     private volatile bool _isInitialized;
     private string? _modVersion;
 
-    public bool CanHandle(MongoId sessionId, HttpContext context)
+    public bool CanHandle(HttpContext context)
     {
         return context.Request.Path.StartsWithSegments("/narconet");
     }
 
-    public async Task Handle(MongoId sessionId, HttpContext context)
+    public async Task HandleAsync(MongoId sessionId, HttpContext context, CancellationToken cancellationToken = default)
     {
         if (!_isInitialized || _config == null)
         {
@@ -50,6 +50,10 @@ public class NarcoNetHttpListener(
             await context.Response.CompleteAsync();
             return;
         }
+
+        // Abort on either a client disconnect or a graceful server shutdown
+        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, cancellationToken);
+        CancellationToken requestToken = requestCts.Token;
 
         try
         {
@@ -70,13 +74,13 @@ public class NarcoNetHttpListener(
                     await HandleGetExclusions(context);
                     break;
                 case "/narconet/hashes":
-                    await HandleGetHashes(context);
+                    await HandleGetHashes(context, requestToken);
                     break;
                 default:
                 {
                     if (path.StartsWith("/narconet/fetch/"))
                     {
-                        await HandleFetchModFile(context);
+                        await HandleFetchModFile(context, requestToken);
                     }
                     else
                     {
@@ -157,7 +161,7 @@ public class NarcoNetHttpListener(
         await context.Response.CompleteAsync();
     }
 
-    private async Task HandleGetHashes(HttpContext context)
+    private async Task HandleGetHashes(HttpContext context, CancellationToken cancellationToken)
     {
         StringValues pathsParam = context.Request.Query["path"];
 
@@ -183,7 +187,7 @@ public class NarcoNetHttpListener(
             pathsToHash = _config!.SyncPaths.ToList();
         }
 
-        Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, _config, context.RequestAborted);
+        Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, _config, cancellationToken);
 
         // Log total file counts per path
         foreach (var pathHash in hashResults)
@@ -202,7 +206,7 @@ public class NarcoNetHttpListener(
         await context.Response.CompleteAsync();
     }
 
-    private async Task HandleFetchModFile(HttpContext context)
+    private async Task HandleFetchModFile(HttpContext context, CancellationToken cancellationToken)
     {
         string pathSegment = context.Request.Path.Value?.Replace("/narconet/fetch/", "") ?? "";
         string filePath = Uri.UnescapeDataString(pathSegment);
@@ -241,14 +245,14 @@ public class NarcoNetHttpListener(
                 // Content-Length omitted — compressed size unknown ahead of time (chunked transfer)
 
                 await using var gzipStream = new GZipStream(context.Response.Body, CompressionLevel.Fastest, leaveOpen: true);
-                await fileStream.CopyToAsync(gzipStream, 65536, context.RequestAborted);
+                await fileStream.CopyToAsync(gzipStream, 65536, cancellationToken);
             }
             else
             {
                 context.Response.Headers["Accept-Ranges"] = "bytes";
                 context.Response.ContentLength = fileInfo.Length;
 
-                await fileStream.CopyToAsync(context.Response.Body, 65536, context.RequestAborted);
+                await fileStream.CopyToAsync(context.Response.Body, 65536, cancellationToken);
             }
         }
         catch (OperationCanceledException)

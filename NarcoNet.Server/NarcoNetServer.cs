@@ -8,12 +8,10 @@ using NarcoNet.Utilities;
 
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Models.External;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 
 using Range = SemanticVersioning.Range;
 using Version = SemanticVersioning.Version;
-#pragma warning disable CS8764 // Nullability of return type doesn't match overridden member (possibly because of nullability attributes).
 
 #pragma warning disable IDE0160
 namespace NarcoNet.Server;
@@ -23,40 +21,40 @@ namespace NarcoNet.Server;
 ///     Metadata for the NarcoNet server mod
 /// </summary>
 [UsedImplicitly]
-public record ModMetadata : AbstractModMetadata
+public record ModMetadata : IModMetadata
 {
-    public override string ModGuid { get; init; } = NarcoNetConstants.ServerPluginGuid;
-    public override string Name { get; init; } = NarcoNetConstants.ProductName;
-    public override string Author { get; init; } = NarcoNetConstants.Author;
-    public override List<string>? Contributors { get; init; }
-    public override Version Version { get; init; } = new(NarcoNetVersion.Version);
-    public override Range SptVersion { get; init; } = new("~4.0.0");
-    public override List<string>? Incompatibilities { get; init; }
-    public override Dictionary<string, Range>? ModDependencies { get; init; }
-    public override string? Url { get; init; }
-    public override bool? IsBundleMod { get; init; }
-    public override string? License { get; init; } = "MIT";
+    public string ModGuid { get; init; } = NarcoNetConstants.ServerPluginGuid;
+    public string Name { get; init; } = NarcoNetConstants.ProductName;
+    public string Author { get; init; } = NarcoNetConstants.Author;
+    public List<string>? Contributors { get; init; }
+    public Version Version { get; init; } = new(NarcoNetVersion.Version);
+    public Range SptVersion { get; init; } = new("~4.1.0");
+    public bool HasPrepatcher { get; init; }
+    public List<string>? Incompatibilities { get; init; }
+    public Dictionary<string, Range>? ModDependencies { get; init; }
+    public string? Url { get; init; }
+    public string License { get; init; } = "MIT";
 }
 
 /// <summary>
 ///     Main NarcoNet server mod class
 /// </summary>
-[Injectable(TypePriority = OnLoadOrder.PreSptModLoader + 2), UsedImplicitly]
+[Injectable(TypePriority = OnLoadOrder.Preload + 2), UsedImplicitly]
 public class NarcoNetServer(
     ILogger<NarcoNetServer> logger,
     ConfigService configService,
     NarcoNetHttpListener httpListener,
     FileWatcherService fileWatcherService)
-    : IPreSptLoadModAsync
+    : IOnLoad
 {
     private static bool _loadFailed;
 
-    public async Task PreSptLoadAsync()
+    public async Task OnLoadAsync(CancellationToken cancellationToken)
     {
         try
         {
 #if NARCONET_DEBUG_LOGGING
-            logger.LogDebug("PreSptLoadAsync starting...");
+            logger.LogDebug("OnLoadAsync starting...");
 #endif
             // Get mod path
             string? modPath = GetModPath();

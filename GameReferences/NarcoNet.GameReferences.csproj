@@ -6,7 +6,7 @@
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <PackageId>NarcoNet.GameReferences</PackageId>
         <Version Condition="'$(GameRefsVersion)' != ''">$(GameRefsVersion)</Version>
-        <Version Condition="'$(GameRefsVersion)' == ''">4.0.3</Version>
+        <Version Condition="'$(GameRefsVersion)' == ''">4.1.2</Version>
         <Description>Tarkov/SPT game DLL references for NarcoNet CI builds</Description>
         <Authors>MadManBeavis</Authors>
         <NoWarn>$(NoWarn);NU5128;NU5048</NoWarn>

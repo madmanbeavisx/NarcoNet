@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net9.0</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
 
@@ -32,23 +32,23 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="SPTarkov.Common" Version="4.0.3">
+        <PackageReference Include="SPTarkov.Common" Version="4.1.2">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTarkov.DI" Version="4.0.3">
+        <PackageReference Include="SPTarkov.DI" Version="4.1.2">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTarkov.Reflection" Version="4.0.3">
+        <PackageReference Include="SPTarkov.Reflection" Version="4.1.2">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTarkov.Server.Core" Version="4.0.3">
+        <PackageReference Include="SPTarkov.Server.Core" Version="4.1.2">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTarkov.Server.Web" Version="4.0.3">
+        <PackageReference Include="SPTarkov.Server.Web" Version="4.1.2">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
@@ -66,7 +66,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Include="package.json" CopyToOutputDirectory="Always" />
         <None Remove="Build\**" />
     </ItemGroup>
 
