@@ -1,11 +1,46 @@
 [tools]
 dotnet = "10.0"
+# For towncrier, which assembles CHANGELOG.md from the fragments in changes/.
+# Nothing in the mod build depends on Python.
+python = "3.12"
+uv = "latest"
 
 [env]
+# Auto-create and activate the project virtualenv, so `towncrier` is on PATH
+# after entering the directory.
+_.python.venv = { path = ".venv", create = true, uv_create_args = ["--seed"] }
+
 DEPLOY_AFTER_BUILD = "false"
 CONFIGURATION = "Release"
 DOTNET_COMMON = "-c {{env.CONFIGURATION}} -p:DeployAfterBuild={{env.DEPLOY_AFTER_BUILD}}"
 DOTNET_NODEPS = "--no-dependencies -c {{env.CONFIGURATION}} -p:DeployAfterBuild={{env.DEPLOY_AFTER_BUILD}}"
+
+[hooks]
+# Keep the venv in sync with requirements.txt on every `cd` into the project.
+# A no-op once installed.
+enter = "uv pip install --quiet --requirement requirements.txt"
+
+[tasks.setup]
+description = "Install the python dev tooling (towncrier) into the venv"
+run = "uv pip install --requirement requirements.txt"
+
+# ── Changelog ─────────────────────────────────────────────────────────────────
+#
+# CHANGELOG.md is generated from fragments in changes/ — never edit it by hand.
+# Editing it directly makes it far too easy to add entries to a release that has
+# already shipped. See changes/README.md.
+
+[tasks.changelog]
+description = "Add a changelog fragment, e.g. `mise run changelog fix-stale-hashes.bugfix`"
+run = "towncrier create"
+
+[tasks."changelog:draft"]
+description = "Preview the changelog section the pending fragments would produce"
+run = "towncrier build --draft --version NEXT"
+
+[tasks."changelog:build"]
+description = "Write the pending fragments into CHANGELOG.md, e.g. `mise run changelog:build 1.3.0`"
+run = "towncrier build --yes --version"
 
 # ── Individual project builds ─────────────────────────────────────────────────
 

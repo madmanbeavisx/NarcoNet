@@ -18,6 +18,14 @@ public static class NarcoNetConstants
 
     // Directory Names
     public const string DataDirectoryName = "NarcoNet_Data";
+
+    /// <summary>
+    ///     Folder inside the server mod's own directory for files NarcoNet generates at runtime
+    ///     (diagnostic dumps and the like). Kept separate from config.yaml so the mod folder stays
+    ///     readable, and inside the mod folder because that is writable in every deployment —
+    ///     the server's working directory is not, in a container that drops privileges.
+    /// </summary>
+    public const string ServerDataDirectoryName = "data";
     public const string PendingUpdatesDirectoryName = "PendingUpdates";
 
     // URLs

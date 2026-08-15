@@ -44,7 +44,8 @@ public class NarcoNetServer(
     ILogger<NarcoNetServer> logger,
     ConfigService configService,
     NarcoNetHttpListener httpListener,
-    FileWatcherService fileWatcherService)
+    FileWatcherService fileWatcherService,
+    SyncService syncService)
     : IOnLoad
 {
     private static bool _loadFailed;
@@ -79,6 +80,11 @@ public class NarcoNetServer(
                 logger.LogDebug("  - {SyncPathPath} (Enabled: {SyncPathEnabled}, RestartRequired: {SyncPathRestartRequired}, Enforced: {SyncPathEnforced})", syncPath.Path, syncPath.Enabled, syncPath.RestartRequired, syncPath.Enforced);
             }
 #endif
+
+            // Diagnostics go in the mod's own folder: the server's working directory belongs to the
+            // installed image in a container and is not writable by the user the server runs as.
+            syncService.DiagnosticsDirectory =
+                Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName);
 
             LogConfiguredProfiles(config);
 

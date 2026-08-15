@@ -373,3 +373,6 @@ FodyWeavers.xsd
 
 # Game references packaging (DLLs copied by pack.sh)
 GameReferences/tools/
+
+# Python tooling venv (towncrier)
+.venv/

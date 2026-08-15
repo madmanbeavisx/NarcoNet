@@ -15,7 +15,11 @@ namespace NarcoNet.Server.Services;
 /// <summary>
 ///     Service for handling file synchronization operations
 /// </summary>
-[Injectable]
+// Singleton: this holds the hash cache and it must be the SAME instance everywhere. [Injectable]
+// alone means Transient, so the file watcher, the HTTP listener and the mod entry point each got
+// their own — the watcher then invalidated a cache nobody read, and clients were served stale
+// hashes until the server restarted.
+[Injectable(InjectionType = InjectionType.Singleton)]
 public class SyncService
 {
     private readonly SemaphoreSlim _limiter = new(1024, 1024);
@@ -29,6 +33,17 @@ public class SyncService
     ///     deleted everything here".
     /// </summary>
     private readonly Dictionary<string, ProfileHashCache> _hashCache = new();
+
+    /// <summary>
+    ///     Where the diagnostic file dump is written. Set to the mod's own folder at startup: the
+    ///     server's working directory is part of the installed image in a container deployment and is
+    ///     not writable by the user the server drops to, while the mod folder always is — it is where
+    ///     config.yaml lives, which is also where an admin looks for it.
+    /// </summary>
+    internal string? DiagnosticsDirectory { get; set; }
+
+    /// <summary>Set once a dump write fails, so a read-only location is reported once, not per hash.</summary>
+    private bool _dumpDisabled;
 
     private sealed record ProfileHashCache(
         HashSet<string> CoveredPaths,
@@ -325,11 +340,18 @@ public class SyncService
     /// </summary>
     private void WriteHashDump(string profileKey, Dictionary<string, Dictionary<string, ModFile>> hashes, List<string> exclusions)
     {
+        if (_dumpDisabled)
+        {
+            return;
+        }
+
         try
         {
             string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
             string suffix = profileKey == "(base)" ? "" : $"_{profileKey}";
-            string dumpPath = Path.Combine(Directory.GetCurrentDirectory(), $"NarcoNet_KnownFiles{suffix}.txt");
+            string dumpDirectory = DiagnosticsDirectory ?? Directory.GetCurrentDirectory();
+            Directory.CreateDirectory(dumpDirectory);
+            string dumpPath = Path.Combine(dumpDirectory, $"NarcoNet_KnownFiles{suffix}.txt");
             var sb = new StringBuilder();
             sb.AppendLine($"# NarcoNet Server — Known Files Dump");
             sb.AppendLine($"# Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
@@ -367,7 +389,13 @@ public class SyncService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Failed to write known files dump");
+            // Purely a diagnostic aid, so a location we cannot write to must not turn into a stack
+            // trace on every hash computation. Say it once, clearly, and stop trying.
+            _dumpDisabled = true;
+            _logger.LogWarning(
+                "NarcoNet: could not write the known-files diagnostic dump to '{Directory}' ({Reason}). " +
+                "Syncing is unaffected; the dump is disabled for this session.",
+                DiagnosticsDirectory ?? Directory.GetCurrentDirectory(), ex.Message);
         }
     }
 

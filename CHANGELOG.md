@@ -1,5 +1,7 @@
 # Changelog
 
+<!-- towncrier release notes start -->
+
 ## [1.2.0] - 2026/08/15
 
   - ADD: sync profiles. A client can identify itself with the NARCONET_PROFILE

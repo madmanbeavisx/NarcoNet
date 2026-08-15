@@ -1,0 +1,45 @@
+# Python tooling config. The project itself is C#; this exists for towncrier,
+# which assembles CHANGELOG.md from the fragments in changes/.
+#
+# Why: the changelog used to be edited by hand, which made it easy to add an entry
+# to a section that had already shipped. Fragments make that impossible — towncrier
+# only ever inserts a new section at the marker, and never touches what is below it.
+
+[tool.towncrier]
+filename = "CHANGELOG.md"
+directory = "changes"
+title_format = "## [{version}] - {project_date}"
+issue_format = "#{issue}"
+start_string = "<!-- towncrier release notes start -->\n"
+underlines = ["", "", ""]
+template = "changes/template.md"
+
+[[tool.towncrier.type]]
+directory = "feature"
+name = "Features"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "bugfix"
+name = "Bug Fixes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "improvement"
+name = "Improvements"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removal"
+name = "Removals"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "doc"
+name = "Documentation"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "misc"
+name = "Miscellaneous"
+showcontent = true

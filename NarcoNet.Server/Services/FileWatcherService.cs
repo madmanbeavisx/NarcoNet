@@ -11,7 +11,9 @@ namespace NarcoNet.Server.Services;
 ///     when files are added, modified, or deleted — so the next client request
 ///     recomputes fresh hashes via full comparison.
 /// </summary>
-[Injectable]
+// Singleton: owns FileSystemWatcher instances for the process. A second copy would mean duplicate
+// watchers and orphaned OS handles.
+[Injectable(InjectionType = InjectionType.Singleton)]
 public class FileWatcherService : IDisposable
 {
     private readonly ILogger<FileWatcherService> _logger;
