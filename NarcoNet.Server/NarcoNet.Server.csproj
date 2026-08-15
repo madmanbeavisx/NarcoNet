@@ -9,8 +9,11 @@
         <OutputPath>$(SolutionDir)Build\SPT_Runtime\user\mods\NarcoNet-Server\</OutputPath>
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
 
-        <!-- Don't generate XML documentation for this project -->
-        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <!-- IDE0005 (unused usings) only runs when a documentation file is produced
+             (https://github.com/dotnet/roslyn/issues/41640), and EnforceCodeStyleInBuild warns when
+             it can't. So generate it — the mod folder is kept clean by DropDocFileFromModOutput
+             below, since we ship DLLs only. -->
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
 
         <!-- Don't generate debug symbols or deps.json -->
         <DebugType>none</DebugType>
@@ -60,6 +63,12 @@
     <ItemGroup>
         <InternalsVisibleTo Include="NarcoNet.Tests" />
     </ItemGroup>
+
+    <!-- OutputPath is the deployed mod folder, so keep XML docs and debug symbols out of it: the
+         doc file exists only to let IDE0005 run (see GenerateDocumentationFile above). -->
+    <Target Name="DropDocFileFromModOutput" AfterTargets="CopyFilesToOutputDirectory">
+        <Delete Files="$(OutDir)$(AssemblyName).xml" ContinueOnError="true" />
+    </Target>
 
     <ItemGroup>
         <ProjectReference Include="..\NarcoNet.Utilities\NarcoNet.Utilities.csproj" />
