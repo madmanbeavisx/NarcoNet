@@ -12,7 +12,7 @@ public interface IClientConfigService
     ///     Which profile this client should identify as, sent to the server on every request.
     ///     Empty means "no profile", which is how a plain player client behaves.
     /// </summary>
-    string ResolveProfileName();
+    ProfileSelection ResolveProfile();
 
     /// <summary>
     ///     Gets the configuration entry for deleting removed files

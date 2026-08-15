@@ -19,6 +19,14 @@
     The list is split into a short required block and a larger set of examples
     to trim; it is the list that used to be compiled into the client plugin, so
     upgrading changes nothing about what a headless syncs.
+  - ADD: a config written before profiles existed has the profiles section
+    appended to it automatically on startup, so the headless protection reaches
+    servers that already exist and not only new ones. The section is appended as
+    text and nothing above it is touched — every comment and all your formatting
+    survive. The previous file is kept as config.yaml.<timestamp>.bak, so no
+    version of your config is ever overwritten. This only ever happens when the
+    'profiles' key is completely absent: leaving an empty 'profiles:' key in the
+    file is a permanent opt-out. JSON configs are never rewritten.
   - CHANGED: the headless exclusion list compiled into the client plugin is now
     only a fallback for servers that define no profiles. Where a server does
     supply a profile, an Exclusions.json still holding that untouched list is

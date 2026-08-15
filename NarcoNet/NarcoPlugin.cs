@@ -38,7 +38,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private readonly IClientUIService _uiService;
     private readonly IClientConfigService _configService;
     private readonly IClientSyncService _syncService;
-    private readonly string _profileName;
+    private readonly ProfileSelection _profile;
     private readonly IClientInitializationService _initService;
     private readonly ServerModule _server;
 
@@ -73,8 +73,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
         // Resolved before the first request: the profile has to be on every call, including the
         // very first one, or the server describes this client as something it is not.
-        _profileName = _configService.ResolveProfileName();
-        _server = new ServerModule(Info.Metadata.Version, _profileName);
+        _profile = _configService.ResolveProfile();
+        _server = new ServerModule(Info.Metadata.Version, _profile.Name);
         _syncService = new ClientSyncService(Logger, _server);
         _initService = new ClientInitializationService();
     }
@@ -615,22 +615,35 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     /// </summary>
     private string DescribeProfile()
     {
-        if (_profileName.Length == 0)
+        if (_profile.Name.Length == 0)
         {
             return "Standard client (no profile)";
         }
 
-        if (string.Equals(_server.AppliedProfile, _profileName, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(_server.AppliedProfile, _profile.Name, StringComparison.OrdinalIgnoreCase))
         {
-            return $"Profile '{_profileName}'";
+            return $"Profile '{_profile.Name}'";
         }
 
-        Logger.LogWarning(
-            $"NarcoNet: this client asked to sync as profile '{_profileName}', but the server did not apply it. " +
-            "Either the profile is not defined in the server config, or the server predates profile support. " +
-            "Syncing as a standard client.");
+        if (_profile.Explicit)
+        {
+            // Someone typed this name. The server rejecting it is a mistake worth shouting about.
+            Logger.LogWarning(
+                $"NarcoNet: this client asked to sync as profile '{_profile.Name}', but the server did not apply it. " +
+                "Either the profile is not defined in the server config, or the server predates profile support. " +
+                "Syncing as a standard client.");
 
-        return $"Profile '{_profileName}' NOT applied by server — syncing as standard client";
+            return $"Profile '{_profile.Name}' NOT applied by server — syncing as standard client";
+        }
+
+        // Inferred, not chosen: a server with no profiles configured is the normal state of an
+        // install that has not adopted them, so this is information rather than a fault.
+        Logger.LogInfo(
+            $"NarcoNet: this client would sync as profile '{_profile.Name}', but the server does not define it, " +
+            "so it is syncing the same files as every other client. Add a 'profiles:' section to the server's " +
+            "config.yaml to change what this client receives.");
+
+        return $"Profile '{_profile.Name}' not configured on server — syncing as standard client";
     }
 
     /// <summary>
@@ -716,9 +729,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
         // Stated up front and unconditionally: when a container syncs the wrong file set, the first
         // question is always which profile it actually claimed to be.
-        Logger.LogInfo(_profileName.Length == 0
+        Logger.LogInfo(_profile.Name.Length == 0
             ? "NarcoNet: syncing as a standard client (no profile)."
-            : $"NarcoNet: syncing as profile '{_profileName}'.");
+            : $"NarcoNet: syncing as profile '{_profile.Name}'.");
 
         Logger.LogDebug("Requesting server version...");
         Task<string> versionTask = _server.GetNarcoNetVersion();

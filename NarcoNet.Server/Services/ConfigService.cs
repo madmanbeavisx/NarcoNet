@@ -10,6 +10,7 @@ using NarcoNet.Utilities;
 
 using SPTarkov.DI.Annotations;
 
+using YamlDotNet.RepresentationModel;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -36,7 +37,7 @@ public class ConfigService(ILogger<ConfigService> logger)
     /// <summary>Glob metacharacters, which are valid in exclusions but never in a sync path.</summary>
     private static readonly char[] GlobCharacters = ['*', '?', '[', ']', '{', '}'];
 
-    internal const string DefaultYamlConfig = """
+    private const string DefaultConfigHeader = """
                                              # ╔══════════════════════════════════════════════════════════════════════╗
                                              # ║                    NarcoNet Configuration                            ║
                                              # ║          Sync mods & plugins from SPT server to clients              ║
@@ -115,6 +116,14 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                  silent: false
                                                  restartRequired: true    # Loaded by the game — only applies after a restart
 
+                                             """;
+
+    /// <summary>
+    /// The profiles section, kept separate so it can also be appended to an existing config
+    /// that predates profiles. Splitting it here means the appended block and the shipped
+    /// template can never drift apart.
+    /// </summary>
+    internal const string DefaultProfilesSection = """
                                              # ═══════════════════════════════════════════════════════════════════════
                                              # PROFILES
                                              # ═══════════════════════════════════════════════════════════════════════
@@ -205,6 +214,9 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                      - BepInEx/plugins/acidphantasm-stattrack/
                                                      - BepInEx/plugins/InteractableExfilsAPI/
 
+                                             """;
+
+    private const string DefaultConfigExclusions = """
                                              # Exclusions prevent specific files/patterns from being synced
                                              #
                                              # Glob Pattern Examples:
@@ -327,6 +339,12 @@ public class ConfigService(ILogger<ConfigService> logger)
 
 
     /// <summary>
+    /// The config written when a server has none yet.
+    /// </summary>
+    internal const string DefaultYamlConfig =
+        DefaultConfigHeader + "\n" + DefaultProfilesSection + "\n" + DefaultConfigExclusions;
+
+    /// <summary>
     /// Load the NarcoNet configuration from file (supports YAML and JSON)
     /// </summary>
     public async Task<NarcoNetConfig> LoadConfigAsync(string modPath)
@@ -340,6 +358,8 @@ public class ConfigService(ILogger<ConfigService> logger)
             configPath = Path.Combine(modPath, "config.yaml");
             await File.WriteAllTextAsync(configPath, DefaultYamlConfig);
         }
+
+        await AddProfilesSectionIfAbsentAsync(configPath);
 
         (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
             await LoadConfigFileAsync(configPath);
@@ -365,6 +385,103 @@ public class ConfigService(ILogger<ConfigService> logger)
             Exclusions = exclusions,
             Profiles = profiles
         };
+    }
+
+    /// <summary>
+    /// Add the profiles section to a config written before profiles existed.
+    ///
+    /// Without this, the headless profile that protects a dedicated raid host would only ever reach
+    /// brand new servers — every existing one would keep sending its headless the full client mod
+    /// set until somebody read a changelog.
+    ///
+    /// Appended as text rather than edited as a YAML tree: a round-trip through the serialiser
+    /// discards every comment, and in this config the comments are the documentation. Top-level YAML
+    /// keys are order-independent, so appending a self-contained block is valid and cannot damage
+    /// anything already in the file.
+    ///
+    /// Only ever fires when the key is completely absent. Leaving a bare "profiles:" in the file is
+    /// therefore a permanent opt-out — the key exists, so there is nothing to add.
+    /// </summary>
+    private async Task AddProfilesSectionIfAbsentAsync(string configPath)
+    {
+        string extension = Path.GetExtension(configPath).ToLowerInvariant();
+        if (extension is not (".yaml" or ".yml"))
+        {
+            // Profiles are a YAML feature; never rewrite a JSON config.
+            return;
+        }
+
+        try
+        {
+            string content = await File.ReadAllTextAsync(configPath);
+
+            if (HasTopLevelKey(content, "profiles"))
+            {
+                return;
+            }
+
+            string backupPath = MakeBackup(configPath);
+
+            string separator = content.EndsWith('\n') ? "\n" : "\n\n";
+            await File.WriteAllTextAsync(configPath, content + separator + DefaultProfilesSection);
+
+            logger.LogWarning(
+                "NarcoNet: your config had no 'profiles' section, so one has been appended to '{ConfigPath}' " +
+                "(previous file saved as '{BackupPath}'). It defines a 'headless' profile, which Fika headless " +
+                "clients ask for automatically, so they stop receiving client-side mods they cannot use. Review it " +
+                "and trim the example list to match your server. If you do not want profiles at all, leave an empty " +
+                "'profiles:' key in the file and it will not be added again.",
+                configPath, backupPath);
+        }
+        catch (Exception ex)
+        {
+            // Never fatal: an unwritable config is the admin's business, and the server runs fine
+            // without profiles.
+            logger.LogWarning(ex,
+                "NarcoNet: could not add a 'profiles' section to '{ConfigPath}'. Continuing without it.", configPath);
+        }
+    }
+
+    /// <summary>
+    /// Copy the config aside before modifying it, stamped with the time so that every previous
+    /// version is kept rather than each backup overwriting the last.
+    /// </summary>
+    /// <returns>Path of the backup that was written.</returns>
+    private static string MakeBackup(string configPath)
+    {
+        // UTC, so the name matches the timestamps in the server log rather than the host's timezone.
+        // Sortable, so 'ls' shows them in order. '.bak' stays last so the usual glob still finds them.
+        string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+        string backupPath = $"{configPath}.{stamp}.bak";
+
+        // Two starts inside the same second would otherwise silently discard one of the versions.
+        var attempt = 1;
+        while (File.Exists(backupPath))
+        {
+            backupPath = $"{configPath}.{stamp}-{++attempt}.bak";
+        }
+
+        File.Copy(configPath, backupPath);
+        return backupPath;
+    }
+
+    /// <summary>
+    /// Whether the YAML document has the given key at the top level, present but empty included.
+    /// Parsed rather than pattern-matched so a commented-out or nested occurrence never counts.
+    /// </summary>
+    private static bool HasTopLevelKey(string yamlContent, string key)
+    {
+        var stream = new YamlStream();
+        stream.Load(new StringReader(yamlContent));
+
+        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root)
+        {
+            return false;
+        }
+
+        return root.Children.Keys
+            .OfType<YamlScalarNode>()
+            .Any(k => string.Equals(k.Value, key, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

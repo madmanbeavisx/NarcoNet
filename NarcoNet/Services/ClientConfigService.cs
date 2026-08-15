@@ -172,16 +172,18 @@ public class ClientConfigService : IClientConfigService
     public const string HeadlessProfileName = "headless";
 
     /// <inheritdoc/>
-    public string ResolveProfileName()
+    public ProfileSelection ResolveProfile()
     {
         // Explicit beats inferred: an admin who names a profile means it, even on a headless.
         string? fromEnvironment = Environment.GetEnvironmentVariable(ProfileEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
         {
-            return fromEnvironment!.Trim();
+            return new ProfileSelection(fromEnvironment!.Trim(), Explicit: true);
         }
 
-        return IsHeadless() ? HeadlessProfileName : string.Empty;
+        return IsHeadless()
+            ? new ProfileSelection(HeadlessProfileName, Explicit: false)
+            : new ProfileSelection(string.Empty, Explicit: false);
     }
 
     /// <inheritdoc/>
