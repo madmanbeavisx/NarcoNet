@@ -1,0 +1,65 @@
+using NarcoNet.Utilities;
+
+namespace NarcoNet.Server.Models;
+
+/// <summary>
+///     A named profile's differences from the base configuration. Profiles inherit the base sync
+///     paths and exclusions and state only what changes, so adding an exclusion for everyone does
+///     not have to be repeated in every profile.
+/// </summary>
+public sealed record ProfileOverride
+{
+    /// <summary>
+    ///     Sync paths to append. An entry whose path already exists in the base list replaces that
+    ///     entry in place, which is how a profile overrides attributes (e.g. silent for a headless).
+    /// </summary>
+    public List<SyncPath> SyncPathsToAdd { get; init; } = [];
+
+    /// <summary>Paths to drop from the inherited sync paths, matched by path string.</summary>
+    public List<string> SyncPathsToRemove { get; init; } = [];
+
+    public List<string> ExclusionsToAdd { get; init; } = [];
+
+    public List<string> ExclusionsToRemove { get; init; } = [];
+
+    public bool IsEmpty =>
+        SyncPathsToAdd.Count == 0 && SyncPathsToRemove.Count == 0 &&
+        ExclusionsToAdd.Count == 0 && ExclusionsToRemove.Count == 0;
+}
+
+/// <summary>
+///     How a client's requested profile name was resolved. Callers log on this, so an admin can
+///     tell "the headless profile was applied" from "the headless profile was silently missed".
+/// </summary>
+public enum ProfileOutcome
+{
+    /// <summary>No profile was requested; the client gets the base configuration.</summary>
+    Base,
+
+    /// <summary>The requested profile exists and its overrides were applied.</summary>
+    Applied,
+
+    /// <summary>A profile was requested but is not defined; the base configuration was served.</summary>
+    UnknownFallback
+}
+
+/// <summary>
+///     The effective configuration for one client, after applying a profile to the base lists.
+/// </summary>
+/// <param name="Name">
+///     The profile that was asked for, or empty when none was. Preserved verbatim even when
+///     unknown, so the warning can quote what the client actually sent.
+/// </param>
+/// <param name="Outcome">How the name was resolved; callers log on this.</param>
+/// <param name="SyncPaths">Effective sync paths for this client.</param>
+/// <param name="Exclusions">Effective exclusion patterns for this client.</param>
+/// <param name="UnmatchedRemovals">
+///     Entries a profile asked to remove that matched nothing. Almost always a typo, and the only
+///     way an admin finds out that a removal silently did nothing.
+/// </param>
+public sealed record ResolvedProfile(
+    string Name,
+    ProfileOutcome Outcome,
+    List<SyncPath> SyncPaths,
+    List<string> Exclusions,
+    List<string> UnmatchedRemovals);
