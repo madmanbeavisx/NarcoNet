@@ -2,6 +2,15 @@
 
 <!-- towncrier release notes start -->
 
+## [1.2.1] - 2026-08-15
+
+### Bug Fixes
+
+- Files and directories NarcoNet creates on the server — `config.yaml`, its timestamped backups and the `data/` diagnostics folder — are now group-writable (0664/0775) instead of owner-only (0644/0755). In a container the server runs as its own user, so with the old defaults an administrator could not edit the generated config from outside, even when their account shared the server's group. Where the server runs as root and `PUID`/`PGID` are set, NarcoNet also hands the files it creates to that user rather than leaving them owned by root; if it is running as root with no `PUID`/`PGID` to go on, it now says so once at startup instead of leaving unusable files behind.
+- Exclusion patterns are now matched without regard to case, and the shipped headless list has been updated for DynamicMaps' new folder name (`mpstark-dynamicmaps`). Both problems had the same symptom: a pattern naming a folder that no longer exists — or differing only in case, like the shipped `BepInEx/Plugins/NerfBotGrenades.dll` with a capital P — silently matched nothing, which is how a client-only plugin could end up synced to a headless machine. Every other path comparison in NarcoNet was already case-insensitive.
+- The known-files diagnostic dump was written next to the server executable. In a container that directory belongs to the image and is not writable by the user the server runs as, so every hash computation produced an access-denied stack trace. It now goes in `data/` inside the mod's own folder, which is writable in every deployment, and a location that cannot be written is reported once rather than on every pass. Syncing itself was never affected.
+- **The server served stale file hashes until it was restarted.** The hash cache is invalidated by the file watcher whenever something changes on disk, but the services were registered as transient, so the watcher held its own copy of the sync service and cleared a cache nobody read. Adding, updating or removing a mod on the server therefore never reached clients until the server restarted. If you have ever pushed an update and had clients not receive it, this was almost certainly why.
+
 ## [1.2.0] - 2026/08/15
 
   - ADD: sync profiles. A client can identify itself with the NARCONET_PROFILE
