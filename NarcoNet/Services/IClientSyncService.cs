@@ -11,6 +11,13 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 public interface IClientSyncService
 {
     /// <summary>
+    ///     When false (the default), removals are ignored for any sync path the server advertised as
+    ///     completely empty, since that is a server misconfiguration far more often than a genuine
+    ///     request to delete every file under the path.
+    /// </summary>
+    bool AllowFullPathWipes { get; set; }
+
+    /// <summary>
     ///     Analyzes differences between local and remote mod files
     /// </summary>
     void AnalyzeModFiles(

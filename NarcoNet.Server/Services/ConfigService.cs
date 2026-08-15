@@ -29,6 +29,13 @@ public class ConfigService(ILogger<ConfigService> logger)
     /// <summary>Name the server directory had up to SPT 4.0, before the SPT_Runtime rename.</summary>
     internal const string LegacyServerDirName = "SPT";
 
+    /// <summary>Gameroot-relative name of the game's own data directory. Only single files inside
+    /// it may be synced — see <see cref="RejectUnsafeGameDataPath"/>.</summary>
+    internal const string GameDataDirName = "EscapeFromTarkov_Data";
+
+    /// <summary>Glob metacharacters, which are valid in exclusions but never in a sync path.</summary>
+    private static readonly char[] GlobCharacters = ['*', '?', '[', ']', '{', '}'];
+
     internal const string DefaultYamlConfig = """
                                              # ╔══════════════════════════════════════════════════════════════════════╗
                                              # ║                    NarcoNet Configuration                            ║
@@ -72,6 +79,41 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                  enforced: false          # If true, client cannot opt out via local exclusions
                                                  silent: false            # If true, updates without showing UI
                                                  restartRequired: false   # If true, prompts client to restart after update
+
+                                               # ── Mods with assemblies outside BepInEx ──────────────────────────
+                                               #
+                                               # Some client mods also install .dll files into
+                                               # EscapeFromTarkov_Data/Managed. Syncing BepInEx/plugins alone
+                                               # delivers those mods HALF-INSTALLED: the plugin arrives, its
+                                               # assemblies do not, and the client fails at startup in confusing
+                                               # ways (freezes, infinite loading, no useful log output).
+                                               #
+                                               # Target such assemblies as INDIVIDUAL FILES, never the whole
+                                               # Managed folder. A folder sync path whose server-side copy is
+                                               # missing tells clients "the server has nothing here", and with
+                                               # deleteRemovedFiles they will delete their own game assemblies.
+                                               #
+                                               # BEFORE enabling any entry below, the file must exist ON THE
+                                               # SERVER at the same path relative to the game root. If your
+                                               # server does not sit inside a game install (e.g. Docker), create
+                                               # EscapeFromTarkov_Data/Managed/ next to SPT_Runtime/ and put the
+                                               # files there. Enabling an entry whose server-side file is missing
+                                               # will DELETE that file on every client that has it.
+
+                                               # DynamicMaps — needs both of these next to BepInEx/plugins/DynamicMaps.dll
+                                               - name: "(Optional) DynamicMaps — Unity.VectorGraphics"
+                                                 path: EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll
+                                                 enabled: false           # Set to true once the file exists on the server
+                                                 enforced: false
+                                                 silent: false
+                                                 restartRequired: true    # Loaded by the game — only applies after a restart
+
+                                               - name: "(Optional) DynamicMaps — Unity.InternalAPIEngineBridge.003"
+                                                 path: EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll
+                                                 enabled: false           # Set to true once the file exists on the server
+                                                 enforced: false
+                                                 silent: false
+                                                 restartRequired: true    # Loaded by the game — only applies after a restart
 
                                              # Exclusions prevent specific files/patterns from being synced
                                              #
@@ -459,8 +501,10 @@ public class ConfigService(ILogger<ConfigService> logger)
         // All paths are relative to game root
         string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
 
-        foreach (string path in syncPaths.Select(syncPath => syncPath.Path))
+        foreach (SyncPath syncPath in syncPaths)
         {
+            string path = syncPath.Path;
+
             if (string.IsNullOrEmpty(path))
                 throw new InvalidOperationException($"NarcoNet: '{configPath}' 'syncPaths' is missing 'path'. Please verify your config is correct and try again.");
 
@@ -469,6 +513,15 @@ public class ConfigService(ILogger<ConfigService> logger)
 
             if (path.Contains(".."))
                 throw new InvalidOperationException($"NarcoNet: SyncPaths must not contain '..'. Invalid path '{path}'. All paths should be relative to the game root folder.");
+
+            // Sync paths are literal paths, not patterns — only 'exclusions' are globs. A wildcard
+            // here resolves to a directory that cannot exist, so the path would silently sync
+            // nothing rather than matching anything.
+            int glob = path.IndexOfAny(GlobCharacters);
+            if (glob >= 0)
+                throw RefuseSyncPath(path, configPath,
+                    $"it contains the wildcard character '{path[glob]}', and syncPaths are literal paths rather than patterns",
+                    "List each folder or file explicitly. Wildcards are only supported in 'exclusions'.");
 
             // Resolve the full path from game root
             string fullPath = Path.GetFullPath(Path.Combine(gameRoot, path));
@@ -484,9 +537,14 @@ public class ConfigService(ILogger<ConfigService> logger)
             if (exclusions.Contains(path))
                 throw new InvalidOperationException($"NarcoNet: '{path}' has been added as a sync path and is also in the 'exclusions' array.");
 
-            // A sync path pointing at a directory that does not exist is not fatal — it is simply
-            // skipped when hashing — but it means the path silently syncs nothing, so say so loudly.
-            if (!Directory.Exists(fullPath))
+            RejectUnsafeGameDataPath(path, fullPath, configPath);
+
+            // A sync path that resolves to nothing on disk is not fatal — it is simply skipped
+            // when hashing — but it means the path silently syncs nothing, so say so loudly.
+            // Disabled paths are expected to be absent (the template ships opt-in entries for
+            // mods the admin may not have), so only warn about paths that are actually in use.
+            // A path may target a single file as well as a directory.
+            if (syncPath.Enabled && !Directory.Exists(fullPath) && !File.Exists(fullPath))
                 WarnMissingPath("syncPaths", path, gameRoot);
         }
 
@@ -496,6 +554,69 @@ public class ConfigService(ILogger<ConfigService> logger)
 
         foreach (string exclusion in exclusions.Where(IsLegacyServerDirPath))
             WarnLegacyServerDirPath("exclusions", exclusion);
+    }
+
+    /// <summary>
+    /// Refuse sync paths that would hand clients a whole game-owned directory.
+    ///
+    /// Removals are computed as "local files the server does not have" (Sync.GetRemovedFiles), so a
+    /// directory sync path whose server-side copy is missing or partial tells every client that the
+    /// rest of that directory was deleted. For a game-owned folder such as EscapeFromTarkov_Data
+    /// that means the client deletes its own engine assemblies and the install is bricked. Servers
+    /// very rarely sit inside a game install at all, so this misconfiguration is easy to make.
+    ///
+    /// Single files under EscapeFromTarkov_Data stay allowed — that is the supported way to ship a
+    /// mod's extra assemblies (see the DynamicMaps entries in the config template) and it carries no
+    /// mass-deletion surface, since the path covers exactly one file.
+    /// </summary>
+    private void RejectUnsafeGameDataPath(string path, string fullPath, string configPath)
+    {
+        string normalized = path.Replace('\\', '/').TrimEnd('/');
+
+        if (normalized is "." or "")
+            throw RefuseSyncPath(path, configPath,
+                "it targets the game root itself, which would sync your entire game install",
+                "Sync the specific folders you want to distribute, e.g. 'BepInEx/plugins'.");
+
+        if (!normalized.Equals(GameDataDirName, StringComparison.OrdinalIgnoreCase) &&
+            !normalized.StartsWith(GameDataDirName + "/", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        // A path that exists as a directory, or that does not exist and does not even look like a
+        // file, is a directory target — the dangerous shape. Anything else is a single file.
+        bool isDirectoryTarget = Directory.Exists(fullPath) ||
+                                 (!File.Exists(fullPath) && !Path.HasExtension(normalized));
+
+        if (!isDirectoryTarget)
+            return;
+
+        throw RefuseSyncPath(path, configPath,
+            "it would sync a whole game-owned directory to clients, which can delete their game files",
+            $"Target individual files instead, e.g. '{GameDataDirName}/Managed/Unity.VectorGraphics.dll'. " +
+            "See the '(Optional) DynamicMaps' entries in the config template for a working example.");
+    }
+
+    /// <summary>
+    /// Log a refused sync path as a banner before throwing. SPT treats a mod load failure as fatal,
+    /// so the server stops — the admin must be able to see which line of which file caused that
+    /// without reading a stack trace.
+    /// </summary>
+    private InvalidOperationException RefuseSyncPath(string path, string configPath, string reason, string remedy)
+    {
+        logger.LogError(
+            "\n" +
+            "╔══════════════════════════════════════════════════════════════════════╗\n" +
+            "║  NarcoNet: REFUSING TO START — UNSAFE SYNC PATH                      ║\n" +
+            "╚══════════════════════════════════════════════════════════════════════╝\n" +
+            "  Offending sync path : {Path}\n" +
+            "  Config file         : {ConfigFile}\n" +
+            "  Why                 : {Reason}.\n" +
+            "  Fix                 : {Remedy}\n" +
+            "  The server will not start until this sync path is removed or corrected.\n",
+            path, configPath, reason, remedy);
+
+        return new InvalidOperationException(
+            $"NarcoNet: refusing to start — sync path '{path}' in '{configPath}' is unsafe: {reason}. {remedy}");
     }
 
     /// <summary>

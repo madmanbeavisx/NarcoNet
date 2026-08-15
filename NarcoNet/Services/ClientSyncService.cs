@@ -11,6 +11,50 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 /// </summary>
 public class ClientSyncService(ManualLogSource logger, ServerModule serverModule) : IClientSyncService
 {
+    /// <summary>
+    ///     Set by the plugin from the "Allow Full Path Wipes" config entry. Off by default: a server
+    ///     that advertises nothing for a sync path is almost always misconfigured, and obeying it
+    ///     would delete every local file under that path.
+    /// </summary>
+    public bool AllowFullPathWipes { get; set; }
+
+    /// <summary>
+    ///     Drop removals for sync paths the server advertised as completely empty, so a server-side
+    ///     misconfiguration cannot wipe the client. See <see cref="Sync.FindFullWipes"/>.
+    /// </summary>
+    private void GuardAgainstFullWipes(
+        List<SyncPath> enabledSyncPaths,
+        SyncPathModFiles localModFiles,
+        SyncPathModFiles remoteModFiles,
+        SyncPathFileList removedFiles)
+    {
+        Dictionary<string, int> wipes = Sync.FindFullWipes(enabledSyncPaths, localModFiles, remoteModFiles, removedFiles);
+        if (wipes.Count == 0)
+        {
+            return;
+        }
+
+        foreach (KeyValuePair<string, int> wipe in wipes)
+        {
+            if (AllowFullPathWipes)
+            {
+                logger.LogWarning(
+                    $"NarcoNet: the server lists no files at all under '{wipe.Key}', which would delete all " +
+                    $"{wipe.Value} local file(s) there. Proceeding because 'Allow Full Path Wipes' is enabled.");
+                continue;
+            }
+
+            logger.LogError(
+                $"NarcoNet: REFUSING TO DELETE {wipe.Value} file(s) under '{wipe.Key}'. The server lists no " +
+                "files at all for this sync path, which normally means the path is missing or misconfigured " +
+                "on the server rather than that every file was deleted. Nothing under this path will be " +
+                "removed. Ask your server admin to check the path, or set 'Allow Full Path Wipes' in the " +
+                "NarcoNet config if the deletion really is intended.");
+
+            removedFiles[wipe.Key] = [];
+        }
+    }
+
     /// <inheritdoc/>
     public void AnalyzeModFiles(
         SyncPathModFiles localModFiles,
@@ -34,6 +78,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             out removedFiles,
             out createdDirectories
         );
+
+        GuardAgainstFullWipes(enabledSyncPaths, localModFiles, remoteModFiles, removedFiles);
 
         int addedCount = addedFiles.SelectMany(path => path.Value).Count();
         int updatedCount = updatedFiles.SelectMany(path => path.Value).Count();

@@ -39,20 +39,24 @@ public class SyncService
     }
 
     /// <summary>
-    ///     Get all files in a directory recursively, respecting exclusions
+    ///     Get all files in a directory recursively, respecting exclusions.
+    ///     A sync path may also target a single file, in which case that file is returned as-is —
+    ///     this is how mods with assemblies outside BepInEx (e.g. EscapeFromTarkov_Data/Managed)
+    ///     are synced without exposing the whole directory. Matches the client (Sync.GetFilesInDirectory).
     /// </summary>
-    private async Task<List<string>> GetFilesInDirectoryAsync(string baseDir, string dir, NarcoNetConfig config)
+    internal async Task<List<string>> GetFilesInDirectoryAsync(string baseDir, string dir, NarcoNetConfig config)
     {
-        if (!Directory.Exists(dir))
-        {
-            _logger.LogWarning("Directory '{Dir}' does not exist", dir);
-            return [];
-        }
-
-        FileInfo fileInfo = new(dir);
-        if (fileInfo.Attributes.HasFlag(FileAttributes.Normal) || File.Exists(dir))
+        // Single-file target — must be checked before the directory guard, which would
+        // otherwise reject every file path before we get here.
+        if (File.Exists(dir))
         {
             return [dir];
+        }
+
+        if (!Directory.Exists(dir))
+        {
+            _logger.LogWarning("Sync path '{Dir}' does not exist", dir);
+            return [];
         }
 
         List<string> files =

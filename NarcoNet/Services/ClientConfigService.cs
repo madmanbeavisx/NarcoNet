@@ -60,6 +60,7 @@ public class ClientConfigService : IClientConfigService
     ];
 
     private ConfigEntry<bool>? _deleteRemovedFiles;
+    private ConfigEntry<bool>? _allowFullPathWipes;
     private ConfigEntry<bool>? _autoCloseDiagnostic;
     private Dictionary<string, ConfigEntry<bool>>? _syncPathToggles;
     private List<SyncPath>? _syncPaths;
@@ -67,6 +68,10 @@ public class ClientConfigService : IClientConfigService
     /// <inheritdoc/>
     public ConfigEntry<bool> DeleteRemovedFiles =>
         _deleteRemovedFiles ?? throw new InvalidOperationException("Configuration not initialized");
+
+    /// <inheritdoc/>
+    public ConfigEntry<bool> AllowFullPathWipes =>
+        _allowFullPathWipes ?? throw new InvalidOperationException("Configuration not initialized");
 
     /// <inheritdoc/>
     public ConfigEntry<bool> AutoCloseDiagnostic =>
@@ -107,6 +112,15 @@ public class ClientConfigService : IClientConfigService
             "Should the mod delete files that have been removed from the server?"
         );
 
+        var allowFullPathWipes = config.Bind(
+            "General",
+            "Allow Full Path Wipes",
+            false,
+            "Allow the server to delete EVERY file under a sync path when it advertises no files "
+            + "there at all. This normally means the path is missing or misconfigured on the server, "
+            + "so NarcoNet refuses it by default. Only enable if you know such a deletion is intended."
+        );
+
         var autoCloseDiagnostic = config.Bind(
             "General",
             "Auto-Close Diagnostic Window",
@@ -133,6 +147,7 @@ public class ClientConfigService : IClientConfigService
         // Assign all fields only after everything succeeds
         _syncPaths = syncPaths;
         _deleteRemovedFiles = deleteRemovedFiles;
+        _allowFullPathWipes = allowFullPathWipes;
         _autoCloseDiagnostic = autoCloseDiagnostic;
         _syncPathToggles = syncPathToggles;
     }

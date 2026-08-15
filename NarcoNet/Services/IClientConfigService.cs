@@ -14,6 +14,12 @@ public interface IClientConfigService
     ConfigEntry<bool> DeleteRemovedFiles { get; }
 
     /// <summary>
+    ///     Gets the configuration entry allowing a sync path to be wiped entirely when the server
+    ///     advertises no files for it. Off by default — see ClientSyncService.AllowFullPathWipes.
+    /// </summary>
+    ConfigEntry<bool> AllowFullPathWipes { get; }
+
+    /// <summary>
     ///     Gets the configuration entry for auto-closing the diagnostic window after sync
     /// </summary>
     ConfigEntry<bool> AutoCloseDiagnostic { get; }

@@ -81,6 +81,50 @@ public static class Sync
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
     }
 
+    /// <summary>
+    ///     Find sync paths where the server advertised nothing at all while we hold files locally.
+    ///     Removals are "local files the server does not have", so such a path asks us to delete
+    ///     every file under it — which is what a missing or misconfigured sync path on the server
+    ///     looks like, not a deliberate cleanup. For a path rooted in game-owned data that would
+    ///     brick the install, so the caller drops these removals unless the user opts in.
+    /// </summary>
+    /// <returns>Paths whose removals should be suppressed, with the file count that was spared.</returns>
+    public static Dictionary<string, int> FindFullWipes(
+        List<SyncPath> syncPaths,
+        SyncPathModFiles localModFiles,
+        SyncPathModFiles remoteModFiles,
+        SyncPathFileList removedFiles
+    )
+    {
+        var wipes = new Dictionary<string, int>();
+
+        foreach (SyncPath syncPath in syncPaths)
+        {
+            if (!removedFiles.TryGetValue(syncPath.Path, out List<string>? removals) || removals.Count == 0)
+            {
+                continue;
+            }
+
+            // Only a *complete* absence server-side is treated as suspicious. A server that still
+            // advertises some files under the path is doing a normal, partial cleanup.
+            if (remoteModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? remotePathFiles)
+                && remotePathFiles.Count > 0)
+            {
+                continue;
+            }
+
+            if (!localModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? localPathFiles)
+                || localPathFiles.Count == 0)
+            {
+                continue;
+            }
+
+            wipes[syncPath.Path] = removals.Count;
+        }
+
+        return wipes;
+    }
+
     public static SyncPathFileList GetCreatedDirectories(
         string basePath,
         List<SyncPath> syncPaths,

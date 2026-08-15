@@ -84,4 +84,38 @@ public class ConfigServiceTests
         Assert.Contains(syncPaths, sp => sp.Path == $"{ConfigService.ServerDirName}/user/mods");
         Assert.Contains(exclusions, e => e.StartsWith($"{ConfigService.ServerDirName}/user/mods", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll")]
+    [InlineData("EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll")]
+    public void DefaultYamlConfig_Ships_DynamicMaps_Managed_Targets_Disabled(string expectedPath)
+    {
+        (List<SyncPath> syncPaths, _) =
+            _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
+
+        SyncPath entry = Assert.Single(syncPaths, sp => sp.Path == expectedPath);
+
+        // Must ship disabled: the file only exists on servers whose admin put it there, and an
+        // enabled path with no server-side file makes clients delete their own copy.
+        Assert.False(entry.Enabled);
+
+        // The game loads these assemblies, so they can only be swapped in across a restart.
+        Assert.True(entry.RestartRequired);
+
+        // Never enforced by default — the admin opts in, the client keeps the ability to opt out.
+        Assert.False(entry.Enforced);
+    }
+
+    [Fact]
+    public void DefaultYamlConfig_Never_Targets_The_Managed_Directory_Itself()
+    {
+        (List<SyncPath> syncPaths, _) =
+            _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
+
+        // Syncing the whole Managed folder against a server that lacks it reports "no files
+        // here" to clients, which with deleteRemovedFiles wipes the game's own assemblies.
+        Assert.DoesNotContain(syncPaths, sp =>
+            sp.Path.TrimEnd('/').Equals("EscapeFromTarkov_Data/Managed", StringComparison.OrdinalIgnoreCase) ||
+            sp.Path.TrimEnd('/').Equals("EscapeFromTarkov_Data", StringComparison.OrdinalIgnoreCase));
+    }
 }

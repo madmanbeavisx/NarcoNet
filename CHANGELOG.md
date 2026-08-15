@@ -12,9 +12,42 @@
   - CHANGED: configs carried over from SPT 4.0 are NOT supported and not
     rewritten automatically.
     Update your "SPT/..." paths to "SPT_Runtime/..." by hand.
-  - ADD: at startup the server now warns for every sync path that does not
-    exist under the game root, and names the SPT_Runtime rename explicitly when
-    that is the cause (including for exclusions still rooted at "SPT/").
+  - ADD: at startup the server now warns for every *enabled* sync path that does
+    not exist under the game root, and names the SPT_Runtime rename explicitly
+    when that is the cause (including for exclusions still rooted at "SPT/").
+  - FIX: a sync path targeting a single file never synced anything. The server
+    checked for a directory first and bailed out before it ever looked for a
+    file, so the single-file branch was unreachable. The client, the file
+    watcher and the download handler all supported single files already.
+  - ADD: the config template now ships (disabled) sync paths for the two
+    assemblies DynamicMaps installs into EscapeFromTarkov_Data/Managed. Mods
+    with files outside BepInEx were previously delivered half-installed —
+    plugin without its assemblies — which makes clients fail at startup in
+    confusing ways. Enable them once the same files exist on the server.
+  - FIX: an update the player accepted could be downloaded and then silently
+    thrown away. Restart-required files are staged in PendingUpdates/ and were
+    only applied when the player clicked "restart"; closing the game instead
+    left them staged, and the next start DELETED them. The client stayed out of
+    sync, was prompted again, and could end up stuck before the main menu. They
+    are now applied on the next start instead of discarded, with the queued
+    directory creations and deletions recorded alongside so nothing is lost.
+  - FIX: NarcoNet no longer waits forever for the game UI. If another plugin
+    fails during startup the UI may never appear; NarcoNet used to hang there
+    silently, which players reported as the game freezing. It now gives up after
+    five minutes and says what most likely went wrong.
+  - FIX: the leftover-file cleanup scanned the ENTIRE game install recursively,
+    on the main thread, before anything else ran. Renamed files only ever exist
+    inside sync paths, so it now sweeps just those.
+  - ADD: the client refuses to delete every file under a sync path when the
+    server advertises no files for it at all — normally a misconfigured server
+    rather than a real deletion. Override with "Allow Full Path Wipes".
+  - ADD: wildcards in 'syncPaths' are now rejected with an explanation. They
+    never worked (only 'exclusions' are patterns) and silently synced nothing.
+  - ADD: syncing a whole game-owned directory is now refused outright.
+    "EscapeFromTarkov_Data", any directory inside it, and the game root itself
+    are rejected with an error naming the single-file alternative. Removals are
+    computed as "local files the server does not have", so such a path told
+    every client to delete its own game assemblies.
   - CHANGED: the server mod now targets .NET 10 (SPT 4.1 runtime), as do the
     net-core side of NarcoNet.Utilities and the test project
   - CHANGED: server mod metadata now implements IModMetadata (the

@@ -27,6 +27,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     // Static paths
     private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.DataDirectoryName);
     private static readonly string PendingUpdatesDir = Path.Combine(NarcoNetDir, NarcoNetConstants.PendingUpdatesDirectoryName);
+    // Kept beside PendingUpdates/ rather than inside it — the staging directory is a literal mirror
+    // of the game root and everything in it gets copied out verbatim.
+    private static readonly string PendingManifestPath = Path.Combine(NarcoNetDir, "PendingUpdates.json");
     private static readonly string LocalHashesPath = Path.Combine(NarcoNetDir, "LocalHashes.json");
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
     public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(NarcoNetConstants.ProductName);
@@ -52,6 +55,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private volatile bool _pluginFinished;
     private CancellationTokenSource _cts = new();
     private const string NarcoNetOldExtension = ".narconet_old";
+
+    /// <summary>
+    ///     How long to wait for the game's own UI before giving up. Generous — slow machines and big
+    ///     mod lists take a while — but finite, so a broken plugin cannot hang NarcoNet forever.
+    /// </summary>
+    private const float GameUiWaitTimeoutSeconds = 300f;
 
     /// <summary>
     ///     Constructor - initializes services
@@ -328,16 +337,22 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 if (NoRestartMode)
                 {
                     // No restart-required files changed — updates were applied immediately.
-                    if (Directory.Exists(PendingUpdatesDir))
-                    {
-                        Directory.Delete(PendingUpdatesDir, true);
-                    }
+                    ClearPendingUpdates();
                     _pluginFinished = true;
                 }
                 else
                 {
+                    // Record what still has to happen BEFORE handing control to the player. If they
+                    // close the game instead of clicking restart, the next start replays this.
+                    PendingUpdateManifest manifest = BuildPendingManifest(effectiveRemovedFiles);
+                    WritePendingManifest(manifest);
+
                     if (!_configService.IsHeadless())
-                        _uiService.ShowRestartWindow(() => ApplyPendingUpdatesInProcess(effectiveRemovedFiles));
+                        _uiService.ShowRestartWindow(() =>
+                        {
+                            ApplyPendingUpdates(manifest);
+                            Application.Quit();
+                        });
                     else
                         ApplyPendingUpdatesInProcess(effectiveRemovedFiles);
                 }
@@ -362,10 +377,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         _uiService.HideProgressWindow();
         _cts.Cancel();
 
-        if (Directory.Exists(PendingUpdatesDir))
-        {
-            Directory.Delete(PendingUpdatesDir, true);
-        }
+        // Cancelled by the player, so there is nothing to resume later.
+        ClearPendingUpdates();
 
         _pluginFinished = true;
         await Task.CompletedTask;
@@ -378,6 +391,77 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     ///     for locked DLLs.
     /// </summary>
     private void ApplyPendingUpdatesInProcess(SyncPathFileList effectiveRemovedFiles)
+    {
+        ApplyPendingUpdates(BuildPendingManifest(effectiveRemovedFiles));
+        Application.Quit();
+    }
+
+    /// <summary>
+    ///     Flatten the restart-required directory creations and deletions into a manifest, applying
+    ///     the RestartRequired / DeleteRemovedFiles / Enforced rules once, here. The result needs no
+    ///     server data, so it can be replayed at startup by a later session.
+    /// </summary>
+    private PendingUpdateManifest BuildPendingManifest(SyncPathFileList effectiveRemovedFiles)
+    {
+        List<string> directories = EnabledSyncPaths
+            .Where(sp => sp.RestartRequired)
+            .SelectMany(sp => _createdDirectories.TryGetValue(sp.Path, out List<string>? dirs) ? dirs : [])
+            .ToList();
+
+        List<string> removals = EnabledSyncPaths
+            .Where(sp => sp.RestartRequired && (_configService.DeleteRemovedFiles.Value || sp.Enforced))
+            .SelectMany(sp => effectiveRemovedFiles.TryGetValue(sp.Path, out List<string>? files) ? files : [])
+            .ToList();
+
+        return new PendingUpdateManifest { DirectoriesToCreate = directories, FilesToRemove = removals };
+    }
+
+    /// <summary>
+    ///     Persist the manifest for a staged update. Called as soon as the download completes, not
+    ///     when the player clicks restart — the whole point is that it outlives this session.
+    /// </summary>
+    private static void WritePendingManifest(PendingUpdateManifest manifest)
+    {
+        try
+        {
+            VFS.WriteTextFile(PendingManifestPath, Json.Serialize(manifest));
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"Failed to record pending update manifest: {ex.Message}. " +
+                            "Staged files will still be applied, but queued deletions may be lost.");
+        }
+    }
+
+    /// <summary>
+    ///     Read the manifest for a previously staged update. A missing or unreadable manifest is not
+    ///     fatal: the staged files are still applied, we just cannot replay deletions.
+    /// </summary>
+    private static PendingUpdateManifest ReadPendingManifest()
+    {
+        try
+        {
+            if (File.Exists(PendingManifestPath))
+            {
+                return Json.Deserialize<PendingUpdateManifest>(File.ReadAllText(PendingManifestPath))
+                       ?? new PendingUpdateManifest();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"Could not read pending update manifest: {ex.Message}. " +
+                              "Staged files will be applied without replaying queued deletions.");
+        }
+
+        return new PendingUpdateManifest();
+    }
+
+    /// <summary>
+    ///     Apply a staged restart-required update: copy the staged mirror over the game root, create
+    ///     queued directories and remove queued files, using the rename-then-copy fallback for files
+    ///     the running process still has mapped. Clears the staging area only once that succeeds.
+    /// </summary>
+    private void ApplyPendingUpdates(PendingUpdateManifest manifest)
     {
         Logger.LogInfo("Applying restart-required updates in-process...");
 
@@ -412,69 +496,54 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
             }
 
-            // Create directories (restart-required paths only)
-            foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.RestartRequired))
+            foreach (string dir in manifest.DirectoriesToCreate)
             {
-                foreach (string dir in _createdDirectories[syncPath.Path])
+                try
                 {
-                    try
-                    {
-                        string fullPath = Path.Combine(gameRoot, dir);
-                        Directory.CreateDirectory(fullPath);
-                        Logger.LogInfo($"Created directory: {dir}");
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogError($"Failed to create directory '{dir}': {ex.Message}");
-                    }
+                    Directory.CreateDirectory(Path.Combine(gameRoot, dir));
+                    Logger.LogInfo($"Created directory: {dir}");
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError($"Failed to create directory '{dir}': {ex.Message}");
                 }
             }
 
-            // Delete files (restart-required paths, respecting DeleteRemovedFiles/Enforced)
-            foreach (SyncPath syncPath in EnabledSyncPaths.Where(sp => sp.RestartRequired))
+            foreach (string file in manifest.FilesToRemove)
             {
-                if (!(_configService.DeleteRemovedFiles.Value || syncPath.Enforced))
-                    continue;
-
-                if (!effectiveRemovedFiles.TryGetValue(syncPath.Path, out var removeFiles))
-                    continue;
-
-                foreach (string file in removeFiles)
+                try
                 {
-                    try
+                    string fullPath = Path.Combine(gameRoot, file);
+                    if (File.Exists(fullPath))
                     {
-                        string fullPath = Path.Combine(gameRoot, file);
-                        if (File.Exists(fullPath))
+                        try
                         {
-                            try
-                            {
-                                File.Delete(fullPath);
-                            }
-                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                            {
-                                string backup = fullPath + NarcoNetOldExtension;
-                                if (File.Exists(backup)) File.Delete(backup);
-                                File.Move(fullPath, backup);
-                                Logger.LogInfo($"Renamed locked file for deletion: {file}");
-                            }
-                            Logger.LogInfo($"Deleted: {file}");
+                            File.Delete(fullPath);
                         }
-                        else if (Directory.Exists(fullPath))
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
-                            Directory.Delete(fullPath, true);
-                            Logger.LogInfo($"Deleted directory: {file}");
+                            string backup = fullPath + NarcoNetOldExtension;
+                            if (File.Exists(backup)) File.Delete(backup);
+                            File.Move(fullPath, backup);
+                            Logger.LogInfo($"Renamed locked file for deletion: {file}");
                         }
+                        Logger.LogInfo($"Deleted: {file}");
                     }
-                    catch (Exception ex)
+                    else if (Directory.Exists(fullPath))
                     {
-                        Logger.LogError($"Failed to delete '{file}': {ex.Message}");
+                        Directory.Delete(fullPath, true);
+                        Logger.LogInfo($"Deleted directory: {file}");
                     }
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError($"Failed to delete '{file}': {ex.Message}");
                 }
             }
 
-            // Clean up
-            if (Directory.Exists(PendingUpdatesDir))
-                Directory.Delete(PendingUpdatesDir, true);
+            // Only now that everything landed is it safe to drop the staging area. Clearing it
+            // earlier is what used to lose accepted updates.
+            ClearPendingUpdates();
 
             Logger.LogInfo("Restart-required updates applied successfully. Exiting for restart.");
         }
@@ -482,9 +551,56 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         {
             Logger.LogError($"Failed to apply pending updates in-process: {ex.Message}");
             Logger.LogError($"Stack trace: {ex.StackTrace}");
+            Logger.LogError("The staged update has been kept and will be retried on the next start.");
+        }
+    }
+
+    /// <summary>
+    ///     Discard the staging area and its manifest, after the update has been applied or cancelled.
+    /// </summary>
+    private static void ClearPendingUpdates()
+    {
+        if (Directory.Exists(PendingUpdatesDir))
+            Directory.Delete(PendingUpdatesDir, true);
+
+        if (File.Exists(PendingManifestPath))
+            File.Delete(PendingManifestPath);
+    }
+
+    /// <summary>
+    ///     Apply an update that was staged by a previous session but never applied — the player
+    ///     closed the game instead of clicking "restart", or it crashed. Previously this directory
+    ///     was deleted at startup, silently throwing away an update the player had already accepted
+    ///     and downloaded, leaving the client permanently out of sync.
+    /// </summary>
+    /// <returns>True if an update was applied and the game must now restart.</returns>
+    private bool ResumePendingUpdates()
+    {
+        if (!Directory.Exists(PendingUpdatesDir))
+        {
+            // A manifest with no staged files is leftover state; drop it.
+            if (File.Exists(PendingManifestPath)) File.Delete(PendingManifestPath);
+            return false;
         }
 
-        Application.Quit();
+        PendingUpdateManifest manifest = ReadPendingManifest();
+        int stagedFiles = Directory.EnumerateFiles(PendingUpdatesDir, "*", SearchOption.AllDirectories).Count();
+
+        if (stagedFiles == 0 && manifest.IsEmpty)
+        {
+            ClearPendingUpdates();
+            return false;
+        }
+
+        Logger.LogWarning(
+            $"Found an update from a previous session that was accepted but never applied " +
+            $"({stagedFiles} file(s) staged, {manifest.FilesToRemove.Count} queued for removal). " +
+            "Applying it now — the game will need to restart.");
+
+        ApplyPendingUpdates(manifest);
+
+        // The staging area is only cleared on success, so its absence means the apply worked.
+        return !Directory.Exists(PendingUpdatesDir);
     }
 
     /// <summary>
@@ -493,27 +609,45 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     ///     out of the way and copied the new version. Now that the process restarted,
     ///     the old files are no longer mapped and can be deleted.
     /// </summary>
-    private static void CleanupRenamedFiles()
+    /// <param name="roots">
+    ///     Gameroot-relative directories to sweep. Renames only ever happen inside sync paths, so
+    ///     scanning the whole install was both unnecessary and slow: a full recursive walk of a 40+ GB
+    ///     Tarkov folder ran on the main thread before the first yield, stalling startup for seconds.
+    /// </param>
+    private static void CleanupRenamedFiles(IEnumerable<string> roots)
     {
-        try
+        string gameRoot = Directory.GetCurrentDirectory();
+
+        foreach (string root in roots)
         {
-            string gameRoot = Directory.GetCurrentDirectory();
-            foreach (string file in Directory.EnumerateFiles(gameRoot, "*" + NarcoNetOldExtension, SearchOption.AllDirectories))
+            string fullRoot = Path.Combine(gameRoot, root);
+
+            try
             {
-                try
+                // A sync path may target a single file; its rename lands beside it.
+                string searchDir = Directory.Exists(fullRoot) ? fullRoot : Path.GetDirectoryName(fullRoot) ?? string.Empty;
+                if (string.IsNullOrEmpty(searchDir) || !Directory.Exists(searchDir))
                 {
-                    File.Delete(file);
-                    Logger.LogDebug($"Cleaned up old file: {file}");
+                    continue;
                 }
-                catch (Exception ex)
+
+                foreach (string file in Directory.EnumerateFiles(searchDir, "*" + NarcoNetOldExtension, SearchOption.AllDirectories))
                 {
-                    Logger.LogWarning($"Could not delete {file}: {ex.Message}");
+                    try
+                    {
+                        File.Delete(file);
+                        Logger.LogDebug($"Cleaned up old file: {file}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Logger.LogWarning($"Could not delete {file}: {ex.Message}");
+                    }
                 }
             }
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning($"Error during old file cleanup: {ex.Message}");
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"Error during old file cleanup under '{root}': {ex.Message}");
+            }
         }
     }
 
@@ -524,20 +658,30 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     {
         _cts = new CancellationTokenSource();
 
-        // Clean up .narconet_old files left over from rename-then-copy updates
-        CleanupRenamedFiles();
-
-        if (Directory.Exists(PendingUpdatesDir))
+        // Resume — never discard — an update a previous session downloaded but never applied.
+        bool resumed;
+        try
         {
-            Logger.LogWarning("Cleaning up stale pending updates from previous session.");
-            try
+            resumed = ResumePendingUpdates();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError($"Failed to resume pending updates: {ex.Message}. Staged files are kept for the next start.");
+            resumed = false;
+        }
+
+        if (resumed)
+        {
+            if (_configService.IsHeadless())
             {
-                Directory.Delete(PendingUpdatesDir, true);
+                Logger.LogWarning("Pending update applied — restarting.");
+                Application.Quit();
+                yield break;
             }
-            catch (Exception ex)
-            {
-                Logger.LogWarning($"Failed to clean up pending updates directory: {ex.Message}");
-            }
+
+            _uiService.ShowRestartWindow(Application.Quit);
+            _pluginFinished = true;
+            yield break;
         }
 
         Logger.LogDebug("Requesting server version...");
@@ -600,6 +744,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         try
         {
             _configService.Initialize(Config, syncPaths);
+            _syncService.AllowFullPathWipes = _configService.AllowFullPathWipes.Value;
+
+            // Now that the sync paths are known, drop any .narconet_old files left by a previous
+            // rename-then-copy update. Must happen before local hashing so they are never compared.
+            CleanupRenamedFiles(syncPaths.Select(sp => sp.Path));
         }
         catch (Exception e)
         {
@@ -646,7 +795,26 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
 
         Logger.LogDebug("Waiting for UI to initialize...");
-        yield return new WaitUntil(() => Singleton<CommonUI>.Instantiated);
+        {
+            // Bounded: if another plugin fails during startup the game UI may never come up, and an
+            // unbounded WaitUntil here left NarcoNet hanging silently forever — which users report
+            // as "the game froze", with nothing in the log to explain it.
+            float uiDeadline = Time.realtimeSinceStartup + GameUiWaitTimeoutSeconds;
+            yield return new WaitUntil(() =>
+                Singleton<CommonUI>.Instantiated || Time.realtimeSinceStartup > uiDeadline);
+
+            if (!Singleton<CommonUI>.Instantiated)
+            {
+                Logger.LogError(
+                    $"The game UI did not initialise within {GameUiWaitTimeoutSeconds:F0} seconds, so NarcoNet " +
+                    "cannot show its sync windows and is stopping. This is normally caused by another plugin " +
+                    "failing during startup — check the entries above this one in the log.");
+                Chainloader.DependencyErrors.Add(
+                    $"{Info.Metadata.Name} stopped because the game UI never initialised — another plugin most likely failed to load.");
+                _pluginFinished = true;
+                yield break;
+            }
+        }
 
         Logger.LogDebug("Hashing local files...");
         if (exclusions == null)
