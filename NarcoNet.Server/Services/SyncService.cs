@@ -350,7 +350,12 @@ public class SyncService
             string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
             string suffix = profileKey == "(base)" ? "" : $"_{profileKey}";
             string dumpDirectory = DiagnosticsDirectory ?? Directory.GetCurrentDirectory();
+            bool created = !Directory.Exists(dumpDirectory);
             Directory.CreateDirectory(dumpDirectory);
+            if (created)
+            {
+                CreatedFileAccess.Apply(dumpDirectory, _logger, isDirectory: true);
+            }
             string dumpPath = Path.Combine(dumpDirectory, $"NarcoNet_KnownFiles{suffix}.txt");
             var sb = new StringBuilder();
             sb.AppendLine($"# NarcoNet Server — Known Files Dump");
@@ -385,6 +390,7 @@ public class SyncService
             sb.AppendLine($"# Total: {totalFiles} entries across {hashes.Count} sync paths");
 
             File.WriteAllText(dumpPath, sb.ToString());
+            CreatedFileAccess.Apply(dumpPath, _logger);
             _logger.LogInformation("Wrote known files dump to {Path} ({Count} entries)", dumpPath, totalFiles);
         }
         catch (Exception ex)

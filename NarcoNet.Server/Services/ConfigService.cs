@@ -6,6 +6,7 @@ using JetBrains.Annotations;
 using Microsoft.Extensions.Logging;
 
 using NarcoNet.Server.Models;
+using NarcoNet.Server.Utilities;
 using NarcoNet.Utilities;
 
 using SPTarkov.DI.Annotations;
@@ -365,6 +366,7 @@ public class ConfigService(ILogger<ConfigService> logger)
             // Create default YAML config
             configPath = Path.Combine(modPath, "config.yaml");
             await File.WriteAllTextAsync(configPath, DefaultYamlConfig);
+            CreatedFileAccess.Apply(configPath, logger);
         }
 
         await AddProfilesSectionIfAbsentAsync(configPath);
@@ -429,6 +431,7 @@ public class ConfigService(ILogger<ConfigService> logger)
             }
 
             string backupPath = MakeBackup(configPath);
+            CreatedFileAccess.Apply(backupPath, logger);
 
             string separator = content.EndsWith('\n') ? "\n" : "\n\n";
             await File.WriteAllTextAsync(configPath, content + separator + DefaultProfilesSection);
