@@ -25,7 +25,8 @@ public class ClientConfigService : IClientConfigService
         "BepInEx/plugins/ContinuousHealing.dll",
         "BepInEx/plugins/Deminvincibility.dll",
         "BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll",
-        "BepInEx/plugins/DynamicMaps",
+        "BepInEx/plugins/mpstark-dynamicmaps",
+        "BepInEx/plugins/DynamicMaps",          // pre-rename folder name
         "BepInEx/plugins/flir.*",
         "BepInEx/plugins/dvize.GTFO",
         "BepInEx/plugins/flir.IncreaseLookDirection/",

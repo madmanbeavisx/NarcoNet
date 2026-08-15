@@ -101,7 +101,7 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                # files there. Enabling an entry whose server-side file is missing
                                                # will DELETE that file on every client that has it.
 
-                                               # DynamicMaps — needs both of these next to BepInEx/plugins/DynamicMaps.dll
+                                               # DynamicMaps — needs both of these alongside BepInEx/plugins/mpstark-dynamicmaps/
                                                - name: "(Optional) DynamicMaps — Unity.VectorGraphics"
                                                  path: EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll
                                                  enabled: false           # Set to true once the file exists on the server
@@ -170,6 +170,12 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                      # visual and quality-of-life plugins. This list comes from a real
                                                      # server and is only a starting point — trim it, or add to it, to
                                                      # match the mods you actually run.
+                                                     #
+                                                     # Check these against your own BepInEx/plugins from time to time.
+                                                     # Mod authors rename folders — DynamicMaps became
+                                                     # 'mpstark-dynamicmaps' — and an entry naming a folder that no
+                                                     # longer exists silently excludes nothing, which is how a client
+                                                     # plugin ends up on a headless. Case does not matter; the name does.
                                                      - BepInEx/plugins/AirFilterQOLClientMod.dll
                                                      - BepInEx/plugins/AllQuestsCheckmarks/
                                                      - BepInEx/plugins/AmandsSense/
@@ -182,7 +188,9 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                      - BepInEx/plugins/ContinuousHealing.dll
                                                      - BepInEx/plugins/Deminvincibility.dll
                                                      - BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll
-                                                     - BepInEx/plugins/DynamicMaps
+                                                     - BepInEx/plugins/mpstark-dynamicmaps
+                                                     - BepInEx/plugins/DynamicMaps          # pre-rename folder name
+                                                     - SPT_Runtime/user/mods/mpstark-dynamicmaps   # only matters if you sync server mods
                                                      - BepInEx/plugins/flir.*
                                                      - BepInEx/plugins/dvize.GTFO
                                                      - BepInEx/plugins/flir.IncreaseLookDirection/

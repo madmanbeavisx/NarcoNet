@@ -40,15 +40,24 @@ public static class Glob
         return $"(({string.Join(")|(", Array.ConvertAll(globs, Replace))}))";
     }
 
+    /// <summary>
+    ///     Patterns match without regard to case. Everywhere else NarcoNet compares paths with
+    ///     OrdinalIgnoreCase, mirroring the case-insensitive filesystem the game runs on, and a
+    ///     pattern that fails only on case looks identical to one that works — it just silently
+    ///     excludes nothing. The shipped headless list contained 'BepInEx/Plugins/...' with a capital
+    ///     P and had therefore never matched anything.
+    /// </summary>
+    private const RegexOptions Options = RegexOptions.Compiled | RegexOptions.IgnoreCase;
+
     public static Regex Create(object glob)
     {
         string pattern = glob is string[] globArray ? Join(globArray) : Replace((string)glob);
-        return new Regex($"^{pattern}$", RegexOptions.Compiled);
+        return new Regex($"^{pattern}$", Options);
     }
 
     public static Regex CreateNoEnd(object glob)
     {
         string pattern = glob is string[] globArray ? Join(globArray) : Replace((string)glob);
-        return new Regex($"^{pattern}", RegexOptions.Compiled);
+        return new Regex($"^{pattern}", Options);
     }
 }
