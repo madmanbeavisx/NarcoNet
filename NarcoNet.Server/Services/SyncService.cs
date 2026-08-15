@@ -21,7 +21,18 @@ public class SyncService
     private readonly SemaphoreSlim _limiter = new(1024, 1024);
     private readonly SemaphoreSlim _hashCacheLock = new(1, 1);
     private readonly ILogger<SyncService> _logger;
-    private volatile Dictionary<string, Dictionary<string, ModFile>>? _hashCache;
+    /// <summary>
+    ///     Hashes cached per profile. Two profiles may share a sync path but exclude different files
+    ///     inside it, so a single shared cache would serve one client the other's file list. Each
+    ///     entry also records which sync paths it covers: a client asking for a path the cached entry
+    ///     was not computed for used to receive nothing for it, which reads downstream as "the server
+    ///     deleted everything here".
+    /// </summary>
+    private readonly Dictionary<string, ProfileHashCache> _hashCache = new();
+
+    private sealed record ProfileHashCache(
+        HashSet<string> CoveredPaths,
+        Dictionary<string, Dictionary<string, ModFile>> Result);
 
     public SyncService(ILogger<SyncService> logger)
     {
@@ -34,7 +45,11 @@ public class SyncService
     /// </summary>
     public void InvalidateHashCache()
     {
-        _hashCache = null;
+        lock (_hashCache)
+        {
+            _hashCache.Clear();
+        }
+
         _logger.LogDebug("Hash cache invalidated");
     }
 
@@ -44,7 +59,7 @@ public class SyncService
     ///     this is how mods with assemblies outside BepInEx (e.g. EscapeFromTarkov_Data/Managed)
     ///     are synced without exposing the whole directory. Matches the client (Sync.GetFilesInDirectory).
     /// </summary>
-    internal async Task<List<string>> GetFilesInDirectoryAsync(string baseDir, string dir, NarcoNetConfig config)
+    internal async Task<List<string>> GetFilesInDirectoryAsync(string baseDir, string dir, List<Regex> exclusions)
     {
         // Single-file target — must be checked before the directory guard, which would
         // otherwise reject every file path before we get here.
@@ -68,7 +83,7 @@ public class SyncService
         foreach (FileInfo file in dirInfo.GetFiles())
         {
             string filePath = file.FullName;
-            if (IsExcluded(filePath, config.CompiledExclusions, baseDir))
+            if (IsExcluded(filePath, exclusions, baseDir))
             {
                 continue;
             }
@@ -80,12 +95,12 @@ public class SyncService
         foreach (DirectoryInfo subDir in dirInfo.GetDirectories())
         {
             string subDirPath = subDir.FullName;
-            if (IsExcluded(subDirPath, config.CompiledExclusions, baseDir))
+            if (IsExcluded(subDirPath, exclusions, baseDir))
             {
                 continue;
             }
 
-            List<string> subFiles = await GetFilesInDirectoryAsync(baseDir, subDirPath, config);
+            List<string> subFiles = await GetFilesInDirectoryAsync(baseDir, subDirPath, exclusions);
             if (subFiles.Count == 0)
             {
                 // Include empty directories so clients don't treat them as removed
@@ -166,51 +181,55 @@ public class SyncService
     /// </summary>
     public async Task<Dictionary<string, Dictionary<string, ModFile>>> HashModFilesAsync(
         List<SyncPath> syncPaths,
-        NarcoNetConfig config,
+        ResolvedProfile profile,
         CancellationToken cancellationToken = default)
     {
-        // Return cached results if available (snapshot to local to avoid TOCTOU with InvalidateHashCache)
-        var cache = _hashCache;
-        if (cache != null)
+        string cacheKey = profile.CacheKey;
+        var requested = syncPaths.Select(sp => PathHelper.ToUnixPath(sp.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (TryTakeFromCache(cacheKey, requested, out Dictionary<string, Dictionary<string, ModFile>>? cached))
         {
-            // Filter to only requested sync paths
-            Dictionary<string, Dictionary<string, ModFile>> filtered = new();
-            foreach (SyncPath syncPath in syncPaths)
-            {
-                string key = PathHelper.ToUnixPath(syncPath.Path);
-                if (cache.TryGetValue(key, out var cachedFiles))
-                {
-                    filtered[key] = cachedFiles;
-                }
-            }
-            _logger.LogDebug("Returning cached hashes for {Count} paths", filtered.Count);
-            return filtered;
+            _logger.LogDebug("Returning cached hashes for profile '{Profile}' ({Count} paths)", cacheKey, cached!.Count);
+            return cached;
         }
 
         // Only one hash computation at a time; concurrent waiters share the result
         await _hashCacheLock.WaitAsync(cancellationToken);
         try
         {
-            // Double-check after acquiring lock (snapshot again)
-            cache = _hashCache;
-            if (cache != null)
+            // Another waiter may have computed a covering entry while we queued
+            if (TryTakeFromCache(cacheKey, requested, out cached))
             {
-                Dictionary<string, Dictionary<string, ModFile>> filtered = new();
-                foreach (SyncPath syncPath in syncPaths)
-                {
-                    string key = PathHelper.ToUnixPath(syncPath.Path);
-                    if (cache.TryGetValue(key, out var cachedFiles))
-                    {
-                        filtered[key] = cachedFiles;
-                    }
-                }
-                return filtered;
+                return cached!;
             }
 
-            Dictionary<string, Dictionary<string, ModFile>> result = await ComputeHashesAsync(syncPaths, config, cancellationToken);
-            _hashCache = result;
-            WriteHashDump(result, config.Exclusions);
-            return result;
+            // Compute the union of what is already cached and what was asked for, so a client with a
+            // different set of enabled paths extends the entry instead of invalidating it.
+            List<SyncPath> toCompute = syncPaths;
+            HashSet<string> covered = requested;
+
+            lock (_hashCache)
+            {
+                if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? existing))
+                {
+                    covered = [.. requested, .. existing.CoveredPaths];
+                    toCompute = profile.SyncPaths
+                        .Where(sp => covered.Contains(PathHelper.ToUnixPath(sp.Path)))
+                        .ToList();
+                }
+            }
+
+            Dictionary<string, Dictionary<string, ModFile>> result =
+                await ComputeHashesAsync(toCompute, profile.CompiledExclusions, cancellationToken);
+
+            lock (_hashCache)
+            {
+                _hashCache[cacheKey] = new ProfileHashCache(covered, result);
+            }
+
+            WriteHashDump(cacheKey, result, profile.Exclusions);
+
+            return Filter(result, requested);
         }
         finally
         {
@@ -218,9 +237,46 @@ public class SyncService
         }
     }
 
+    /// <summary>
+    ///     Serve from cache only when the cached entry actually covers every requested sync path.
+    ///     A partially covering entry used to be filtered down silently, so a client asking for a path
+    ///     the entry was never computed for received an empty set for it — indistinguishable, further
+    ///     down, from "the server deleted everything under that path".
+    /// </summary>
+    private bool TryTakeFromCache(
+        string cacheKey, HashSet<string> requested, out Dictionary<string, Dictionary<string, ModFile>>? result)
+    {
+        lock (_hashCache)
+        {
+            if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? entry) && requested.IsSubsetOf(entry.CoveredPaths))
+            {
+                result = Filter(entry.Result, requested);
+                return true;
+            }
+        }
+
+        result = null;
+        return false;
+    }
+
+    private static Dictionary<string, Dictionary<string, ModFile>> Filter(
+        Dictionary<string, Dictionary<string, ModFile>> source, HashSet<string> requested)
+    {
+        Dictionary<string, Dictionary<string, ModFile>> filtered = new();
+        foreach ((string key, Dictionary<string, ModFile> files) in source)
+        {
+            if (requested.Contains(key))
+            {
+                filtered[key] = files;
+            }
+        }
+
+        return filtered;
+    }
+
     private async Task<Dictionary<string, Dictionary<string, ModFile>>> ComputeHashesAsync(
         List<SyncPath> syncPaths,
-        NarcoNetConfig config,
+        List<Regex> exclusions,
         CancellationToken cancellationToken)
     {
         Dictionary<string, Dictionary<string, ModFile>> result = new();
@@ -235,7 +291,7 @@ public class SyncService
         foreach (SyncPath syncPath in syncPaths)
         {
             string fullPath = Path.GetFullPath(Path.Combine(baseDir, syncPath.Path));
-            List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, config);
+            List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, exclusions);
 #if NARCONET_DEBUG_LOGGING
             _logger.LogDebug($"  {syncPath.Path}: Found {files.Count} files");
 #endif
@@ -267,16 +323,18 @@ public class SyncService
     /// <summary>
     ///     Write a diagnostic dump of all hashed files to NarcoNet_KnownFiles.txt
     /// </summary>
-    private void WriteHashDump(Dictionary<string, Dictionary<string, ModFile>> hashes, List<string> exclusions)
+    private void WriteHashDump(string profileKey, Dictionary<string, Dictionary<string, ModFile>> hashes, List<string> exclusions)
     {
         try
         {
             string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
-            string dumpPath = Path.Combine(Directory.GetCurrentDirectory(), "NarcoNet_KnownFiles.txt");
+            string suffix = profileKey == "(base)" ? "" : $"_{profileKey}";
+            string dumpPath = Path.Combine(Directory.GetCurrentDirectory(), $"NarcoNet_KnownFiles{suffix}.txt");
             var sb = new StringBuilder();
             sb.AppendLine($"# NarcoNet Server — Known Files Dump");
             sb.AppendLine($"# Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC");
             sb.AppendLine($"# Game Root: {gameRoot}");
+            sb.AppendLine($"# Profile: {profileKey}");
             sb.AppendLine($"#");
             sb.AppendLine($"# Exclusions ({exclusions.Count}):");
             foreach (string ex in exclusions)

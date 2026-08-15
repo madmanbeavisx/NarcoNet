@@ -26,9 +26,19 @@ public class NarcoNetHttpListener(
     MimeTypeHelper mimeTypeHelper)
     : IHttpListener
 {
+    /// <summary>
+    ///     Header a client uses to say which profile it is. Sent on every request by
+    ///     <c>ServerModule</c>, which is what makes it reach the download endpoint too — that one
+    ///     decides which files a client may fetch, so it must see the profile as well.
+    /// </summary>
+    internal const string ProfileHeader = "narconet-profile";
+
     private NarcoNetConfig? _config;
     private volatile bool _isInitialized;
     private string? _modVersion;
+
+    /// <summary>Profiles already logged once, so a busy server does not repeat itself per request.</summary>
+    private readonly HashSet<string> _announcedProfiles = new(ProfileResolver.NameComparer);
 
     public bool CanHandle(HttpContext context)
     {
@@ -62,25 +72,29 @@ public class NarcoNetHttpListener(
             logger.LogDebug("NarcoNet request received: {RequestMethod} {Path}", context.Request.Method, path);
 #endif
 
+            // Resolved once per request and passed to every handler, so a client can never be
+            // described by one profile and served files by another.
+            ResolvedProfile profile = ResolveRequestProfile(context);
+
             switch (path)
             {
                 case "/narconet/version":
                     await HandleGetVersion(context);
                     break;
                 case "/narconet/syncpaths":
-                    await HandleGetSyncPaths(context);
+                    await HandleGetSyncPaths(context, profile);
                     break;
                 case "/narconet/exclusions":
-                    await HandleGetExclusions(context);
+                    await HandleGetExclusions(context, profile);
                     break;
                 case "/narconet/hashes":
-                    await HandleGetHashes(context, requestToken);
+                    await HandleGetHashes(context, profile, requestToken);
                     break;
                 default:
                     {
                         if (path.StartsWith("/narconet/fetch/"))
                         {
-                            await HandleFetchModFile(context, requestToken);
+                            await HandleFetchModFile(context, profile, requestToken);
                         }
                         else
                         {
@@ -128,9 +142,66 @@ public class NarcoNetHttpListener(
         await context.Response.CompleteAsync();
     }
 
-    private async Task HandleGetSyncPaths(HttpContext context)
+    /// <summary>
+    ///     Work out which profile this request belongs to, and report it once per distinct profile so
+    ///     an admin can confirm from the server log that a headless really did get its profile —
+    ///     otherwise a typo in a container's environment is invisible.
+    /// </summary>
+    private ResolvedProfile ResolveRequestProfile(HttpContext context)
     {
-        var syncPaths = _config!.SyncPaths.Select(sp => new
+        string requested = context.Request.Headers.TryGetValue(ProfileHeader, out StringValues raw)
+            ? raw.ToString()
+            : string.Empty;
+
+        ResolvedProfile profile = ProfileResolver.Resolve(
+            requested, _config!.SyncPaths, _config.Exclusions, _config.Profiles);
+
+        bool firstTime;
+        lock (_announcedProfiles)
+        {
+            firstTime = _announcedProfiles.Add(profile.Name);
+        }
+
+        if (!firstTime)
+        {
+            return profile;
+        }
+
+        switch (profile.Outcome)
+        {
+            case ProfileOutcome.Applied:
+                logger.LogInformation(
+                    "NarcoNet: a client requested profile '{Profile}' — serving {PathCount} sync path(s) and {ExclusionCount} exclusion(s).",
+                    profile.Name, profile.SyncPaths.Count, profile.Exclusions.Count);
+                foreach (string unmatched in profile.UnmatchedRemovals)
+                {
+                    logger.LogWarning(
+                        "NarcoNet: profile '{Profile}' asks to remove something that is not there — {Entry}. Check for a typo; the removal did nothing.",
+                        profile.Name, unmatched);
+                }
+                break;
+
+            case ProfileOutcome.UnknownFallback:
+                logger.LogWarning(
+                    "NarcoNet: a client requested profile '{Profile}', which is not defined in the config. " +
+                    "Serving the base configuration instead — this client will sync as an ordinary player client. " +
+                    "Defined profiles: {Known}",
+                    profile.Name,
+                    _config.Profiles.Count == 0 ? "(none)" : string.Join(", ", _config.Profiles.Keys));
+                break;
+
+            case ProfileOutcome.Base:
+            default:
+                // The overwhelmingly common case; nothing worth saying.
+                break;
+        }
+
+        return profile;
+    }
+
+    private async Task HandleGetSyncPaths(HttpContext context, ResolvedProfile profile)
+    {
+        var syncPaths = profile.SyncPaths.Select(sp => new
         {
             sp.Name,
             Path = PathHelper.ToUnixPath(sp.Path),
@@ -149,9 +220,9 @@ public class NarcoNetHttpListener(
         await context.Response.CompleteAsync();
     }
 
-    private async Task HandleGetExclusions(HttpContext context)
+    private async Task HandleGetExclusions(HttpContext context, ResolvedProfile profile)
     {
-        string json = JsonSerializer.Serialize(_config!.Exclusions);
+        string json = JsonSerializer.Serialize(profile.Exclusions);
         byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
 
         context.Response.ContentType = "application/json";
@@ -161,7 +232,7 @@ public class NarcoNetHttpListener(
         await context.Response.CompleteAsync();
     }
 
-    private async Task HandleGetHashes(HttpContext context, CancellationToken cancellationToken)
+    private async Task HandleGetHashes(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
     {
         StringValues pathsParam = context.Request.Query["path"];
 
@@ -176,7 +247,7 @@ public class NarcoNetHttpListener(
                 logger.LogDebug("  - {ReqPath}", reqPath);
             }
 #endif
-            pathsToHash = _config!.SyncPaths
+            pathsToHash = profile.SyncPaths
                 .Where(sp => requestedPaths.Contains(sp.Path))
                 .ToList();
             logger.LogDebug("Hashing {Count} paths", pathsToHash.Count);
@@ -184,10 +255,10 @@ public class NarcoNetHttpListener(
         else
         {
             logger.LogDebug("Hashing all sync paths");
-            pathsToHash = _config!.SyncPaths.ToList();
+            pathsToHash = profile.SyncPaths.ToList();
         }
 
-        Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, _config, cancellationToken);
+        Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, profile, cancellationToken);
 
         // Log total file counts per path
         foreach (var pathHash in hashResults)
@@ -206,7 +277,7 @@ public class NarcoNetHttpListener(
         await context.Response.CompleteAsync();
     }
 
-    private async Task HandleFetchModFile(HttpContext context, CancellationToken cancellationToken)
+    private async Task HandleFetchModFile(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
     {
         string pathSegment = context.Request.Path.Value?.Replace("/narconet/fetch/", "") ?? "";
         string filePath = Uri.UnescapeDataString(pathSegment);
@@ -214,7 +285,7 @@ public class NarcoNetHttpListener(
 
         try
         {
-            string sanitizedPath = syncService.SanitizeDownloadPath(filePath, _config!.SyncPaths);
+            string sanitizedPath = syncService.SanitizeDownloadPath(filePath, profile.SyncPaths);
 
             if (!File.Exists(sanitizedPath))
             {

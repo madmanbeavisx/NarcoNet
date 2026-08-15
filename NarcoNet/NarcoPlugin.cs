@@ -38,6 +38,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private readonly IClientUIService _uiService;
     private readonly IClientConfigService _configService;
     private readonly IClientSyncService _syncService;
+    private readonly string _profileName;
     private readonly IClientInitializationService _initService;
     private readonly ServerModule _server;
 
@@ -67,9 +68,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     /// </summary>
     public NarcoPlugin()
     {
-        _server = new ServerModule(Info.Metadata.Version);
         _uiService = new ClientUIService();
         _configService = new ClientConfigService();
+
+        // Resolved before the first request: the profile has to be on every call, including the
+        // very first one, or the server describes this client as something it is not.
+        _profileName = _configService.ResolveProfileName();
+        _server = new ServerModule(Info.Metadata.Version, _profileName);
         _syncService = new ClientSyncService(Logger, _server);
         _initService = new ClientInitializationService();
     }
@@ -683,6 +688,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _pluginFinished = true;
             yield break;
         }
+
+        // Stated up front and unconditionally: when a container syncs the wrong file set, the first
+        // question is always which profile it actually claimed to be.
+        Logger.LogInfo(_profileName.Length == 0
+            ? "NarcoNet: syncing as a standard client (no profile)."
+            : $"NarcoNet: syncing as profile '{_profileName}'.");
 
         Logger.LogDebug("Requesting server version...");
         Task<string> versionTask = _server.GetNarcoNetVersion();

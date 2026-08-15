@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
+
 using Microsoft.Extensions.Logging.Abstractions;
 
-using NarcoNet.Server.Models;
 using NarcoNet.Server.Services;
+using NarcoNet.Utilities;
 
 namespace NarcoNet.Tests.Services;
 
@@ -15,8 +17,8 @@ public class SyncServiceFileTargetTests : IDisposable
     private readonly SyncService _syncService = new(NullLogger<SyncService>.Instance);
     private readonly string _root = Directory.CreateTempSubdirectory("narconet-filetarget").FullName;
 
-    private static NarcoNetConfig Config(params string[] exclusions) =>
-        new() { SyncPaths = [], Exclusions = [.. exclusions] };
+    private static List<Regex> Config(params string[] exclusions) =>
+        [.. exclusions.Select(Glob.CreateNoEnd)];
 
     public void Dispose()
     {

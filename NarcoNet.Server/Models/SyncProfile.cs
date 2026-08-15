@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using NarcoNet.Utilities;
 
 namespace NarcoNet.Server.Models;
@@ -62,4 +64,21 @@ public sealed record ResolvedProfile(
     ProfileOutcome Outcome,
     List<SyncPath> SyncPaths,
     List<string> Exclusions,
-    List<string> UnmatchedRemovals);
+    List<string> UnmatchedRemovals)
+{
+    private List<Regex>? _compiledExclusions;
+
+    /// <summary>
+    ///     Exclusion patterns compiled once per resolved profile. Profiles differ in their
+    ///     exclusions, so these cannot be shared with the base config the way they used to be.
+    /// </summary>
+    public List<Regex> CompiledExclusions =>
+        _compiledExclusions ??= Exclusions.Select(Glob.CreateNoEnd).ToList();
+
+    /// <summary>
+    ///     Key under which this profile's hashes are cached. The base configuration and every named
+    ///     profile get their own entry — two profiles may share a sync path yet exclude different
+    ///     files within it, so a single cache would serve one client the other's file list.
+    /// </summary>
+    public string CacheKey => Name.Length == 0 ? "(base)" : Name.ToLowerInvariant();
+}

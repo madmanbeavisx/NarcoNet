@@ -15,7 +15,7 @@ public class ServerModule
 {
     private readonly HttpClient _httpClient;
 
-    public ServerModule(Version pluginVersion)
+    public ServerModule(Version pluginVersion, string? profile = null)
     {
         var handler = new HttpClientHandler
         {
@@ -26,6 +26,13 @@ public class ServerModule
             Timeout = Timeout.InfiniteTimeSpan
         };
         _httpClient.DefaultRequestHeaders.Add("narconet-version", pluginVersion.ToString());
+
+        // A default header, so it reaches every endpoint including /narconet/fetch/ — that one
+        // decides which files this client may download, so it has to know the profile too.
+        if (!string.IsNullOrWhiteSpace(profile))
+        {
+            _httpClient.DefaultRequestHeaders.Add("narconet-profile", profile!.Trim());
+        }
     }
 
     private async Task<string> GetJsonTask(string jsonPath)

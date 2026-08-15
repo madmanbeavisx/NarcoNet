@@ -158,6 +158,32 @@ public class ClientConfigService : IClientConfigService
         return Chainloader.PluginInfos.ContainsKey("com.fika.headless");
     }
 
+    /// <summary>
+    ///     Environment variable a container uses to declare which profile it is. Read from the
+    ///     environment rather than a config file so a Docker deployment can set it the same way it
+    ///     already sets SPT_BACKEND_IP, with nothing baked into the image.
+    /// </summary>
+    public const string ProfileEnvironmentVariable = "NARCONET_PROFILE";
+
+    /// <summary>
+    ///     Well-known profile name assumed for a Fika headless client when nothing else says
+    ///     otherwise, so existing headless deployments get their profile with no admin action.
+    /// </summary>
+    public const string HeadlessProfileName = "headless";
+
+    /// <inheritdoc/>
+    public string ResolveProfileName()
+    {
+        // Explicit beats inferred: an admin who names a profile means it, even on a headless.
+        string? fromEnvironment = Environment.GetEnvironmentVariable(ProfileEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(fromEnvironment))
+        {
+            return fromEnvironment!.Trim();
+        }
+
+        return IsHeadless() ? HeadlessProfileName : string.Empty;
+    }
+
     /// <inheritdoc/>
     public List<string> GetHeadlessExclusionTemplates()
     {

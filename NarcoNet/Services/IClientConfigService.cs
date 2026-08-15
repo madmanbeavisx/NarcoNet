@@ -9,6 +9,12 @@ namespace NarcoNet.Services;
 public interface IClientConfigService
 {
     /// <summary>
+    ///     Which profile this client should identify as, sent to the server on every request.
+    ///     Empty means "no profile", which is how a plain player client behaves.
+    /// </summary>
+    string ResolveProfileName();
+
+    /// <summary>
     ///     Gets the configuration entry for deleting removed files
     /// </summary>
     ConfigEntry<bool> DeleteRemovedFiles { get; }

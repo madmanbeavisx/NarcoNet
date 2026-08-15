@@ -16,7 +16,7 @@ public class ConfigServiceTests
     [Fact]
     public void DefaultYamlConfig_Deserializes_Successfully()
     {
-        (List<SyncPath> syncPaths, List<string> exclusions) =
+        (List<SyncPath> syncPaths, List<string> exclusions, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // Assert — template must produce non-empty lists
@@ -29,7 +29,7 @@ public class ConfigServiceTests
     [Fact]
     public void DefaultYamlConfig_Contains_Expected_SyncPaths()
     {
-        (List<SyncPath> syncPaths, _) =
+        (List<SyncPath> syncPaths, _, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // The default template ships with BepInEx/plugins and BepInEx/patchers enabled
@@ -43,7 +43,7 @@ public class ConfigServiceTests
     [Fact]
     public void DefaultYamlConfig_Contains_Expected_Exclusions()
     {
-        (_, List<string> exclusions) =
+        (_, List<string> exclusions, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // SPT core must always be excluded
@@ -57,7 +57,7 @@ public class ConfigServiceTests
     [Fact]
     public void DefaultYamlConfig_SyncPath_Defaults_Match_Record_Defaults()
     {
-        (List<SyncPath> syncPaths, _) =
+        (List<SyncPath> syncPaths, _, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // Simple string-format sync paths should get the record defaults
@@ -71,7 +71,7 @@ public class ConfigServiceTests
     [Fact]
     public void DefaultYamlConfig_Uses_The_SPT_41_Server_Directory()
     {
-        (List<SyncPath> syncPaths, List<string> exclusions) =
+        (List<SyncPath> syncPaths, List<string> exclusions, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // SPT 4.1 renamed the server directory from 'SPT' to 'SPT_Runtime'. Nothing the template
@@ -90,7 +90,7 @@ public class ConfigServiceTests
     [InlineData("EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll")]
     public void DefaultYamlConfig_Ships_DynamicMaps_Managed_Targets_Disabled(string expectedPath)
     {
-        (List<SyncPath> syncPaths, _) =
+        (List<SyncPath> syncPaths, _, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         SyncPath entry = Assert.Single(syncPaths, sp => sp.Path == expectedPath);
@@ -109,7 +109,7 @@ public class ConfigServiceTests
     [Fact]
     public void DefaultYamlConfig_Never_Targets_The_Managed_Directory_Itself()
     {
-        (List<SyncPath> syncPaths, _) =
+        (List<SyncPath> syncPaths, _, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // Syncing the whole Managed folder against a server that lacks it reports "no files

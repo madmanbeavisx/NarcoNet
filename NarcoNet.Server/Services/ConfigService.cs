@@ -251,7 +251,8 @@ public class ConfigService(ILogger<ConfigService> logger)
             await File.WriteAllTextAsync(configPath, DefaultYamlConfig);
         }
 
-        (List<SyncPath> rawSyncPaths, List<string> exclusions) = await LoadConfigFileAsync(configPath);
+        (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
+            await LoadConfigFileAsync(configPath);
 
         // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
         MigrateOldFormatPaths(ref rawSyncPaths, ref exclusions);
@@ -271,7 +272,8 @@ public class ConfigService(ILogger<ConfigService> logger)
         return new NarcoNetConfig
         {
             SyncPaths = syncPaths,
-            Exclusions = exclusions
+            Exclusions = exclusions,
+            Profiles = profiles
         };
     }
 
@@ -298,7 +300,8 @@ public class ConfigService(ILogger<ConfigService> logger)
     /// <summary>
     /// Load config file based on extension
     /// </summary>
-    private async Task<(List<SyncPath> syncPaths, List<string> exclusions)> LoadConfigFileAsync(string configPath)
+    private async Task<(List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles)>
+        LoadConfigFileAsync(string configPath)
     {
         string extension = Path.GetExtension(configPath).ToLowerInvariant();
         string configText = await File.ReadAllTextAsync(configPath);
@@ -314,7 +317,7 @@ public class ConfigService(ILogger<ConfigService> logger)
     /// <summary>
     /// Load YAML configuration
     /// </summary>
-    internal (List<SyncPath>, List<string>) LoadYamlConfig(string yamlContent)
+    internal (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>) LoadYamlConfig(string yamlContent)
     {
         IDeserializer deserializer = new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
@@ -339,93 +342,187 @@ public class ConfigService(ILogger<ConfigService> logger)
         {
             foreach (object item in config.SyncPaths)
             {
-                switch (item)
-                {
-                    case string pathStr:
-                        // Simple string format
-                        syncPaths.Add(new SyncPath(
-                            Path: pathStr,
-                            Name: pathStr,
-                            Enabled: true,
-                            Enforced: false,
-                            Silent: false,
-                            RestartRequired: true
-                        ));
-                        break;
-                    case Dictionary<object, object> dict:
-                        {
-                            // Object format
-                            string? path = dict.TryGetValue("path", out object? p)
-                                ? p.ToString()
-                                : throw new InvalidOperationException("Missing 'path' in syncPath object");
-
-                            var enabledValue = true;
-                            if (dict.TryGetValue("enabled", out object? e))
-                            {
-                                enabledValue = e switch
-                                {
-                                    bool b => b,
-                                    string s => bool.Parse(s),
-                                    _ => true
-                                };
-                            }
-
-                            var enforcedValue = false;
-                            if (dict.TryGetValue("enforced", out object? enf))
-                            {
-                                enforcedValue = enf switch
-                                {
-                                    bool b => b,
-                                    string s => bool.Parse(s),
-                                    _ => false
-                                };
-                            }
-
-                            var silentValue = false;
-                            if (dict.TryGetValue("silent", out object? sil))
-                            {
-                                silentValue = sil switch
-                                {
-                                    bool b => b,
-                                    string s => bool.Parse(s),
-                                    _ => false
-                                };
-                            }
-
-                            var restartValue = true;
-                            if (dict.TryGetValue("restartRequired", out object? r))
-                            {
-                                restartValue = r switch
-                                {
-                                    bool b => b,
-                                    string s => bool.Parse(s),
-                                    _ => true
-                                };
-                            }
-
-                            syncPaths.Add(new SyncPath(
-                                Path: path!,
-                                Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
-                                Enabled: enabledValue,
-                                Enforced: enforcedValue,
-                                Silent: silentValue,
-                                RestartRequired: restartValue
-                            ));
-                            break;
-                        }
-                }
+                syncPaths.Add(ParseYamlSyncPath(item));
             }
         }
 
         List<string> exclusions = config.Exclusions ?? [];
 
-        return (syncPaths, exclusions);
+        return (syncPaths, exclusions, ParseYamlProfiles(config.Profiles));
+    }
+
+    /// <summary>
+    /// Parse the optional 'profiles:' section. Each profile states only its differences from the
+    /// base lists; see <see cref="ProfileResolver"/> for how those differences are applied.
+    /// </summary>
+    internal Dictionary<string, ProfileOverride> ParseYamlProfiles(Dictionary<object, object>? profilesNode)
+    {
+        var profiles = new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer);
+        if (profilesNode == null)
+        {
+            return profiles;
+        }
+
+        foreach ((object rawName, object rawBody) in profilesNode)
+        {
+            string name = (rawName.ToString() ?? string.Empty).Trim();
+
+            if (name.Length == 0)
+                throw new InvalidOperationException("NarcoNet: a profile name in 'profiles' is empty.");
+
+            if (name.Equals(ProfileResolver.ReservedBaseName, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    $"NarcoNet: '{ProfileResolver.ReservedBaseName}' is a reserved profile name — it is the base " +
+                    "configuration. Rename the profile, or move its entries into the top-level syncPaths/exclusions.");
+
+            if (profiles.ContainsKey(name))
+                throw new InvalidOperationException($"NarcoNet: profile '{name}' is defined more than once.");
+
+            if (rawBody is not Dictionary<object, object> body)
+            {
+                // An empty profile is legitimate (inherits everything); anything else is a mistake.
+                profiles[name] = new ProfileOverride();
+                continue;
+            }
+
+            (List<object> syncAdd, List<string> syncRemove) = ReadAddRemove(body, "syncPaths", name);
+            (List<object> exclAdd, List<string> exclRemove) = ReadAddRemove(body, "exclusions", name);
+
+            profiles[name] = new ProfileOverride
+            {
+                SyncPathsToAdd = [.. syncAdd.Select(ParseYamlSyncPath)],
+                SyncPathsToRemove = syncRemove,
+                ExclusionsToAdd = [.. exclAdd.Select(item => item.ToString() ?? string.Empty)],
+                ExclusionsToRemove = exclRemove
+            };
+        }
+
+        return profiles;
+    }
+
+    /// <summary>
+    /// Read a profile's 'add' / 'remove' lists for one section, tolerating either being absent.
+    /// </summary>
+    private static (List<object> Add, List<string> Remove) ReadAddRemove(
+        Dictionary<object, object> body, string section, string profileName)
+    {
+        var add = new List<object>();
+        var remove = new List<string>();
+
+        if (!body.TryGetValue(section, out object? rawSection))
+        {
+            return (add, remove);
+        }
+
+        if (rawSection is not Dictionary<object, object> sectionBody)
+        {
+            throw new InvalidOperationException(
+                $"NarcoNet: profile '{profileName}' has a '{section}' entry that is not an object. " +
+                $"Use '{section}: {{ add: [...], remove: [...] }}'.");
+        }
+
+        if (sectionBody.TryGetValue("add", out object? rawAdd) && rawAdd is List<object> addList)
+        {
+            add.AddRange(addList);
+        }
+
+        if (sectionBody.TryGetValue("remove", out object? rawRemove) && rawRemove is List<object> removeList)
+        {
+            remove.AddRange(removeList.Select(item => item.ToString() ?? string.Empty));
+        }
+
+        return (add, remove);
+    }
+
+    /// <summary>
+    /// Parse a single YAML sync path entry, in either the plain string or the object form.
+    /// Shared by the base 'syncPaths' list and a profile's 'syncPaths.add' list so both accept
+    /// exactly the same shapes.
+    /// </summary>
+    private static SyncPath ParseYamlSyncPath(object item)
+    {
+        switch (item)
+        {
+            case string pathStr:
+                // Simple string format
+                return new SyncPath(
+                    Path: pathStr,
+                    Name: pathStr,
+                    Enabled: true,
+                    Enforced: false,
+                    Silent: false,
+                    RestartRequired: true
+                );
+            case Dictionary<object, object> dict:
+                {
+                    // Object format
+                    string? path = dict.TryGetValue("path", out object? p)
+                        ? p.ToString()
+                        : throw new InvalidOperationException("Missing 'path' in syncPath object");
+
+                    var enabledValue = true;
+                    if (dict.TryGetValue("enabled", out object? e))
+                    {
+                        enabledValue = e switch
+                        {
+                            bool b => b,
+                            string s2 => bool.Parse(s2),
+                            _ => true
+                        };
+                    }
+
+                    var enforcedValue = false;
+                    if (dict.TryGetValue("enforced", out object? enf))
+                    {
+                        enforcedValue = enf switch
+                        {
+                            bool b => b,
+                            string s2 => bool.Parse(s2),
+                            _ => false
+                        };
+                    }
+
+                    var silentValue = false;
+                    if (dict.TryGetValue("silent", out object? sil))
+                    {
+                        silentValue = sil switch
+                        {
+                            bool b => b,
+                            string s2 => bool.Parse(s2),
+                            _ => false
+                        };
+                    }
+
+                    var restartValue = true;
+                    if (dict.TryGetValue("restartRequired", out object? rr))
+                    {
+                        restartValue = rr switch
+                        {
+                            bool b => b,
+                            string s2 => bool.Parse(s2),
+                            _ => true
+                        };
+                    }
+
+                    return new SyncPath(
+                        Path: path!,
+                        Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
+                        Enabled: enabledValue,
+                        Enforced: enforcedValue,
+                        Silent: silentValue,
+                        RestartRequired: restartValue
+                    );
+                }
+            default:
+                throw new InvalidOperationException(
+                    $"NarcoNet: unsupported syncPath entry '{item}'. Use a path string or an object with a 'path' key.");
+        }
     }
 
     /// <summary>
     /// Load JSON configuration
     /// </summary>
-    private (List<SyncPath>, List<string>) LoadJsonConfig(string jsonContent)
+    private (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>) LoadJsonConfig(string jsonContent)
     {
         JsonNode? jsonNode = JsonNode.Parse(jsonContent);
         JsonArray? syncPathsNode = jsonNode?["syncPaths"]?.AsArray();
@@ -471,7 +568,8 @@ public class ConfigService(ILogger<ConfigService> logger)
         }
 
         var exclusions = new List<string>();
-        if (exclusionsNode == null) return (rawSyncPaths, exclusions);
+        if (exclusionsNode == null)
+            return (rawSyncPaths, exclusions, new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer));
         {
             foreach (JsonNode? node in exclusionsNode)
             {
@@ -482,7 +580,8 @@ public class ConfigService(ILogger<ConfigService> logger)
             }
         }
 
-        return (rawSyncPaths, exclusions);
+        // Profiles are YAML-only for now; a JSON config simply has none.
+        return (rawSyncPaths, exclusions, new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer));
     }
 
     /// <summary>
@@ -744,6 +843,7 @@ public class ConfigService(ILogger<ConfigService> logger)
         // ReSharper disable UnusedAutoPropertyAccessor.Local
         public List<object>? SyncPaths { get; set; }
         public List<string>? Exclusions { get; set; }
+        public Dictionary<object, object>? Profiles { get; set; }
         // ReSharper restore UnusedAutoPropertyAccessor.Local
     }
 }
