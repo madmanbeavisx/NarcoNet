@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0] - 2026/08/15
 
   - ADD: sync profiles. A client can identify itself with the NARCONET_PROFILE
     environment variable — set it per container in docker-compose.yml — and the
