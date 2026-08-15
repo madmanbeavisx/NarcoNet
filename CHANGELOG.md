@@ -1,5 +1,42 @@
 # Changelog
 
+## [Unreleased]
+
+  - ADD: sync profiles. A client can identify itself with the NARCONET_PROFILE
+    environment variable — set it per container in docker-compose.yml — and the
+    server serves that profile's sync paths and exclusions. A Fika headless with
+    no variable set asks for a profile named "headless" automatically, so an
+    existing deployment only needs the server config. Profiles are optional; a
+    config without a "profiles:" section behaves exactly as before.
+  - CHANGED: profiles INHERIT the base syncPaths/exclusions and state only their
+    differences, as "add" and "remove" lists, so an exclusion added for everyone
+    does not have to be repeated in each profile. Re-adding a path that already
+    exists overrides its flags. "default" is reserved as the base configuration.
+  - ADD: the config template now ships a "headless" profile, enabled. A Fika
+    headless asks for that name automatically, so a brand new server protects a
+    headless client without the admin knowing profiles exist. It only ADDS
+    exclusions — which sync paths a headless uses stays the admin's decision.
+    The list is split into a short required block and a larger set of examples
+    to trim; it is the list that used to be compiled into the client plugin, so
+    upgrading changes nothing about what a headless syncs.
+  - CHANGED: the headless exclusion list compiled into the client plugin is now
+    only a fallback for servers that define no profiles. Where a server does
+    supply a profile, an Exclusions.json still holding that untouched list is
+    cleared so it cannot keep excluding mods the profile wants synced. A file
+    with any edits of your own is never modified.
+  - ADD: the server logs every configured profile and what it resolves to at
+    startup, logs once per profile as clients connect, and warns — naming the
+    known profiles — when a client asks for one that does not exist. A client
+    that asked for a profile the server did not apply says so in its own log and
+    in the diagnostic window. "curl /narconet/profiles" lists the known names.
+  - FIX: hashes were cached per sync path with no regard for which client asked.
+    Two clients whose exclusions differ would share one cached file list, so
+    whichever hashed first decided what the other received.
+  - FIX: the hash cache was built from the first request's sync paths and every
+    later request was filtered against it, so a client asking for a path the
+    first client had disabled received an empty list for it — which reads
+    further down as "the server deleted everything here".
+
 ## [1.1.0] - 2026/08/14
 
   - CHANGED: ported to SPT 4.1 (SPTarkov.* packages 4.0.3 -> 4.1.2). This

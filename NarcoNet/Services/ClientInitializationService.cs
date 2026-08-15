@@ -46,10 +46,31 @@ public class ClientInitializationService : IClientInitializationService
     }
 
     /// <inheritdoc/>
-    public List<string> LoadLocalExclusions(string localExclusionsPath, bool isHeadless, List<string>? headlessExclusionTemplates)
+    public List<string> LoadLocalExclusions(
+        string localExclusionsPath,
+        bool isHeadless,
+        List<string>? headlessExclusionTemplates,
+        bool serverProfileApplied = false)
     {
+        // Once the server drives this client through a profile, the compiled-in headless template is
+        // no longer the source of truth. Retire it rather than letting it keep excluding mods the
+        // admin's profile wants synced — but only when the file is still exactly as we wrote it, so
+        // an admin's own edits are never discarded.
+        if (serverProfileApplied &&
+            RetireUnmodifiedHeadlessTemplate(localExclusionsPath, headlessExclusionTemplates))
+        {
+            return [];
+        }
+
         if (!File.Exists(localExclusionsPath))
         {
+            // The server profile now decides what a headless excludes; writing the shipped template
+            // here would silently add a second, stale layer on top of it.
+            if (serverProfileApplied)
+            {
+                return [];
+            }
+
             // Auto-create a template file for headless clients so users have a starting point to edit
             if (isHeadless && headlessExclusionTemplates != null)
             {
@@ -91,6 +112,45 @@ public class ClientInitializationService : IClientInitializationService
         }
 
         return exclusions;
+    }
+
+    /// <summary>
+    ///     Clear a local exclusions file that is still byte-identical to the headless template this
+    ///     plugin shipped, now that the server supplies the client's profile.
+    /// </summary>
+    /// <returns>True when the file was retired and callers should treat local exclusions as empty.</returns>
+    private static bool RetireUnmodifiedHeadlessTemplate(string localExclusionsPath, List<string>? headlessExclusionTemplates)
+    {
+        if (headlessExclusionTemplates == null || !File.Exists(localExclusionsPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            List<string>? onDisk = Json.Deserialize<List<string>>(File.ReadAllText(localExclusionsPath));
+
+            // Compare the entries, not the bytes: a file that was only reformatted still holds
+            // exactly the shipped list and loses nothing by being cleared, while any added, removed
+            // or reordered entry means the admin touched it and it must be preserved.
+            if (onDisk == null || !onDisk.SequenceEqual(headlessExclusionTemplates, StringComparer.Ordinal))
+            {
+                return false;
+            }
+
+            File.WriteAllText(localExclusionsPath, Json.Serialize(new List<string>()));
+            NarcoPlugin.Logger.LogInfo(
+                $"Cleared '{localExclusionsPath}': it still held the built-in headless exclusion list, and this " +
+                "server now supplies the exclusions for this client's profile. Add entries here only for " +
+                "exclusions specific to this machine.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            NarcoPlugin.Logger.LogWarning(
+                $"Could not check '{localExclusionsPath}' against the built-in headless template: {ex.Message}. Leaving it untouched.");
+            return false;
+        }
     }
 
     /// <inheritdoc/>

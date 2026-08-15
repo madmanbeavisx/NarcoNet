@@ -32,10 +32,62 @@ public class ProfileConfigParsingTests
     }
 
     [Fact]
-    public void The_Shipped_Template_Defines_No_Profiles()
+    public void The_Shipped_Template_Defines_A_Headless_Profile()
     {
-        // Profiles are opt-in; the default config must not quietly introduce one.
-        Assert.Empty(ParseProfiles(ConfigService.DefaultYamlConfig));
+        // Fika headless clients auto-request this exact name, so a stock server must define it or
+        // every headless connects as an ordinary client and warns about an unknown profile.
+        Dictionary<string, ProfileOverride> profiles = ParseProfiles(ConfigService.DefaultYamlConfig);
+
+        ProfileOverride headless = Assert.Contains("headless", profiles);
+        Assert.NotEmpty(headless.ExclusionsToAdd);
+    }
+
+    [Theory]
+    [InlineData("BepInEx/plugins/Fika/Fika.Headless*")]
+    [InlineData("BepInEx/plugins/Fika/LICENSE-HEADLESS*")]
+    public void The_Headless_Profile_Protects_Headless_Only_Files(string entry)
+    {
+        // These exist on the headless but not on a player-shaped server, so without them
+        // 'Delete Removed Files' (on by default) deletes them and the headless can no longer host
+        // raids. The full-wipe guard does not catch it — the path is populated, just missing a file.
+        Dictionary<string, ProfileOverride> profiles = ParseProfiles(ConfigService.DefaultYamlConfig);
+
+        Assert.Contains(entry, profiles["headless"].ExclusionsToAdd);
+    }
+
+    [Fact]
+    public void The_Headless_Profile_Only_Adds_Exclusions()
+    {
+        // It must not quietly change which paths a headless syncs; that is the admin's call.
+        ProfileOverride headless = ParseProfiles(ConfigService.DefaultYamlConfig)["headless"];
+
+        Assert.Empty(headless.SyncPathsToAdd);
+        Assert.Empty(headless.SyncPathsToRemove);
+        Assert.Empty(headless.ExclusionsToRemove);
+    }
+
+    [Fact]
+    public void The_Headless_Profile_Resolves_To_Base_Plus_Its_Own_Exclusions()
+    {
+        (List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
+            _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
+
+        ResolvedProfile resolved = ProfileResolver.Resolve("headless", syncPaths, exclusions, profiles);
+
+        Assert.Equal(ProfileOutcome.Applied, resolved.Outcome);
+
+        // The profile only adds exclusions, so the sync paths are untouched.
+        Assert.Equal(syncPaths, resolved.SyncPaths);
+
+        // Everything from both lists is present...
+        Assert.All(exclusions, e => Assert.Contains(e, resolved.Exclusions));
+        Assert.All(profiles["headless"].ExclusionsToAdd, e => Assert.Contains(e, resolved.Exclusions));
+
+        // ...and nothing twice. The template deliberately repeats the Fika headless entries in the
+        // profile so they survive an admin trimming them from the shared list, and the resolver
+        // collapses that overlap rather than serving the same pattern twice.
+        Assert.Equal(resolved.Exclusions.Distinct(StringComparer.OrdinalIgnoreCase).Count(), resolved.Exclusions.Count);
+        Assert.Empty(resolved.UnmatchedRemovals);
     }
 
     [Fact]

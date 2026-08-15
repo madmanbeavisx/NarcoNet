@@ -33,6 +33,13 @@ public class NarcoNetHttpListener(
     /// </summary>
     internal const string ProfileHeader = "narconet-profile";
 
+    /// <summary>
+    ///     Echoed on every response: the profile that was actually applied, or empty when the client
+    ///     was served the base configuration. Lets a client tell "my profile was honoured" from
+    ///     "the server ignored me", which an old server (no such header) also answers correctly.
+    /// </summary>
+    internal const string ProfileAppliedHeader = "narconet-profile-applied";
+
     private NarcoNetConfig? _config;
     private volatile bool _isInitialized;
     private string? _modVersion;
@@ -75,6 +82,8 @@ public class NarcoNetHttpListener(
             // Resolved once per request and passed to every handler, so a client can never be
             // described by one profile and served files by another.
             ResolvedProfile profile = ResolveRequestProfile(context);
+            context.Response.Headers[ProfileAppliedHeader] =
+                profile.Outcome == ProfileOutcome.Applied ? profile.Name : string.Empty;
 
             switch (path)
             {
@@ -86,6 +95,9 @@ public class NarcoNetHttpListener(
                     break;
                 case "/narconet/exclusions":
                     await HandleGetExclusions(context, profile);
+                    break;
+                case "/narconet/profiles":
+                    await HandleGetProfiles(context);
                     break;
                 case "/narconet/hashes":
                     await HandleGetHashes(context, profile, requestToken);
@@ -213,6 +225,22 @@ public class NarcoNetHttpListener(
         string json = JsonSerializer.Serialize(syncPaths);
 
         byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = 200;
+        await context.Response.Body.WriteAsync(jsonBytes);
+        await context.Response.StartAsync();
+        await context.Response.CompleteAsync();
+    }
+
+    /// <summary>
+    ///     The profile names this server defines. Exists so an admin can curl the server and see
+    ///     what a container may legitimately ask for, without reading the config on the host.
+    /// </summary>
+    private async Task HandleGetProfiles(HttpContext context)
+    {
+        string json = JsonSerializer.Serialize(_config!.Profiles.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
+
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = 200;
         await context.Response.Body.WriteAsync(jsonBytes);

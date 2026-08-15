@@ -23,8 +23,17 @@ public interface IClientInitializationService
     /// <param name="localExclusionsPath">Path to exclusions file</param>
     /// <param name="isHeadless">Whether running in headless mode</param>
     /// <param name="headlessExclusionTemplates">Initial exclusions written to disk for headless clients when no file exists</param>
+    /// <param name="serverProfileApplied">
+    ///     True when the server applied a profile for this client, making it — not the compiled-in
+    ///     headless template — the source of truth. An untouched template file is then retired, and
+    ///     a missing one is not created.
+    /// </param>
     /// <returns>List of exclusion patterns</returns>
-    List<string> LoadLocalExclusions(string localExclusionsPath, bool isHeadless, List<string>? headlessExclusionTemplates);
+    List<string> LoadLocalExclusions(
+        string localExclusionsPath,
+        bool isHeadless,
+        List<string>? headlessExclusionTemplates,
+        bool serverProfileApplied = false);
 
     /// <summary>
     ///     Builds remote mod files dictionary from server hashes

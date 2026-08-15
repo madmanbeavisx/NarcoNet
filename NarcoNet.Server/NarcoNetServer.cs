@@ -80,6 +80,8 @@ public class NarcoNetServer(
             }
 #endif
 
+            LogConfiguredProfiles(config);
+
             // Start watching for runtime file changes (invalidates hash cache on disk changes)
             fileWatcherService.StartWatching(config.SyncPaths);
 
@@ -98,6 +100,37 @@ public class NarcoNetServer(
             _loadFailed = true;
             logger.LogError(ex, "Failed to load NarcoNet server mod");
             throw;
+        }
+    }
+
+    /// <summary>
+    ///     Report every configured profile and what it resolves to, once, at startup. An admin
+    ///     setting NARCONET_PROFILE on a container needs to be able to confirm from the server log
+    ///     that the name they typed exists and produces the file set they expect — before a client
+    ///     ever connects.
+    /// </summary>
+    private void LogConfiguredProfiles(NarcoNetConfig config)
+    {
+        if (config.Profiles.Count == 0)
+        {
+            return;
+        }
+
+        logger.LogInformation("NarcoNet: {Count} sync profile(s) configured. Clients select one with the {Variable} environment variable.",
+            config.Profiles.Count, "NARCONET_PROFILE");
+
+        foreach (string name in config.Profiles.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+        {
+            ResolvedProfile resolved = ProfileResolver.Resolve(name, config.SyncPaths, config.Exclusions, config.Profiles);
+
+            logger.LogInformation("NarcoNet:   profile '{Profile}' — {PathCount} sync path(s), {ExclusionCount} exclusion(s).",
+                name, resolved.SyncPaths.Count, resolved.Exclusions.Count);
+
+            foreach (string unmatched in resolved.UnmatchedRemovals)
+            {
+                logger.LogWarning("NarcoNet:   profile '{Profile}' asks to remove something that is not there — {Entry}. Check for a typo; the removal does nothing.",
+                    name, unmatched);
+            }
         }
     }
 

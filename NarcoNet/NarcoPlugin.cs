@@ -609,6 +609,31 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
+    ///     One line describing how this client identified itself and whether the server agreed.
+    ///     The mismatch case is the interesting one: a container whose NARCONET_PROFILE is misspelled
+    ///     syncs as an ordinary client, which is otherwise silent and looks like nothing happened.
+    /// </summary>
+    private string DescribeProfile()
+    {
+        if (_profileName.Length == 0)
+        {
+            return "Standard client (no profile)";
+        }
+
+        if (string.Equals(_server.AppliedProfile, _profileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Profile '{_profileName}'";
+        }
+
+        Logger.LogWarning(
+            $"NarcoNet: this client asked to sync as profile '{_profileName}', but the server did not apply it. " +
+            "Either the profile is not defined in the server config, or the server predates profile support. " +
+            "Syncing as a standard client.");
+
+        return $"Profile '{_profileName}' NOT applied by server — syncing as standard client";
+    }
+
+    /// <summary>
     ///     Removes .narconet_old files left behind by the rename-then-copy update strategy.
     ///     These are DLLs that were memory-mapped when we updated them — we renamed them
     ///     out of the way and copied the new version. Now that the process restarted,
@@ -775,7 +800,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _localExclusions = _initService.LoadLocalExclusions(
                 LocalExclusionsPath,
                 _configService.IsHeadless(),
-                _configService.GetHeadlessExclusionTemplates()
+                _configService.GetHeadlessExclusionTemplates(),
+                _server.AppliedProfile.Length > 0
             );
         }
         catch (Exception e)
@@ -837,6 +863,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         {
             _uiService.ShowDiagnosticWindow();
         }
+
+        // Shown before anything else, because "which profile am I syncing as" is the first question
+        // when a client ends up with the wrong file set.
+        _uiService.UpdateDiagnosticStep("profile", DescribeProfile(), DiagnosticState.Done);
+
         _uiService.UpdateDiagnosticStep("local_hash", "Hashing local files...", DiagnosticState.InProgress);
 
         {

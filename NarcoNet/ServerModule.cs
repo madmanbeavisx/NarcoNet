@@ -15,6 +15,14 @@ public class ServerModule
 {
     private readonly HttpClient _httpClient;
 
+    /// <summary>
+    ///     The profile the server says it actually applied, captured from the response header.
+    ///     Empty when the server served the base configuration, and also when the server is older
+    ///     than profiles and therefore sends no such header — which is the answer we want in both
+    ///     cases: "this client's profile is not being honoured server-side".
+    /// </summary>
+    internal string AppliedProfile { get; private set; } = string.Empty;
+
     public ServerModule(Version pluginVersion, string? profile = null)
     {
         var handler = new HttpClientHandler
@@ -44,6 +52,7 @@ public class ServerModule
             NarcoPlugin.Logger.LogDebug($"GetJsonTask: Requesting {RequestHandler.Host}{jsonPath}");
 #endif
             HttpResponseMessage response = await _httpClient.GetAsync($"{RequestHandler.Host}{jsonPath}", cts.Token);
+            CaptureAppliedProfile(response);
             response.EnsureSuccessStatusCode();
             string jsonResponse = await response.Content.ReadAsStringAsync();
             return jsonResponse;
@@ -71,6 +80,13 @@ public class ServerModule
             NarcoPlugin.Logger.LogError($"  Stack Trace: {e.StackTrace}");
             throw;
         }
+    }
+
+    private void CaptureAppliedProfile(HttpResponseMessage response)
+    {
+        AppliedProfile = response.Headers.TryGetValues("narconet-profile-applied", out var values)
+            ? values.FirstOrDefault()?.Trim() ?? string.Empty
+            : string.Empty;
     }
 
     internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null)

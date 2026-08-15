@@ -115,6 +115,96 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                  silent: false
                                                  restartRequired: true    # Loaded by the game — only applies after a restart
 
+                                             # ═══════════════════════════════════════════════════════════════════════
+                                             # PROFILES
+                                             # ═══════════════════════════════════════════════════════════════════════
+                                             #
+                                             # A profile lets one kind of client sync a different set of files. A client
+                                             # picks one with the NARCONET_PROFILE environment variable, e.g. in
+                                             # docker-compose.yml:
+                                             #
+                                             #   environment:
+                                             #     - NARCONET_PROFILE=headless
+                                             #
+                                             # A Fika headless with no NARCONET_PROFILE set asks for "headless"
+                                             # automatically, so the profile below applies with no client-side setup.
+                                             #
+                                             # Profiles INHERIT everything above and state only their differences, so an
+                                             # exclusion added for every client does not have to be repeated here.
+                                             # "default" is reserved — it is the configuration above.
+                                             #
+                                             # The server lists its profiles at startup and logs which one each client
+                                             # used, so "docker logs" shows whether your headless got this one. You can
+                                             # also check with:  curl -k https://<server>:6969/narconet/profiles
+
+                                             profiles:
+                                               headless:
+                                                 exclusions:
+                                                   add:
+                                                     # ── Required ─────────────────────────────────────────────────────
+                                                     # A headless has these files; your server does not. Anything a
+                                                     # client holds that the server lacks counts as deleted, and
+                                                     # 'Delete Removed Files' is ON by default — so without an
+                                                     # exclusion they are removed and the headless can no longer host
+                                                     # raids.
+                                                     #
+                                                     # They are also in the shared exclusions above, which is what
+                                                     # protects a headless today. Repeating them here is deliberate:
+                                                     # it keeps the headless safe if you ever trim that shared list
+                                                     # (they look Fika-specific, and a non-Fika server is tempted to
+                                                     # drop them). Duplicates are collapsed, so this costs nothing.
+                                                     - BepInEx/plugins/Fika/Fika.Headless*
+                                                     - BepInEx/plugins/Fika/LICENSE-HEADLESS*
+
+                                                     # ── Examples ─────────────────────────────────────────────────────
+                                                     # Client-side mods a dedicated raid host has no use for: UI, HUD,
+                                                     # visual and quality-of-life plugins. This list comes from a real
+                                                     # server and is only a starting point — trim it, or add to it, to
+                                                     # match the mods you actually run.
+                                                     - BepInEx/plugins/AirFilterQOLClientMod.dll
+                                                     - BepInEx/plugins/AllQuestsCheckmarks/
+                                                     - BepInEx/plugins/AmandsSense/
+                                                     - BepInEx/plugins/BorkelRNVG/
+                                                     - BepInEx/plugins/BringBackConcussion.dll
+                                                     - BepInEx/plugins/CaliberUnderName.dll
+                                                     - BepInEx/plugins/CloudSix/
+                                                     - BepInEx/plugins/com.swiftxp.spt.showmethemoney/
+                                                     - BepInEx/plugins/com.swiftxp.spt.showmethemoney.quicksell/
+                                                     - BepInEx/plugins/ContinuousHealing.dll
+                                                     - BepInEx/plugins/Deminvincibility.dll
+                                                     - BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll
+                                                     - BepInEx/plugins/DynamicMaps
+                                                     - BepInEx/plugins/flir.*
+                                                     - BepInEx/plugins/dvize.GTFO
+                                                     - BepInEx/plugins/flir.IncreaseLookDirection/
+                                                     - BepInEx/plugins/SamSWAT.TimeWeatherChanger
+                                                     - BepInEx/plugins/FOVFix.dll
+                                                     - BepInEx/plugins/Gaylatea-UseLooseLoot.dll
+                                                     - BepInEx/plugins/HallOfFameImprovements.dll
+                                                     - BepInEx/plugins/HandsAreNotBusy.dll
+                                                     - BepInEx/plugins/headshotdarkness/
+                                                     - BepInEx/plugins/HealingAutoCancel.dll
+                                                     - BepInEx/plugins/HollywoodFX/
+                                                     - BepInEx/plugins/HollywoodGraphics/
+                                                     - BepInEx/plugins/MedEffectsHUD/
+                                                     - BepInEx/plugins/MoxoPixel.MenuOverhaul/
+                                                     - BepInEx/plugins/SkillDistribution-Client.dll
+                                                     - BepInEx/plugins/SPTPropaneRemover.dll
+                                                     - BepInEx/plugins/Tetris.DeHazardifier.dll
+                                                     - BepInEx/plugins/Tosox.ChamberAmmoInfo.dll
+                                                     - BepInEx/plugins/Tosox.DynamicItemWeights/
+                                                     - BepInEx/plugins/Tosox.DynamicItemWeights.dll
+                                                     - BepInEx/plugins/Tyfon.HideoutInProgress.dll
+                                                     - BepInEx/plugins/VisualAssist/
+                                                     - BepInEx/plugins/DrakiaXYZ-QuestTracker
+                                                     - BepInEx/plugins/IcyClawz.MunitionsExpert.dll
+                                                     - BepInEx/plugins/Kaeno-TraderScrolling.dll
+                                                     - BepInEx/Plugins/NerfBotGrenades.dll
+                                                     - BepInEx/plugins/Terkoiz.Skipper.dll
+                                                     - BepInEx/plugins/ChouUn.Iof.dll
+                                                     - BepInEx/plugins/acidphantasm-stattrack/
+                                                     - BepInEx/plugins/InteractableExfilsAPI/
+
                                              # Exclusions prevent specific files/patterns from being synced
                                              #
                                              # Glob Pattern Examples:
