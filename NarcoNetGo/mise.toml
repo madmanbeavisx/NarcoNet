@@ -1,0 +1,70 @@
+# NarcoNetGo — the pre-launch sync client.
+#
+# A real mise config with its own toolchain, so working inside NarcoNetGo/ needs nothing from the
+# root. The root delegates with `mise run -C NarcoNetGo <task>` rather than [task_config] includes,
+# which runs with the root's working directory and cannot carry a [tools] section.
+
+[tools]
+go = "1.26"
+golangci-lint = "latest"
+
+[env]
+# Static binaries: one file a player can double-click, and cross-compilable from CI.
+CGO_ENABLED = "0"
+
+[tasks."api:generate"]
+description = "Regenerate the API client from ../openapi/narconet.yaml"
+# oapi-codegen is pinned by the `tool` directive in go.mod. Usually reached through the root's
+# `mise run api:generate`, which regenerates both ends.
+run = "go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../openapi/narconet.yaml"
+
+[tasks.build]
+description = "Build the client for this machine"
+run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync ./cmd/narconetsync"
+
+[tasks."build:windows"]
+description = "Cross-compile the Windows client"
+env = { GOOS = "windows", GOARCH = "amd64" }
+run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/NarcoNetSync.exe ./cmd/narconetsync"
+
+[tasks."build:linux"]
+description = "Cross-compile the Linux client (Proton and native installs)"
+env = { GOOS = "linux", GOARCH = "amd64" }
+run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync-linux-amd64 ./cmd/narconetsync"
+
+[tasks."build:all"]
+description = "Cross-compile every shipped binary"
+depends = ["build:windows", "build:linux"]
+
+[tasks.ldflags]
+description = "Linker flags stamping the version read from Directory.Build.props"
+hide = true
+run = '''
+VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' \t')
+printf -- '-s -w -X main.version=%s' "${VERSION:-0.0.0-dev}"
+'''
+
+[tasks.test]
+description = "Run the Go tests"
+run = "go test ./..."
+
+[tasks.lint]
+description = "Lint the Go sources"
+run = "golangci-lint run"
+
+[tasks.fmt]
+description = "Format the Go sources"
+run = "go fmt ./..."
+
+[tasks.tidy]
+description = "Tidy go.mod and go.sum"
+run = "go mod tidy"
+
+[tasks.clean]
+description = "Remove build output"
+run = "rm -rf bin/"
+
+[tasks.e2e]
+description = "End-to-end tests against a real SPT server in Docker"
+# Needs the server mod built, since the container runs the real thing.
+run = "NARCONET_E2E=1 go test -tags e2e -count=1 -timeout 30m -v ./e2e/"

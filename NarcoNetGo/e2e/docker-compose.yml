@@ -1,0 +1,39 @@
+# A real SPT server with the NarcoNet server mod, for the end-to-end tests.
+#
+# Its own project name and port so it cannot collide with a development stack.
+#
+#   docker compose -f NarcoNetGo/e2e/docker-compose.yml up -d
+#
+# server/ is built by the test harness: it unzips the release package, so the layout is exactly
+# what a server admin gets. The server's working directory is /opt/spt and NarcoNet resolves the
+# game root as its parent, which is why BepInEx/ mounts at /opt/BepInEx.
+
+name: narconet-e2e
+
+services:
+  narconet_e2e_server:
+    image: ghcr.io/sp-tushonka/server-csharp:4.1.2
+    container_name: narconet_e2e_server
+    network_mode: host
+    environment:
+      - DOTNET_GCConserveMemory=5
+      - SPT_IP=0.0.0.0
+      - SPT_PORT=6971
+      - SPT_BACKEND_IP=127.0.0.1
+      - SPT_BACKEND_PORT=6971
+      - PUID=1000
+      - PGID=1000
+    volumes:
+      # The mod itself, plus its config.yaml.
+      - ./server/SPT_Runtime/user:/opt/spt/user
+      # The files the server serves, at the paths the sync paths name.
+      - ./server/BepInEx:/opt/BepInEx
+    healthcheck:
+      # Liveness only. Readiness is /narconet/version, which the harness polls — it proves the mod
+      # loaded, not just that HTTP is up.
+      test: ["CMD", "curl", "-fsk", "--max-time", "5", "https://localhost:6971/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+    restart: "no"

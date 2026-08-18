@@ -1,0 +1,115 @@
+// Package gameroot finds the install and reads the settings the in-game client already uses.
+package gameroot
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// Well-known locations inside a game install.
+const (
+	BepInExDir       = "BepInEx"
+	ConfigDir        = "BepInEx/config"
+	PluginDir        = "BepInEx/plugins/MadManBeavis-NarcoNet"
+	DataDir          = "NarcoNet_Data"
+	PendingUpdateDir = "NarcoNet_Data/PendingUpdates"
+	PendingManifest  = "NarcoNet_Data/PendingUpdates.json"
+	LocalExclusions  = "NarcoNet_Data/Exclusions.json"
+	LauncherConfig   = "SPT_Runtime/user/Launcher/LauncherSettings.json"
+	GameExecutable   = "EscapeFromTarkov.exe"
+
+	// OldExtension marks a file the in-game client renamed because it could not replace it.
+	OldExtension = ".narconet_old"
+)
+
+// maxSearchDepth caps the walk up from the executable.
+const maxSearchDepth = 8
+
+// ErrNotFound is returned when no game install can be identified.
+var ErrNotFound = errors.New("could not find the game install")
+
+// Locate resolves the game root.
+//
+// It walks up from the executable, not the working directory, which a Windows shortcut can set to
+// anything.
+func Locate(override string) (string, error) {
+	if override != "" {
+		resolved, err := filepath.Abs(override)
+		if err != nil {
+			return "", fmt.Errorf("resolving --game-dir %q: %w", override, err)
+		}
+
+		if !looksLikeGameRoot(resolved) {
+			return "", fmt.Errorf("%w: %s has no %s directory", ErrNotFound, resolved, BepInExDir)
+		}
+
+		return resolved, nil
+	}
+
+	executable, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("finding this executable: %w", err)
+	}
+
+	resolved, err := filepath.EvalSymlinks(executable)
+	if err == nil {
+		executable = resolved
+	}
+
+	directory := filepath.Dir(executable)
+	for range maxSearchDepth {
+		if looksLikeGameRoot(directory) {
+			return directory, nil
+		}
+
+		parent := filepath.Dir(directory)
+		if parent == directory {
+			break
+		}
+
+		directory = parent
+	}
+
+	return "", fmt.Errorf(
+		"%w above %s — run it from the NarcoNet folder in your game install, or pass --game-dir",
+		ErrNotFound, filepath.Dir(executable))
+}
+
+// looksLikeGameRoot reports whether a directory holds a BepInEx install.
+func looksLikeGameRoot(directory string) bool {
+	info, err := os.Stat(filepath.Join(directory, BepInExDir))
+
+	return err == nil && info.IsDir()
+}
+
+// Install is a located game root.
+type Install struct {
+	Root string
+}
+
+// Path resolves a game-root-relative path.
+func (i Install) Path(relative string) string {
+	return filepath.Join(i.Root, filepath.FromSlash(relative))
+}
+
+// Exists reports whether a game-root-relative path is present.
+func (i Install) Exists(relative string) bool {
+	_, err := os.Stat(i.Path(relative))
+
+	return err == nil
+}
+
+// GameExecutableIsLocked reports whether the game executable cannot be opened for writing, which is
+// what a running game looks like. A hint, not proof — a read-only install looks the same.
+func (i Install) GameExecutableIsLocked() bool {
+	handle, err := os.OpenFile(i.Path(GameExecutable), os.O_WRONLY, 0)
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+
+	_ = handle.Close()
+
+	return false
+}

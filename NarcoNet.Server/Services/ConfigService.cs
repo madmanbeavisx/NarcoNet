@@ -166,6 +166,12 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                      - BepInEx/plugins/Fika/Fika.Headless*
                                                      - BepInEx/plugins/Fika/LICENSE-HEADLESS*
 
+                                                     # FILES YOU DO NOT WANT TO EXCLUDE FROM THE HEADLESS BECAUSE THEY
+                                                     # ARE NEEDED...
+                                                     # DO NOT EXCLUDE THOSE or the mod will not work with Fika
+                                                     # - BepInEx/plugins/SamSWAT.TimeWeatherChanger
+                                                     # - BepInEx/plugins/SamSWAT.TimeWeatherChanger.Fika
+
                                                      # ── Examples ─────────────────────────────────────────────────────
                                                      # Client-side mods a dedicated raid host has no use for: UI, HUD,
                                                      # visual and quality-of-life plugins. This list comes from a real
@@ -195,7 +201,6 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                      - BepInEx/plugins/flir.*
                                                      - BepInEx/plugins/dvize.GTFO
                                                      - BepInEx/plugins/flir.IncreaseLookDirection/
-                                                     - BepInEx/plugins/SamSWAT.TimeWeatherChanger
                                                      - BepInEx/plugins/FOVFix.dll
                                                      - BepInEx/plugins/Gaylatea-UseLooseLoot.dll
                                                      - BepInEx/plugins/HallOfFameImprovements.dll

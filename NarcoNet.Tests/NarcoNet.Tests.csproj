@@ -9,6 +9,13 @@
         <NoWarn>$(NoWarn);NU1702</NoWarn>
     </PropertyGroup>
 
+    <!-- Exercising the generated dispatcher needs SPT and ASP.NET at runtime. NarcoNet.Server marks
+         its SPT packages PrivateAssets/ExcludeAssets=runtime, so they do not flow here. -->
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+        <PackageReference Include="SPTarkov.Server.Core" Version="4.1.2" />
+    </ItemGroup>
+
     <ItemGroup>
         <PackageReference Include="coverlet.collector" Version="6.0.2">
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

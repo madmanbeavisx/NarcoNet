@@ -1,0 +1,345 @@
+# NarcoNet HTTP contract
+#
+# Source of truth. The server dispatcher and the Go client are generated from it:
+#
+#   mise run api:generate
+#
+# Adding an operation here breaks the server build until it is implemented.
+#
+# The generator handles the subset this document uses: GET operations, JSON responses shaped as a
+# string / array of strings / array of $ref / map of maps of $ref, repeated query parameters, and
+# operations flagged x-narconet-raw.
+openapi: 3.1.0
+
+info:
+  title: NarcoNet
+  # Placeholder; the server substitutes the running mod version when it serves this document.
+  version: 0.0.0-dev
+  description: |
+    File synchronisation between an SPT server and its clients.
+
+    Every endpoint is anonymous. SPT passes an empty session id when there is no PHPSESSID cookie
+    and NarcoNet ignores it, so a client can sync before the game has started.
+  license:
+    name: MIT
+
+servers:
+  - url: '{backendUrl}'
+    description: The SPT server, as configured in the launcher (user/launcher/config.json).
+    variables:
+      backendUrl:
+        default: https://127.0.0.1:6969
+        description: |
+          SPT 4.x serves HTTPS with a self-signed certificate generated per install
+          (user/certs/server.crt). Clients do not validate it; nor does the game's own client.
+
+tags:
+  - name: discovery
+    description: What this server is and what it will serve.
+  - name: sync
+    description: Comparing and fetching files.
+
+paths:
+
+  /narconet/openapi.json:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getOpenApiDocument
+      tags: [discovery]
+      # Serves the embedded document rather than a serialised DTO.
+      x-narconet-raw: true
+      summary: This document
+      description: |
+        The contract as the running server understands it, with info.version set to the installed
+        mod version.
+      responses:
+        '200':
+          description: The OpenAPI document.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /narconet/version:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getVersion
+      tags: [discovery]
+      summary: Server mod version
+      description: |
+        The version of the NarcoNet server mod. Clients warn on a mismatch rather than refusing to
+        sync.
+      responses:
+        '200':
+          description: The version string.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: string
+                examples: ['1.2.1']
+
+  /narconet/profiles:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getProfiles
+      tags: [discovery]
+      summary: Profile names this server defines
+      description: |
+        Sorted case-insensitively, so an admin can see what a container may ask for without reading
+        the config on the host.
+      responses:
+        '200':
+          description: Defined profile names. Empty when the config predates profiles.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                examples: [['headless']]
+
+  /narconet/syncpaths:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getSyncPaths
+      tags: [sync]
+      summary: Paths this client should keep in sync
+      description: |
+        Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
+        ordered longest-first so a more specific path wins.
+      responses:
+        '200':
+          description: The sync paths for this client.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SyncPath'
+
+  /narconet/exclusions:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getExclusions
+      tags: [sync]
+      summary: Glob patterns the server excludes from sync
+      description: |
+        Matched against game-root-relative forward-slash paths, case-insensitively, as a prefix
+        rather than a whole-string match. A pattern ending in `/` means the directory and everything
+        under it.
+      responses:
+        '200':
+          description: Exclusion patterns for this client's profile.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+                examples: [['BepInEx/plugins/spt/', '**/*.log']]
+
+  /narconet/hashes:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getHashes
+      tags: [sync]
+      summary: Hashes of every file the server holds under the requested sync paths
+      description: |
+        Keyed by sync path, then by game-root-relative file path. An entry the client lacks is an
+        addition, a differing hash an update, and a local file with no entry a removal.
+
+        Omitting `path` hashes every sync path in the profile. A path not in the profile yields no
+        entry, which is not an empty listing and must not be treated as one.
+      parameters:
+        - name: path
+          in: query
+          required: false
+          description: |
+            Sync path to hash, repeated once per path. Must match a `path` from
+            /narconet/syncpaths exactly, forward slashes included.
+          schema:
+            type: array
+            items:
+              type: string
+          style: form
+          explode: true
+      responses:
+        '200':
+          description: Hashes, by sync path and then by file.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  additionalProperties:
+                    $ref: '#/components/schemas/ModFile'
+
+  /narconet/fetch/{filePath}:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: fetchFile
+      tags: [sync]
+      # Streams bytes, so the generator hands the HttpContext to the implementation.
+      x-narconet-raw: true
+      summary: Download one file
+      description: |
+        The path is URL-encoded and game-root-relative. The server refuses anything resolving
+        outside the requesting profile's sync paths, so the profile header matters here too.
+
+        With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
+        `X-Uncompressed-Length` carries the real size.
+      parameters:
+        - name: filePath
+          in: path
+          required: true
+          description: URL-encoded, game-root-relative path, forward slashes.
+          schema:
+            type: string
+          examples:
+            plugin:
+              value: BepInEx%2Fplugins%2FSomeMod.dll
+      responses:
+        '200':
+          description: The file contents.
+          headers:
+            X-Uncompressed-Length:
+              description: Size of the decompressed file. Sent only on a gzip response.
+              schema:
+                type: integer
+                format: int64
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: The path resolves outside every sync path this profile may read.
+          content:
+            text/plain:
+              schema:
+                type: string
+        '404':
+          description: No such file on the server.
+          content:
+            text/plain:
+              schema:
+                type: string
+
+components:
+
+  headers:
+    ProfileApplied:
+      # Tells the generator to set this header on every response from the resolved profile.
+      x-narconet-applied-profile-header: true
+      description: |
+        The profile that was applied, or empty when the base configuration was served. A server too
+        old to know about profiles sends no such header, which answers the same way.
+      required: true
+      schema:
+        type: string
+
+  parameters:
+    Profile:
+      name: narconet-profile
+      in: header
+      required: false
+      description: |
+        Which profile this client asks to sync as. Sent on every request including fetch, which
+        decides what a client may download. An unknown name falls back to the base configuration.
+      schema:
+        type: string
+    ClientVersion:
+      name: narconet-version
+      in: header
+      required: false
+      description: The client's own mod version. Advisory; the server does not gate on it.
+      schema:
+        type: string
+
+  schemas:
+
+    SyncPath:
+      type: object
+      description: One directory (or single file) the server keeps in sync with its clients.
+      required: [Name, Path, Enabled, Enforced, Silent, RestartRequired]
+      properties:
+        Name:
+          type: string
+          description: Display name. Defaults to the path. This is the key client settings are stored under.
+        Path:
+          type: string
+          description: Game-root-relative, forward slashes. May name a single file rather than a directory.
+        Enabled:
+          type: boolean
+          description: Whether this path syncs by default. A client may override it unless enforced.
+        Enforced:
+          type: boolean
+          description: When true the client cannot opt out, and local exclusions do not apply to it.
+        Silent:
+          type: boolean
+          description: When true, updates to this path apply without showing the update window.
+        RestartRequired:
+          type: boolean
+          description: |
+            When true the in-game client stages changes and asks for a restart. A client syncing
+            before the game starts ignores it.
+      examples:
+        - Name: BepInEx/plugins
+          Path: BepInEx/plugins
+          Enabled: true
+          Enforced: false
+          Silent: false
+          RestartRequired: true
+
+    ModFile:
+      type: object
+      description: One entry in a hash listing — a file, or a directory that exists but holds nothing.
+      required: [Hash, Directory]
+      properties:
+        Hash:
+          type: string
+          description: |
+            Lowercase hex SHA-256 of the whole file. Empty for a directory, and for a file the
+            server could not read, which a client must treat as unknown rather than as a match.
+          examples: ['e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855']
+        Directory:
+          type: boolean
+          description: |
+            True for an empty directory the client should create. Directories holding files are not
+            listed.

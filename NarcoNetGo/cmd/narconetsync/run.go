@@ -1,0 +1,295 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/apply"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/client"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/fileset"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/glob"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/hashing"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/syncplan"
+)
+
+func run(ctx context.Context, options Options) error {
+	install := gameroot.Install{Root: options.GameDir}
+	out := newReporter(options.Quiet)
+
+	out.headingf("NarcoNetSync %s", version)
+	out.detailf("install: %s", install.Root)
+
+	if install.GameExecutableIsLocked() && !options.Force {
+		return fmt.Errorf(
+			"%s cannot be opened for writing, which usually means the game is still running.\n"+
+				"Close it and run this again, or pass --force if you are sure",
+			gameroot.GameExecutable)
+	}
+
+	settings, err := install.ReadClientSettings()
+	if err != nil {
+		return err
+	}
+
+	if settings.Source != "" {
+		out.detailf("settings: %s", settings.Source)
+	} else {
+		out.detail("settings: none yet, using the server's defaults")
+	}
+
+	deleteRemoved := settings.DeleteRemovedFiles
+	if options.DeleteRemoved != nil {
+		deleteRemoved = *options.DeleteRemoved
+	}
+
+	allowWipes := settings.AllowFullPathWipes
+	if options.AllowFullPathWipes != nil {
+		allowWipes = *options.AllowFullPathWipes
+	}
+
+	serverURL, err := resolveServer(ctx, install, options, out)
+	if err != nil {
+		return err
+	}
+
+	// NARCONET_PROFILE reaches this through the option's env tag, the same variable the in-game
+	// plugin reads.
+	profile := strings.TrimSpace(options.Profile)
+
+	protected := apply.ProtectedSet(apply.SelfPath(install))
+	applier := &apply.Applier{
+		Install:     install,
+		Concurrency: options.Concurrency,
+		Protected:   protected,
+	}
+
+	if err := resumeStagedUpdate(applier, out, options.DryRun); err != nil {
+		return err
+	}
+
+	narconet, err := client.New(client.Options{
+		ServerURL: serverURL,
+		Profile:   profile,
+		Version:   version,
+		VerifyTLS: options.VerifyTLS,
+	})
+	if err != nil {
+		return err
+	}
+
+	applier.Client = narconet
+
+	serverVersion, err := narconet.Version(ctx)
+	if err != nil {
+		return err
+	}
+
+	if serverVersion != version {
+		out.warnf("the server runs NarcoNet %s and this client is %s", serverVersion, version)
+	}
+
+	syncPaths, err := narconet.SyncPaths(ctx)
+	if err != nil {
+		return err
+	}
+
+	out.describeProfile(profile, narconet.AppliedProfile())
+
+	enabled := enabledPaths(syncPaths, settings)
+	if len(enabled) == 0 {
+		out.heading("Nothing to sync: every sync path is switched off.")
+		return nil
+	}
+
+	remoteExclusions, err := narconet.Exclusions(ctx)
+	if err != nil {
+		return err
+	}
+
+	localExclusions, err := install.ReadLocalExclusions()
+	if err != nil {
+		return err
+	}
+
+	exclusions, err := compileExclusions(remoteExclusions, localExclusions)
+	if err != nil {
+		return err
+	}
+
+	if swept, err := applier.SweepRenamed(pathStrings(enabled)); err != nil {
+		out.warnf("could not clear leftover %s files: %v", gameroot.OldExtension, err)
+	} else if swept > 0 {
+		out.detailf("cleared %d leftover %s file(s)", swept, gameroot.OldExtension)
+	}
+
+	hasher := &hashing.Hasher{GameRoot: install.Root, Concurrency: options.Concurrency}
+
+	local, err := hasher.HashLocal(ctx, enabled, exclusions)
+	if err != nil {
+		return fmt.Errorf("hashing the install: %w", err)
+	}
+
+	out.detailf("hashed %d local file(s) across %d sync path(s)", local.Total(), len(enabled))
+
+	remoteHashes, err := narconet.Hashes(ctx, pathStrings(enabled))
+	if err != nil {
+		return err
+	}
+
+	remote := filterRemote(fileset.FromRemote(remoteHashes), enabled, exclusions)
+	out.detailf("the server lists %d file(s)", remote.Total())
+
+	plan := syncplan.Build(enabled, local, remote, syncplan.Options{
+		GameRoot:           install.Root,
+		AllowFullPathWipes: allowWipes,
+		Protected:          protected,
+	})
+
+	out.describePlan(plan, deleteRemoved)
+
+	if plan.Empty(deleteRemoved) {
+		out.heading("Already in step with the server.")
+		return nil
+	}
+
+	if options.DryRun {
+		out.heading("Dry run: nothing was changed.")
+		return nil
+	}
+
+	applier.OnProgress = out.progress
+
+	result, err := applier.Apply(ctx, plan, deleteRemoved)
+	if err != nil {
+		return err
+	}
+
+	out.describeResult(result)
+
+	return nil
+}
+
+// resumeStagedUpdate applies an update the in-game client staged but never got to apply.
+func resumeStagedUpdate(applier *apply.Applier, out *reporter, dryRun bool) error {
+	if dryRun {
+		return nil
+	}
+
+	pending, err := applier.ResumePending()
+	if err != nil {
+		return err
+	}
+
+	if pending.Applied() {
+		out.detailf("applied a staged update from a previous session: %d file(s) copied, %d created, %d removed",
+			pending.FilesCopied, pending.DirsCreated, pending.FilesRemoved)
+	}
+
+	for _, problem := range pending.Problems {
+		out.warn(problem)
+	}
+
+	return nil
+}
+
+// enabledPaths drops the sync paths the player switched off. An enforced path always stays.
+func enabledPaths(syncPaths []api.SyncPath, settings gameroot.ClientSettings) []api.SyncPath {
+	enabled := make([]api.SyncPath, 0, len(syncPaths))
+	for _, syncPath := range syncPaths {
+		if settings.PathEnabled(strings.ToLower(syncPath.Name), syncPath.Enabled, syncPath.Enforced) {
+			enabled = append(enabled, syncPath)
+		}
+	}
+
+	return enabled
+}
+
+func pathStrings(syncPaths []api.SyncPath) []string {
+	paths := make([]string, 0, len(syncPaths))
+	for _, syncPath := range syncPaths {
+		paths = append(paths, syncPath.Path)
+	}
+
+	return paths
+}
+
+func compileExclusions(remote, local []string) (hashing.Exclusions, error) {
+	remoteMatcher, err := glob.NewMatcher(remote)
+	if err != nil {
+		return hashing.Exclusions{}, fmt.Errorf("compiling the server's exclusions: %w", err)
+	}
+
+	localMatcher, err := glob.NewMatcher(local)
+	if err != nil {
+		return hashing.Exclusions{}, fmt.Errorf("compiling %s: %w", gameroot.LocalExclusions, err)
+	}
+
+	return hashing.Exclusions{Remote: remoteMatcher, Local: localMatcher}, nil
+}
+
+// filterRemote drops excluded files from the server's listing, mirroring
+// NarcoPlugin.FilterRemoteModFiles. Local exclusions only exist client-side.
+func filterRemote(remote *fileset.ByPath, syncPaths []api.SyncPath, exclusions hashing.Exclusions) *fileset.ByPath {
+	filtered := fileset.NewByPath()
+
+	for _, syncPath := range syncPaths {
+		files, listed := remote.Get(syncPath.Path)
+		if !listed {
+			continue
+		}
+
+		kept := fileset.New()
+		for _, entry := range files.Entries() {
+			if exclusions.Remote.Matches(entry.Path) {
+				continue
+			}
+
+			if !syncPath.Enforced && exclusions.Local.Matches(entry.Path) {
+				continue
+			}
+
+			kept.Add(entry.Path, entry.File)
+		}
+
+		filtered.Set(syncPath.Path, kept)
+	}
+
+	return filtered
+}
+
+// resolveServer works out which server to sync against.
+//
+// The launcher is the normal source. A headless has never run it, so the address comes from the
+// variables its container already sets — and the built-in 127.0.0.1 default would be wrong there.
+func resolveServer(ctx context.Context, install gameroot.Install, options Options, out *reporter) (string, error) {
+	if options.Server != "" {
+		out.detailf("server: %s", options.Server)
+		return options.Server, nil
+	}
+
+	if !install.Exists(gameroot.LauncherConfig) {
+		if headless := gameroot.HeadlessServer(); headless != "" {
+			out.detailf("server: %s (from SERVER_URL and SERVER_PORT)", headless)
+			return headless, nil
+		}
+	}
+
+	server, err := install.SelectServer(options.ServerName)
+
+	var ambiguous *gameroot.AmbiguousServerError
+	if errors.As(err, &ambiguous) {
+		server, err = chooseServer(ctx, ambiguous)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	out.detailf("server: %s", server)
+
+	return server.URL(), nil
+}

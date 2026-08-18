@@ -1,137 +1,47 @@
 using System.IO.Compression;
-using System.Text.Json;
+using System.Text;
+using System.Text.Json.Nodes;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
+using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Utilities;
 using NarcoNet.Utilities;
 
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
-using SPTarkov.Server.Core.Models.Common;
-using SPTarkov.Server.Core.Servers.Http;
 
 namespace NarcoNet.Server.Services;
 
 /// <summary>
-///     HTTP listener for NarcoNet mod synchronization endpoints
+///     NarcoNet's half of the HTTP contract.
+///
+///     Routing, query parsing, serialisation and the error envelope come from
+///     <see cref="NarcoNetApiBase"/>, generated from openapi/narconet.yaml. What is left here is the
+///     behaviour.
 /// </summary>
 [Injectable(InjectionType = InjectionType.Singleton, TypePriority = OnLoadOrder.Preload + 1)]
 public class NarcoNetHttpListener(
     ILogger<NarcoNetHttpListener> logger,
     SyncService syncService,
     MimeTypeHelper mimeTypeHelper)
-    : IHttpListener
+    : NarcoNetApiBase
 {
-    /// <summary>
-    ///     Header a client uses to say which profile it is. Sent on every request by
-    ///     <c>ServerModule</c>, which is what makes it reach the download endpoint too — that one
-    ///     decides which files a client may fetch, so it must see the profile as well.
-    /// </summary>
-    internal const string ProfileHeader = "narconet-profile";
-
-    /// <summary>
-    ///     Echoed on every response: the profile that was actually applied, or empty when the client
-    ///     was served the base configuration. Lets a client tell "my profile was honoured" from
-    ///     "the server ignored me", which an old server (no such header) also answers correctly.
-    /// </summary>
-    internal const string ProfileAppliedHeader = "narconet-profile-applied";
+    /// <summary>The JSON form of the contract, embedded at build time.</summary>
+    private const string OpenApiResourceName = "NarcoNet.Server.Generated.narconet.openapi.json";
 
     private NarcoNetConfig? _config;
     private volatile bool _isInitialized;
     private string? _modVersion;
 
+    /// <summary>Rendered once and reused; the contract does not change while the server runs.</summary>
+    private string? _openApiDocument;
+
     /// <summary>Profiles already logged once, so a busy server does not repeat itself per request.</summary>
     private readonly HashSet<string> _announcedProfiles = new(ProfileResolver.NameComparer);
-
-    public bool CanHandle(HttpContext context)
-    {
-        return context.Request.Path.StartsWithSegments("/narconet");
-    }
-
-    public async Task HandleAsync(MongoId sessionId, HttpContext context, CancellationToken cancellationToken = default)
-    {
-        if (!_isInitialized || _config == null)
-        {
-            var errorMsg = $"NarcoNet: Not initialized (_isInitialized={_isInitialized}, _config={(_config == null ? "null" : "not null")})";
-            logger.LogWarning(errorMsg);
-            context.Response.StatusCode = 500;
-
-            byte[] errorBytes = System.Text.Encoding.UTF8.GetBytes(errorMsg);
-            context.Response.ContentType = "text/plain";
-            await context.Response.Body.WriteAsync(errorBytes);
-            await context.Response.StartAsync();
-            await context.Response.CompleteAsync();
-            return;
-        }
-
-        // Abort on either a client disconnect or a graceful server shutdown
-        using var requestCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, cancellationToken);
-        CancellationToken requestToken = requestCts.Token;
-
-        try
-        {
-            string path = context.Request.Path.Value ?? "";
-#if NARCONET_DEBUG_LOGGING
-            logger.LogDebug("NarcoNet request received: {RequestMethod} {Path}", context.Request.Method, path);
-#endif
-
-            // Resolved once per request and passed to every handler, so a client can never be
-            // described by one profile and served files by another.
-            ResolvedProfile profile = ResolveRequestProfile(context);
-            context.Response.Headers[ProfileAppliedHeader] =
-                profile.Outcome == ProfileOutcome.Applied ? profile.Name : string.Empty;
-
-            switch (path)
-            {
-                case "/narconet/version":
-                    await HandleGetVersion(context);
-                    break;
-                case "/narconet/syncpaths":
-                    await HandleGetSyncPaths(context, profile);
-                    break;
-                case "/narconet/exclusions":
-                    await HandleGetExclusions(context, profile);
-                    break;
-                case "/narconet/profiles":
-                    await HandleGetProfiles(context);
-                    break;
-                case "/narconet/hashes":
-                    await HandleGetHashes(context, profile, requestToken);
-                    break;
-                default:
-                    {
-                        if (path.StartsWith("/narconet/fetch/"))
-                        {
-                            await HandleFetchModFile(context, profile, requestToken);
-                        }
-                        else
-                        {
-                            context.Response.StatusCode = 404;
-                            await context.Response.WriteAsync("NarcoNet: Unknown route");
-                        }
-
-                        break;
-                    }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Client disconnected — already logged by the specific handler
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Error handling request [{Method} {Path}]", context.Request.Method, context.Request.Path);
-            if (!context.Response.HasStarted)
-            {
-                context.Response.StatusCode = 500;
-                await context.Response.WriteAsync($"NarcoNet: Error handling [{context.Request.Method} {context.Request.Path}]:\n{ex}");
-            }
-        }
-    }
 
     public void Initialize(NarcoNetConfig config, string modVersion)
     {
@@ -142,16 +52,24 @@ public class NarcoNetHttpListener(
         logger.LogDebug("HttpListener initialized successfully (_isInitialized={IsInit})", _isInitialized);
     }
 
-    private async Task HandleGetVersion(HttpContext context)
+    /// <inheritdoc />
+    protected override string? NotReadyReason()
     {
-        string json = JsonSerializer.Serialize(_modVersion);
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
+        if (_isInitialized && _config != null)
+        {
+            return null;
+        }
 
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
+        var reason = $"NarcoNet: Not initialized (_isInitialized={_isInitialized}, _config={(_config == null ? "null" : "not null")})";
+        logger.LogWarning(reason);
+        return reason;
+    }
+
+    /// <inheritdoc />
+    protected override void OnUnhandledException(HttpContext context, Exception exception)
+    {
+        logger.LogError(exception, "Error handling request [{Method} {Path}]",
+            context.Request.Method, context.Request.Path);
     }
 
     /// <summary>
@@ -159,9 +77,9 @@ public class NarcoNetHttpListener(
     ///     an admin can confirm from the server log that a headless really did get its profile —
     ///     otherwise a typo in a container's environment is invisible.
     /// </summary>
-    private ResolvedProfile ResolveRequestProfile(HttpContext context)
+    protected override ResolvedProfile ResolveRequestProfile(HttpContext context)
     {
-        string requested = context.Request.Headers.TryGetValue(ProfileHeader, out StringValues raw)
+        string requested = context.Request.Headers.TryGetValue(NarcoNetHeaders.Profile, out StringValues raw)
             ? raw.ToString()
             : string.Empty;
 
@@ -179,6 +97,12 @@ public class NarcoNetHttpListener(
             return profile;
         }
 
+        AnnounceProfile(profile);
+        return profile;
+    }
+
+    private void AnnounceProfile(ResolvedProfile profile)
+    {
         switch (profile.Outcome)
         {
             case ProfileOutcome.Applied:
@@ -193,7 +117,7 @@ public class NarcoNetHttpListener(
                 }
                 break;
 
-            case ProfileOutcome.UnknownFallback when _config.Profiles.Count == 0:
+            case ProfileOutcome.UnknownFallback when _config!.Profiles.Count == 0:
                 // No profiles at all: this config predates them. A Fika headless asks for 'headless'
                 // on its own, so this is the expected state of an upgraded server, not a mistake —
                 // say what it means and how to act on it, without crying wolf.
@@ -210,7 +134,7 @@ public class NarcoNetHttpListener(
                     "NarcoNet: a client requested profile '{Profile}', which is not defined in the config. " +
                     "Serving the base configuration instead — this client will sync as an ordinary player client. " +
                     "Defined profiles: {Known}",
-                    profile.Name, string.Join(", ", _config.Profiles.Keys));
+                    profile.Name, string.Join(", ", _config!.Profiles.Keys));
                 break;
 
             case ProfileOutcome.Base:
@@ -218,77 +142,60 @@ public class NarcoNetHttpListener(
                 // The overwhelmingly common case; nothing worth saying.
                 break;
         }
-
-        return profile;
     }
 
-    private async Task HandleGetSyncPaths(HttpContext context, ResolvedProfile profile)
+    /// <inheritdoc />
+    protected override Task<string> GetVersionAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
-        var syncPaths = profile.SyncPaths.Select(sp => new
-        {
-            sp.Name,
-            Path = PathHelper.ToUnixPath(sp.Path),
-            sp.Enabled,
-            sp.Enforced,
-            sp.Silent,
-            sp.RestartRequired
-        }).ToList();
-        string json = JsonSerializer.Serialize(syncPaths);
-
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
+        return Task.FromResult(_modVersion ?? string.Empty);
     }
 
-    /// <summary>
-    ///     The profile names this server defines. Exists so an admin can curl the server and see
-    ///     what a container may legitimately ask for, without reading the config on the host.
-    /// </summary>
-    private async Task HandleGetProfiles(HttpContext context)
+    /// <inheritdoc />
+    protected override Task<IReadOnlyList<string>> GetProfilesAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
-        string json = JsonSerializer.Serialize(_config!.Profiles.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
+        IReadOnlyList<string> names =
+            _config!.Profiles.Keys.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
 
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
+        return Task.FromResult(names);
     }
 
-    private async Task HandleGetExclusions(HttpContext context, ResolvedProfile profile)
+    /// <inheritdoc />
+    protected override Task<IReadOnlyList<SyncPathDto>> GetSyncPathsAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
-        string json = JsonSerializer.Serialize(profile.Exclusions);
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
+        IReadOnlyList<SyncPathDto> syncPaths = profile.SyncPaths
+            .Select(syncPath => new SyncPathDto(
+                syncPath.Name,
+                PathHelper.ToUnixPath(syncPath.Path),
+                syncPath.Enabled,
+                syncPath.Enforced,
+                syncPath.Silent,
+                syncPath.RestartRequired))
+            .ToList();
 
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
+        return Task.FromResult(syncPaths);
     }
 
-    private async Task HandleGetHashes(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    protected override Task<IReadOnlyList<string>> GetExclusionsAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
-        StringValues pathsParam = context.Request.Query["path"];
+        return Task.FromResult<IReadOnlyList<string>>(profile.Exclusions);
+    }
 
+    /// <inheritdoc />
+    protected override async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, ModFileDto>>> GetHashesAsync(
+        ResolvedProfile profile, IReadOnlyList<string> path, CancellationToken cancellationToken)
+    {
         List<SyncPath> pathsToHash;
-        if (pathsParam.Count > 0)
+        if (path.Count > 0)
         {
-            List<string?> requestedPaths = pathsParam.ToList();
-            logger.LogDebug("Client requested {Count} specific paths", requestedPaths.Count);
+            logger.LogDebug("Client requested {Count} specific paths", path.Count);
 #if NARCONET_DEBUG_LOGGING
-            foreach (var reqPath in requestedPaths)
+            foreach (string requested in path)
             {
-                logger.LogDebug("  - {ReqPath}", reqPath);
+                logger.LogDebug("  - {ReqPath}", requested);
             }
 #endif
-            pathsToHash = profile.SyncPaths
-                .Where(sp => requestedPaths.Contains(sp.Path))
-                .ToList();
+            pathsToHash = profile.SyncPaths.Where(syncPath => path.Contains(syncPath.Path)).ToList();
             logger.LogDebug("Hashing {Count} paths", pathsToHash.Count);
         }
         else
@@ -297,29 +204,31 @@ public class NarcoNetHttpListener(
             pathsToHash = profile.SyncPaths.ToList();
         }
 
-        Dictionary<string, Dictionary<string, ModFile>> hashResults = await syncService.HashModFilesAsync(pathsToHash, profile, cancellationToken);
+        Dictionary<string, Dictionary<string, ModFile>> hashResults =
+            await syncService.HashModFilesAsync(pathsToHash, profile, cancellationToken);
 
-        // Log total file counts per path
-        foreach (var pathHash in hashResults)
+        foreach (KeyValuePair<string, Dictionary<string, ModFile>> pathHash in hashResults)
         {
-            logger.LogDebug("Path '{Path}' has {Count} files",
-                pathHash.Key, pathHash.Value.Count);
+            logger.LogDebug("Path '{Path}' has {Count} files", pathHash.Key, pathHash.Value.Count);
         }
 
-        string json = JsonSerializer.Serialize(hashResults);
-
-        byte[] jsonBytes = System.Text.Encoding.UTF8.GetBytes(json);
-        context.Response.ContentType = "application/json";
-        context.Response.StatusCode = 200;
-        await context.Response.Body.WriteAsync(jsonBytes);
-        await context.Response.StartAsync();
-        await context.Response.CompleteAsync();
+        // Projected onto the contract's type so a change to ModFile cannot alter the wire format.
+        return hashResults.ToDictionary(
+            entry => entry.Key,
+            entry => (IReadOnlyDictionary<string, ModFileDto>)entry.Value.ToDictionary(
+                file => file.Key,
+                file => new ModFileDto(file.Value.Hash, file.Value.Directory)));
     }
 
-    private async Task HandleFetchModFile(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
+    /// <inheritdoc />
+    protected override async Task FetchFileAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
     {
-        string pathSegment = context.Request.Path.Value?.Replace("/narconet/fetch/", "") ?? "";
-        string filePath = Uri.UnescapeDataString(pathSegment);
+        string requestPath = context.Request.Path.Value ?? string.Empty;
+        string filePath = Uri.UnescapeDataString(
+            requestPath.StartsWith(NarcoNetRoutes.FetchFile, StringComparison.Ordinal)
+                ? requestPath[NarcoNetRoutes.FetchFile.Length..]
+                : string.Empty);
+
         string clientIp = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
         try
@@ -329,7 +238,7 @@ public class NarcoNetHttpListener(
             if (!File.Exists(sanitizedPath))
             {
                 context.Response.StatusCode = 404;
-                await context.Response.WriteAsync($"Attempt to access non-existent path {filePath}");
+                await context.Response.WriteAsync($"Attempt to access non-existent path {filePath}", cancellationToken);
                 return;
             }
 
@@ -337,21 +246,21 @@ public class NarcoNetHttpListener(
             string extension = Path.GetExtension(filePath);
             string mimeType = mimeTypeHelper.GetMimeType(extension) ?? "application/octet-stream";
 
-            // Log the download
             logger.LogInformation("Serving file '{FilePath}' ({FileSize} bytes) to {ClientIp}",
                 filePath, fileInfo.Length, clientIp);
 
             context.Response.ContentType = mimeType;
             context.Response.StatusCode = 200;
 
-            bool useGzip = context.Request.Headers.AcceptEncoding.ToString().Contains("gzip", StringComparison.OrdinalIgnoreCase);
+            bool useGzip = context.Request.Headers.AcceptEncoding.ToString()
+                .Contains("gzip", StringComparison.OrdinalIgnoreCase);
 
             await using FileStream fileStream = new(sanitizedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
 
             if (useGzip)
             {
                 context.Response.Headers.ContentEncoding = "gzip";
-                context.Response.Headers["X-Uncompressed-Length"] = fileInfo.Length.ToString();
+                context.Response.Headers[NarcoNetHeaders.XUncompressedLength] = fileInfo.Length.ToString();
                 // Content-Length omitted — compressed size unknown ahead of time (chunked transfer)
 
                 await using var gzipStream = new GZipStream(context.Response.Body, CompressionLevel.Fastest, leaveOpen: true);
@@ -373,7 +282,7 @@ public class NarcoNetHttpListener(
         catch (UnauthorizedAccessException ex)
         {
             context.Response.StatusCode = 400;
-            await context.Response.WriteAsync(ex.Message);
+            await context.Response.WriteAsync(ex.Message, cancellationToken);
         }
         catch (Exception ex)
         {
@@ -381,8 +290,42 @@ public class NarcoNetHttpListener(
             if (!context.Response.HasStarted)
             {
                 context.Response.StatusCode = 500;
-                await context.Response.WriteAsync($"NarcoNet: Error reading '{filePath}'\n{ex}");
+                await context.Response.WriteAsync($"NarcoNet: Error reading '{filePath}'\n{ex}", cancellationToken);
             }
         }
+    }
+
+    /// <inheritdoc />
+    protected override async Task GetOpenApiDocumentAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        byte[] payload = Encoding.UTF8.GetBytes(_openApiDocument ??= RenderOpenApiDocument());
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = 200;
+        await context.Response.Body.WriteAsync(payload, cancellationToken);
+        await context.Response.StartAsync(cancellationToken);
+        await context.Response.CompleteAsync();
+    }
+
+    /// <summary>
+    ///     The embedded contract with its version placeholder replaced by the running version, so a
+    ///     client reading the document off a live server learns what that server is.
+    /// </summary>
+    private string RenderOpenApiDocument()
+    {
+        using Stream stream = typeof(NarcoNetHttpListener).Assembly.GetManifestResourceStream(OpenApiResourceName)
+                              ?? throw new InvalidOperationException(
+                                  $"NarcoNet: '{OpenApiResourceName}' is missing from the assembly. " +
+                                  "Run 'mise run api:generate' and rebuild.");
+
+        JsonNode document = JsonNode.Parse(stream)
+                            ?? throw new InvalidOperationException("NarcoNet: the embedded OpenAPI document is empty.");
+
+        if (document["info"] is JsonObject info)
+        {
+            info["version"] = _modVersion ?? string.Empty;
+        }
+
+        return document.ToJsonString();
     }
 }

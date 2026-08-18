@@ -14,11 +14,38 @@ before_script:
 build:
   stage: build
   script:
+    # A spec edit without regenerated bindings must not merge.
+    - dotnet run --project NarcoNet.ApiGen/NarcoNet.ApiGen.csproj -c Release --verbosity quiet --
+        openapi/narconet.yaml
+        NarcoNet.Server/Generated/NarcoNetApi.g.cs
+        NarcoNet.Server/Generated/narconet.openapi.json
+    - git diff --exit-code -- NarcoNet.Server/Generated
+        || (echo "Generated server bindings are stale — run 'mise run api:generate'" && exit 1)
     - dotnet build -c Release -p:DeployAfterBuild=false
   artifacts:
     paths:
       - "*/bin/"
       - Build/
+
+go:build:
+  stage: build
+  image: golang:1.26
+  before_script: []
+  script:
+    - cd NarcoNetGo
+    - go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../openapi/narconet.yaml
+    - git diff --exit-code -- internal/api
+        || (echo "Generated Go bindings are stale — run 'mise run api:generate'" && exit 1)
+    - go vet ./...
+    - go test ./...
+    - VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' ')
+    - LDFLAGS="-s -w -X main.version=${CI_COMMIT_TAG#v}"
+    - test -n "$CI_COMMIT_TAG" || LDFLAGS="-s -w -X main.version=${VERSION}"
+    - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$LDFLAGS" -o bin/NarcoNetSync.exe ./cmd/narconetsync
+    - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$LDFLAGS" -o bin/narconetsync-linux-amd64 ./cmd/narconetsync
+  artifacts:
+    paths:
+      - NarcoNetGo/bin/
 
 test:
   stage: test
@@ -28,7 +55,7 @@ test:
 
 package:
   stage: package
-  needs: [test]
+  needs: [test, "go:build"]
   rules:
     - if: $CI_COMMIT_TAG
   script:
@@ -42,6 +69,8 @@ package:
     - cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cp Build/SPT_Runtime/user/mods/NarcoNet-Server/*.dll dist/staging/SPT_Runtime/user/mods/NarcoNet-Server/
+    - cp NarcoNetGo/bin/NarcoNetSync.exe dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
+    - cp NarcoNetGo/bin/narconetsync-linux-amd64 dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
     - cd dist/staging && zip -qr "../${PACKAGE_FILE}" . && cd ../..
     - |
       PACKAGE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/narconet/${VERSION}/${PACKAGE_FILE}"

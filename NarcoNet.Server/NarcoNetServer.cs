@@ -23,7 +23,7 @@ namespace NarcoNet.Server;
 [UsedImplicitly]
 public record ModMetadata : IModMetadata
 {
-    public string ModGuid { get; init; } = NarcoNetConstants.ServerPluginGuid;
+    public string ModGuid { get; init; } = NarcoNetConstants.PluginGuid;
     public string Name { get; init; } = NarcoNetConstants.ProductName;
     public string Author { get; init; } = NarcoNetConstants.Author;
     public List<string>? Contributors { get; init; }

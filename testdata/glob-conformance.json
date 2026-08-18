@@ -1,0 +1,163 @@
+{
+  "description": [
+    "Exclusion-pattern behaviour, shared by every implementation of it.",
+    "",
+    "NarcoNet.Utilities/Glob.cs and NarcoNetGo/internal/glob both run this corpus. The server hands",
+    "out one set of patterns that the in-game client and the pre-launch client each apply on their",
+    "own, so a pattern that matches in one and not the other means a file gets synced, or deleted,",
+    "by one of them and left alone by the other. Add a case here before changing either port.",
+    "",
+    "mode is 'prefix' (the C# Glob.CreateNoEnd, anchored at the start only) unless stated. That is",
+    "what exclusions use. 'exact' is Glob.Create, anchored at both ends.",
+    "",
+    "Paths are game-root-relative. Matching ignores case and treats backslashes as forward slashes,",
+    "because the game runs on a case-insensitive filesystem and both appear in real configs.",
+    "",
+    "Patterns themselves must use forward slashes. Only the path is normalised, and a pattern",
+    "written with backslashes reaches the regex engine as escape sequences — every implementation",
+    "rejects it rather than matching nothing, so it is not a case in this corpus."
+  ],
+  "cases": [
+    {
+      "pattern": "BepInEx/plugins/spt/",
+      "path": "BepInEx/plugins/spt/SPT.Custom.dll",
+      "matches": true,
+      "why": "a trailing slash means the directory and everything under it"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt/",
+      "path": "BepInEx/plugins/spt/nested/deep/thing.dll",
+      "matches": true,
+      "why": "'and everything under it' is recursive, not one level"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt/",
+      "path": "BepInEx/plugins/other/SPT.Custom.dll",
+      "matches": false,
+      "why": "a different directory"
+    },
+    {
+      "pattern": "BepInEx/Plugins/NerfBotGrenades.dll",
+      "path": "BepInEx/plugins/NerfBotGrenades.dll",
+      "matches": true,
+      "why": "case is ignored — the shipped headless list carried this capital P for releases and silently matched nothing"
+    },
+    {
+      "pattern": "bepinex/plugins/",
+      "path": "BepInEx/Plugins/AnyMod.dll",
+      "matches": true,
+      "why": "case is ignored on both sides, pattern and path"
+    },
+    {
+      "pattern": "BepInEx/plugins/",
+      "path": "BepInEx\\plugins\\AnyMod.dll",
+      "matches": true,
+      "why": "a Windows path is normalised to forward slashes before matching"
+    },
+    {
+      "pattern": "BepInEx/plugins/FOVFix.dll",
+      "path": "BepInEx/plugins/FOVFix.dll",
+      "matches": true,
+      "why": "a pattern naming one file matches that file"
+    },
+    {
+      "pattern": "BepInEx/plugins/FOVFix.dll",
+      "path": "BepInEx/plugins/FOVFix.dll.disabled",
+      "matches": true,
+      "why": "prefix mode is not anchored at the end, so a pattern naming a file also covers anything whose name starts with it"
+    },
+    {
+      "pattern": "BepInEx/plugins/DynamicMaps",
+      "path": "BepInEx/plugins/DynamicMapsExtras/thing.dll",
+      "matches": true,
+      "why": "same reason — a folder pattern without a trailing slash also catches sibling folders sharing the prefix"
+    },
+    {
+      "pattern": "BepInEx/plugins/a.txt",
+      "path": "BepInEx/plugins/axtxt",
+      "matches": false,
+      "why": "a dot is a literal dot, not the regex any-character"
+    },
+    {
+      "pattern": "BepInEx/plugins/*.dll",
+      "path": "BepInEx/plugins/AnyMod.dll",
+      "matches": true,
+      "why": "* covers one path segment"
+    },
+    {
+      "pattern": "BepInEx/plugins/*.dll",
+      "path": "BepInEx/plugins/sub/AnyMod.dll",
+      "matches": false,
+      "why": "* does not cross a directory separator"
+    },
+    {
+      "pattern": "flir.*",
+      "path": "flir.IncreaseLookDirection",
+      "matches": true,
+      "why": "the shipped headless list uses this form to catch a family of folders"
+    },
+    {
+      "pattern": "BepInEx/plugins/Fika/Fika.Headless*",
+      "path": "BepInEx/plugins/Fika/Fika.Headless.dll",
+      "matches": true,
+      "why": "* after a literal prefix, as the shipped headless list writes it"
+    },
+    {
+      "pattern": "BepInEx/**",
+      "path": "BepInEx/plugins/deep/AnyMod.dll",
+      "matches": true,
+      "why": "a trailing ** is everything below, at any depth"
+    },
+    {
+      "pattern": "BepInEx/**",
+      "path": "BepInEx/",
+      "matches": false,
+      "why": "a trailing ** needs at least one character after the slash"
+    },
+    {
+      "pattern": "BepInEx/**/AnyMod.dll",
+      "path": "BepInEx/AnyMod.dll",
+      "matches": true,
+      "why": "**/ means zero or more directories, so the file may sit directly under it"
+    },
+    {
+      "pattern": "BepInEx/**/AnyMod.dll",
+      "path": "BepInEx/plugins/deep/AnyMod.dll",
+      "matches": true,
+      "why": "and at any depth below it"
+    },
+    {
+      "pattern": "**/*.log",
+      "path": "BepInEx/LogOutput.log",
+      "matches": true,
+      "why": "the everywhere-by-extension form"
+    },
+    {
+      "pattern": "**/*.log",
+      "path": "LogOutput.log",
+      "matches": true,
+      "why": "**/ matches nothing at all, so a file at the game root is covered too"
+    },
+    {
+      "pattern": "BepInEx/plugins/*.dll",
+      "path": "BepInEx/plugins/AnyMod.dll",
+      "mode": "exact",
+      "matches": true,
+      "why": "exact mode anchors both ends"
+    },
+    {
+      "pattern": "BepInEx/plugins/*.dll",
+      "path": "BepInEx/plugins/AnyMod.dll.disabled",
+      "mode": "exact",
+      "matches": false,
+      "why": "the end anchor is the whole difference between the two modes"
+    },
+    {
+      "pattern": "BepInEx/plugins/",
+      "path": "BepInEx/plugins/",
+      "mode": "exact",
+      "matches": false,
+      "why": "a trailing slash becomes /**, which requires something after it"
+    }
+  ]
+}

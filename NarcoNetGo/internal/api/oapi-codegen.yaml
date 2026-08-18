@@ -1,0 +1,11 @@
+# Configuration for oapi-codegen, driven from the repo root by `mise run api:generate`.
+#
+# Only models and the low-level client. Request builders come from the spec; reading the response
+# stays ours, since downloads are streamed with retries.
+package: api
+output: internal/api/narconet.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  skip-prune: true

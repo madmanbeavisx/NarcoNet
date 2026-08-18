@@ -1,0 +1,42 @@
+# NarcoNet server config for the end-to-end tests.
+#
+# Exercises the rules that unit tests can only approximate: an enforced path, a server exclusion, a
+# profile that adds one, and a sync path the server has nothing under.
+
+syncPaths:
+  # Ordinary path: the client may switch it off, and local exclusions apply.
+  - name: "Plugins"
+    path: BepInEx/plugins
+    enabled: true
+    enforced: false
+    silent: false
+    restartRequired: true
+
+  # Enforced: the client cannot opt out, and its local exclusions do not apply.
+  - name: "Patchers"
+    path: BepInEx/patchers
+    enabled: true
+    enforced: true
+    silent: false
+    restartRequired: true
+
+  # Nothing exists here on the server, so every local file under it looks like a removal. The
+  # full-wipe guard is what stops the client obeying that.
+  - name: "Configs"
+    path: BepInEx/config
+    enabled: true
+    enforced: false
+    silent: false
+    restartRequired: false
+
+exclusions:
+  # SPT's own plugins are part of the install, not of the mod list.
+  - BepInEx/plugins/spt/
+  - "**/*.log"
+
+profiles:
+  headless:
+    exclusions:
+      add:
+        # A client-only mod a headless has no use for.
+        - BepInEx/plugins/PlayerOnly/

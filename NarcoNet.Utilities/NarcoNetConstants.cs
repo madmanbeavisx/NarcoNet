@@ -11,10 +11,20 @@ public static class NarcoNetConstants
     public const string PluginDisplayName = "MadManBeavis's NarcoNet";
     public const string PluginDirectoryName = "MadManBeavis-NarcoNet";
 
-    // Plugin GUIDs
+    /// <summary>
+    ///     Declared by both the client plugin and the server mod. The Forge checks that each DLL
+    ///     carries the registered GUID and that the two agree, so they must not be suffixed apart.
+    ///     They cannot collide: BepInEx enforces uniqueness only among BepInEx/plugins and the SPT
+    ///     loader only among user/mods.
+    /// </summary>
     public const string PluginGuid = "com.madmanbeavis.narconet";
-    public const string ClientPluginGuid = PluginGuid + ".client";
-    public const string ServerPluginGuid = PluginGuid + ".server";
+
+    /// <summary>
+    ///     What the client declared up to 1.2.1. BepInEx names the config file after the GUID, so this
+    ///     is still the settings file on every existing install. Remove once nobody upgrades from
+    ///     1.2.1 or earlier.
+    /// </summary>
+    public const string LegacyClientPluginGuid = PluginGuid + ".client";
 
     // Directory Names
     public const string DataDirectoryName = "NarcoNet_Data";

@@ -21,7 +21,7 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 /// <summary>
 ///     Main NarcoNet client plugin that coordinates file synchronization between SPT server and client
 /// </summary>
-[BepInPlugin(NarcoNetConstants.ClientPluginGuid, NarcoNetConstants.PluginDisplayName, NarcoNetVersion.Version)]
+[BepInPlugin(NarcoNetConstants.PluginGuid, NarcoNetConstants.PluginDisplayName, NarcoNetVersion.Version)]
 public class NarcoPlugin : BaseUnityPlugin, IDisposable
 {
     // Static paths
@@ -62,6 +62,35 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     ///     mod lists take a while — but finite, so a broken plugin cannot hang NarcoNet forever.
     /// </summary>
     private const float GameUiWaitTimeoutSeconds = 300f;
+
+    /// <summary>
+    ///     Moves the settings file left behind by the old plugin GUID into place.
+    ///
+    ///     Correcting the GUID renames the config file BepInEx derives from it, orphaning the
+    ///     settings every existing install already has.
+    ///
+    ///     In the static constructor because type initialization runs before the first instance, the
+    ///     last moment ahead of BaseUnityPlugin opening the ConfigFile under the new name.
+    /// </summary>
+    static NarcoPlugin()
+    {
+        try
+        {
+            string legacyConfig = Path.Combine(BepInEx.Paths.ConfigPath, NarcoNetConstants.LegacyClientPluginGuid + ".cfg");
+            string currentConfig = Path.Combine(BepInEx.Paths.ConfigPath, NarcoNetConstants.PluginGuid + ".cfg");
+
+            if (File.Exists(legacyConfig) && !File.Exists(currentConfig))
+            {
+                File.Move(legacyConfig, currentConfig);
+                Logger.LogInfo($"Moved settings from {Path.GetFileName(legacyConfig)} to {Path.GetFileName(currentConfig)} after the plugin GUID was corrected.");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Settings back at their defaults is survivable; refusing to load is not.
+            Logger.LogWarning($"Could not move the old settings file, settings start at their defaults: {ex.Message}");
+        }
+    }
 
     /// <summary>
     ///     Constructor - initializes services
