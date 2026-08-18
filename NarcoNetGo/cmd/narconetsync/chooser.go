@@ -78,7 +78,7 @@ func confirmChoice(ctx context.Context, server gameroot.Server) {
 	say := platformWords(name)
 
 	fmt.Printf("\nSyncing against %s.\n\n", server)
-	fmt.Printf("One NarcoNetSync serves every server — %s is how you pick\n", say.Noun)
+	fmt.Printf("NarcoNetSync can use every server — %s is how you pick\n", say.Noun)
 	fmt.Printf("one without being asked. %s\n", say.Holds)
 	fmt.Printf("\n    --server-name %q\n", name)
 

@@ -52,6 +52,18 @@ go:build:
     paths:
       - NarcoNetGo/bin/
 
+go:lint:
+  stage: test
+  # Pinned: the image carries both the linter and a toolchain that matches go.mod.
+  image: golangci/golangci-lint:v2.12.2
+  before_script: []
+  needs: []
+  script:
+    - cd NarcoNetGo
+    - test -z "$(gofmt -l .)"
+        || (gofmt -l . && echo "Go sources are not gofmt-clean — run 'mise run go:fmt'" && exit 1)
+    - golangci-lint run
+
 test:
   stage: test
   needs: [build]
@@ -60,7 +72,7 @@ test:
 
 package:
   stage: package
-  needs: [test, "go:build"]
+  needs: [test, "go:lint", "go:build"]
   rules:
     - if: $CI_COMMIT_TAG
   script:

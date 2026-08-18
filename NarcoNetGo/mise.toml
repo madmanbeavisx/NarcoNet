@@ -63,7 +63,22 @@ printf -- '-s -w -X main.version=%s' "${VERSION:-0.0.0-dev}"
 
 [tasks.test]
 description = "Run the Go tests"
+# Formatting and lint gate the tests, so an editor that reformats a file cannot reach a commit.
+depends = ["fmt:check", "lint"]
 run = "go test ./..."
+
+[tasks."fmt:check"]
+description = "Fail if any Go source is not gofmt-clean"
+# gofmt rather than the linter's own formatter check: no toolchain to install, and it fails in
+# milliseconds with the one command that fixes it.
+run = '''
+UNFORMATTED=$(gofmt -l .)
+if [ -n "$UNFORMATTED" ]; then
+    echo "ERROR: not gofmt-clean — run 'mise run fmt'" >&2
+    echo "$UNFORMATTED" >&2
+    exit 1
+fi
+'''
 
 [tasks.lint]
 description = "Lint the Go sources"

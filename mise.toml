@@ -140,6 +140,10 @@ run = "mise run -C NarcoNetGo lint"
 description = "Format the NarcoNetGo sources"
 run = "mise run -C NarcoNetGo fmt"
 
+[tasks."go:fmt:check"]
+description = "Fail if the NarcoNetGo sources are not gofmt-clean"
+run = "mise run -C NarcoNetGo fmt:check"
+
 [tasks."go:e2e"]
 description = "End-to-end tests: a real SPT server in Docker, driven by the real client"
 depends = ["build:server"]
@@ -163,6 +167,7 @@ depends = ["test", "go:test"]
 
 [tasks.lint]
 description = "Check code formatting and style"
+depends = ["go:fmt:check", "go:lint"]
 run = [
     "dotnet format NarcoNet.Utilities/NarcoNet.Utilities.csproj --verify-no-changes",
     "dotnet format NarcoNet.UI/NarcoNet.UI.csproj --verify-no-changes",
