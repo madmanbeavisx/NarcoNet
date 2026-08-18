@@ -25,7 +25,24 @@ run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync ./c
 [tasks."build:windows"]
 description = "Cross-compile the Windows client"
 env = { GOOS = "windows", GOARCH = "amd64" }
+depends = ["resource:windows"]
 run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/NarcoNetSync.exe ./cmd/narconetsync"
+
+[tasks."resource:windows"]
+description = "Build the Windows resource object giving the exe its icon and properties"
+# Go links *_windows_amd64.syso into Windows builds only, so it never reaches the Linux binary.
+run = '''
+VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' \t')
+VERSION=${VERSION:-0.0.0}
+cd cmd/narconetsync
+go tool goversioninfo -o resource_windows_amd64.syso \
+    -file-version "$VERSION" -product-version "$VERSION" -propagate-ver-strings \
+    versioninfo.json
+'''
+
+[tasks.icon]
+description = "Rebuild the exe icon from the mod's icon.png — needs ImageMagick"
+run = "convert ../icon.png -background none -define icon:auto-resize=256,128,64,48,32,24,16 cmd/narconetsync/icon.ico"
 
 [tasks."build:linux"]
 description = "Cross-compile the Linux client (Proton and native installs)"
@@ -62,7 +79,7 @@ run = "go mod tidy"
 
 [tasks.clean]
 description = "Remove build output"
-run = "rm -rf bin/"
+run = "rm -rf bin/ cmd/narconetsync/resource_windows_amd64.syso"
 
 [tasks.e2e]
 description = "End-to-end tests against a real SPT server in Docker"

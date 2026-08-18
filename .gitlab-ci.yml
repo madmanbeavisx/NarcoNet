@@ -41,6 +41,11 @@ go:build:
     - VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' ')
     - LDFLAGS="-s -w -X main.version=${CI_COMMIT_TAG#v}"
     - test -n "$CI_COMMIT_TAG" || LDFLAGS="-s -w -X main.version=${VERSION}"
+    - VER="${CI_COMMIT_TAG#v}"
+    - test -n "$VER" || VER="$VERSION"
+    # Icon and properties for the exe; Go links it into the Windows build only.
+    - (cd cmd/narconetsync && go tool goversioninfo -o resource_windows_amd64.syso
+        -file-version "$VER" -product-version "$VER" -propagate-ver-strings versioninfo.json)
     - CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags "$LDFLAGS" -o bin/NarcoNetSync.exe ./cmd/narconetsync
     - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "$LDFLAGS" -o bin/narconetsync-linux-amd64 ./cmd/narconetsync
   artifacts:
