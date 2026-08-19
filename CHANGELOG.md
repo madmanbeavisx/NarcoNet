@@ -2,6 +2,21 @@
 
 <!-- towncrier release notes start -->
 
+## [1.4.1] - 2026-08-19
+
+### Bug Fixes
+
+- A config could tell every client to delete its own NarcoNet. The client plugin installs into `BepInEx/plugins/MadManBeavis-NarcoNet`, which is inside the sync path almost every server uses.
+
+  The shipped config excludes the folder, so a stock server was never affected.
+
+
+### Improvements
+
+- A Fika headless no longer syncs when the server has no profile for it.
+
+  `NarcoNetSync` also works out on its own that it is running on a raid host, by looking for the Fika headless plugin, so it no longer needs `NARCONET_PROFILE=headless` to be set.
+
 ## [1.4.0] - 2026-08-19
 
 ### Bug Fixes
