@@ -22,6 +22,7 @@ var everything = []string{
 	"BepInEx/plugins/AlphaMod/data/nested.js",
 	"BepInEx/plugins/BetaMod.dll",
 	"BepInEx/plugins/OptOut/Opt.dll",
+	"BepInEx/plugins/MadManBeavis-NarcoNet/NarcoNetSync",
 	"BepInEx/plugins/PlayerOnly/Client.dll",
 	"SPT_Runtime/user/mods/ServerOnlyMod/Server.dll",
 	"SPT_Runtime/user/mods/ServerOnlyMod/db/items.json",
@@ -180,6 +181,74 @@ func TestHeadlessProfileGetsItsOwnExclusions(t *testing.T) {
 
 	if !game.exists("BepInEx/plugins/BetaMod.dll") {
 		t.Error("a profile adds exclusions; it does not stop the rest syncing")
+	}
+}
+
+func TestAHeadlessInfersItsProfileWithoutBeingTold(t *testing.T) {
+	// A Fika headless container does not necessarily set NARCONET_PROFILE. The in-game plugin has
+	// always inferred it from the loaded Fika plugin; this client reads the same fact off disk, so
+	// a raid host is protected whether or not anyone remembered to configure it.
+	game := newInstall(t)
+	game.makeHeadless()
+
+	output := game.run()
+
+	if !strings.Contains(output, "profile: headless (inferred") {
+		t.Errorf("the install is a raid host, so the profile should have been inferred, got:\n%s", output)
+	}
+
+	if game.exists("BepInEx/plugins/PlayerOnly/Client.dll") {
+		t.Error("the headless profile excludes BepInEx/plugins/PlayerOnly/")
+	}
+
+	if !game.exists("BepInEx/plugins/Fika/Fika.Headless.dll") {
+		t.Fatal("the headless must not delete the plugin that makes it a raid host")
+	}
+}
+
+func TestAHeadlessRefusesToSyncWithoutItsProfile(t *testing.T) {
+	// The case an admin reaches by emptying 'profiles:' and then running a headless. Syncing would
+	// hand it every client-side mod a player gets, some of which stop it hosting raids, so it stops
+	// instead of guessing — loudly, and without touching anything.
+	game := newInstall(t)
+	game.makeHeadless()
+	game.write("BepInEx/plugins/Leftover.dll", "must survive an aborted sync")
+
+	output, err := game.runWithEnv([]string{"NARCONET_PROFILE=nosuchprofile"})
+	if err == nil {
+		t.Fatalf("a raid host whose profile the server does not define must not sync, got:\n%s", output)
+	}
+
+	for _, expected := range []string{"raid host", "Nothing has been synced", "nosuchprofile"} {
+		if !strings.Contains(output, expected) {
+			t.Errorf("the refusal should mention %q, got:\n%s", expected, output)
+		}
+	}
+
+	// Refusing means refusing: nothing downloaded, nothing deleted.
+	if !game.exists("BepInEx/plugins/Leftover.dll") {
+		t.Error("a refused sync must not delete anything")
+	}
+
+	if game.exists("BepInEx/plugins/BetaMod.dll") {
+		t.Error("a refused sync must not download anything")
+	}
+}
+
+func TestThereIsNoWayToSyncAHeadlessWithoutAProfile(t *testing.T) {
+	// Deliberately not offered. A raid host syncing without its profile is bricked either way, so a
+	// switch to allow it would only move the blame. Defining the profile is the way forward, and
+	// what goes in it is the admin's business.
+	game := newInstall(t)
+	game.makeHeadless()
+
+	for _, environment := range [][]string{
+		{"NARCONET_PROFILE=nosuchprofile", "NARCONET_ALLOW_HEADLESS_WITHOUT_PROFILE=1"},
+		{"NARCONET_PROFILE=nosuchprofile", "NARCONET_FORCE=1"},
+	} {
+		if output, err := game.runWithEnv(environment); err == nil {
+			t.Errorf("%v must not talk a raid host past its missing profile, got:\n%s", environment, output)
+		}
 	}
 }
 

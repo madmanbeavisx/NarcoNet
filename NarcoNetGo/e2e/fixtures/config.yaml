@@ -55,3 +55,6 @@ profiles:
       add:
         # A client-only mod a headless has no use for.
         - BepInEx/plugins/PlayerOnly/
+        # The plugin that makes it a raid host. The server does not have it, so without this the
+        # headless would delete its own.
+        - BepInEx/plugins/Fika/Fika.Headless*

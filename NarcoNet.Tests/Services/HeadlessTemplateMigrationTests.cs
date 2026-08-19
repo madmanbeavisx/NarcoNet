@@ -5,15 +5,16 @@ using NarcoNet.Services;
 namespace NarcoNet.Tests.Services;
 
 /// <summary>
-///     Existing headless installs have the compiled-in exclusion template baked into Exclusions.json.
-///     Once the server drives the client through a profile that file is stale, and would keep
-///     excluding mods the admin's profile wants synced. It is retired — but only when untouched.
+///     Installs from 1.3.0 and earlier have the compiled-in headless list baked into Exclusions.json.
+///     The server's 'headless' profile owns those exclusions now, so that file is stale and would keep
+///     excluding mods the profile wants synced. It is retired — but only when untouched, and nothing
+///     writes it any more.
 /// </summary>
 public class HeadlessTemplateMigrationTests : IDisposable
 {
     private readonly ClientInitializationService _service = new();
     private readonly string _dir = Directory.CreateTempSubdirectory("narconet-exclusions").FullName;
-    private readonly List<string> _template = ["BepInEx/plugins/UiMod", "BepInEx/plugins/Other"];
+    private readonly List<string> _retired = ["BepInEx/plugins/UiMod", "BepInEx/plugins/Other"];
 
     private string ExclusionsPath => Path.Combine(_dir, "Exclusions.json");
 
@@ -23,15 +24,15 @@ public class HeadlessTemplateMigrationTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    private void WriteTemplateVerbatim() =>
-        File.WriteAllText(ExclusionsPath, JsonSerializer.Serialize(_template));
+    private void WriteRetiredListVerbatim() =>
+        File.WriteAllText(ExclusionsPath, JsonSerializer.Serialize(_retired));
 
     [Fact]
-    public void An_Untouched_Template_Is_Cleared_Once_The_Server_Supplies_A_Profile()
+    public void A_File_Still_Holding_The_Retired_List_Is_Cleared()
     {
-        WriteTemplateVerbatim();
+        WriteRetiredListVerbatim();
 
-        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, true, _template, serverProfileApplied: true);
+        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, _retired);
 
         Assert.Empty(result);
         Assert.Empty(JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ExclusionsPath))!);
@@ -41,53 +42,57 @@ public class HeadlessTemplateMigrationTests : IDisposable
     public void An_Edited_File_Is_Never_Touched()
     {
         // The admin's own entries outrank our migration, always.
-        var edited = new List<string>(_template) { "BepInEx/plugins/MyOwnChoice" };
+        var edited = new List<string>(_retired) { "BepInEx/plugins/MyOwnChoice" };
         File.WriteAllText(ExclusionsPath, JsonSerializer.Serialize(edited));
 
-        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, true, _template, serverProfileApplied: true);
+        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, _retired);
 
         Assert.Equal(3, result.Count);
         Assert.Contains("BepInEx/plugins/MyOwnChoice", result);
     }
 
     [Fact]
-    public void Without_A_Server_Profile_The_Template_Survives()
+    public void A_File_Of_Purely_Local_Entries_Is_Kept()
     {
-        // Old server, or no profile configured: the compiled template is still the only source of
-        // headless exclusions, so it must keep working exactly as before.
-        WriteTemplateVerbatim();
+        // What the file is for now: exclusions specific to this one machine.
+        var mine = new List<string> { "BepInEx/plugins/MyOwnChoice" };
+        File.WriteAllText(ExclusionsPath, JsonSerializer.Serialize(mine));
 
-        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, true, _template, serverProfileApplied: false);
+        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, _retired);
 
-        Assert.Equal(_template, result);
-        Assert.NotEmpty(JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ExclusionsPath))!);
+        Assert.Equal(mine, result);
     }
 
     [Fact]
-    public void A_Missing_File_Is_Not_Created_When_The_Server_Supplies_A_Profile()
+    public void A_Missing_File_Is_Never_Created()
     {
-        // Writing the shipped template here would add a stale second layer under the server profile.
-        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, true, _template, serverProfileApplied: true);
+        // The server's profile is the only source of headless exclusions, so writing a second,
+        // compiled-in layer under it would be exactly the staleness this migration removes.
+        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, _retired);
 
         Assert.Empty(result);
         Assert.False(File.Exists(ExclusionsPath));
     }
 
     [Fact]
-    public void A_Missing_File_Still_Gets_The_Template_Without_A_Server_Profile()
+    public void The_Retired_List_Is_Only_A_Fingerprint_And_Is_Never_Returned()
     {
-        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, true, _template, serverProfileApplied: false);
+        // If it ever came back as exclusions it would be the old behaviour under a new name.
+        WriteRetiredListVerbatim();
 
-        Assert.Equal(_template, result);
-        Assert.True(File.Exists(ExclusionsPath));
+        Assert.Empty(_service.LoadLocalExclusions(ExclusionsPath, _retired));
+        Assert.Empty(_service.LoadLocalExclusions(ExclusionsPath, _retired));
     }
 
     [Fact]
-    public void A_Non_Headless_Client_Gets_No_File_And_No_Exclusions()
+    public void A_Reordered_File_Is_Treated_As_Edited()
     {
-        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, false, _template, serverProfileApplied: false);
+        // Order is part of the fingerprint: anything but the exact list we wrote is the admin's.
+        var reordered = new List<string> { _retired[1], _retired[0] };
+        File.WriteAllText(ExclusionsPath, JsonSerializer.Serialize(reordered));
 
-        Assert.Empty(result);
-        Assert.False(File.Exists(ExclusionsPath));
+        List<string> result = _service.LoadLocalExclusions(ExclusionsPath, _retired);
+
+        Assert.Equal(reordered, result);
     }
 }

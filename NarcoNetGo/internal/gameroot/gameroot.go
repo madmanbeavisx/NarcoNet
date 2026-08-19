@@ -20,6 +20,12 @@ const (
 	LauncherConfig   = "SPT_Runtime/user/Launcher/LauncherSettings.json"
 	GameExecutable   = "EscapeFromTarkov.exe"
 
+	// FikaHeadlessPlugin is what makes an install a raid host. A glob: the file is versioned.
+	FikaHeadlessPlugin = "BepInEx/plugins/Fika/Fika.Headless*"
+
+	// HeadlessProfile is the profile name a raid host syncs as. Matches the in-game client's.
+	HeadlessProfile = "headless"
+
 	// OldExtension marks a file the in-game client renamed because it could not replace it.
 	OldExtension = ".narconet_old"
 )
@@ -99,6 +105,14 @@ func (i Install) Exists(relative string) bool {
 	_, err := os.Stat(i.Path(relative))
 
 	return err == nil
+}
+
+// IsHeadless reports whether this install is a Fika raid host, by the plugin that makes it one. The
+// in-game client asks BepInEx the same question; this runs before the game, so it reads the disk.
+func (i Install) IsHeadless() bool {
+	matches, err := filepath.Glob(i.Path(FikaHeadlessPlugin))
+
+	return err == nil && len(matches) > 0
 }
 
 // GameExecutableIsLocked reports whether the game executable cannot be opened for writing, which is

@@ -42,6 +42,11 @@ var serverFiles = map[string]string{
 	"BepInEx/plugins/noisy.log":               "should never sync",
 	"BepInEx/patchers/Patcher.dll":            "patcher v1",
 
+	// The server distributes NarcoNet itself, which is supported and is what stops the config guard
+	// excluding the folder. It also sets up TestTheClientDoesNotReplaceItself: the server holds a
+	// different build of the very tool doing the sync.
+	"BepInEx/plugins/MadManBeavis-NarcoNet/NarcoNetSync": "a newer build the server wants to push",
+
 	// Server-side mods. Written here under SPT_Runtime/, mounted into the container at /opt/spt/,
 	// and served back to clients as SPT_Runtime/ again — the whole point of the alias. Without it
 	// the server reads nothing from these paths at all.

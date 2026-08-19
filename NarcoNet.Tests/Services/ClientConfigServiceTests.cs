@@ -8,19 +8,23 @@ namespace NarcoNet.Tests.Services;
 public class ClientConfigServiceTests
 {
     [Fact]
-    public void GetHeadlessExclusionTemplates_ReturnsExpectedList()
+    public void The_Retired_Headless_Template_Stays_Frozen()
     {
-        // Arrange
+        // It is a fingerprint for Exclusions.json files written by 1.3.0 and earlier, not a live
+        // list. Change an entry and those files stop being recognised, so they keep excluding mods
+        // the server's headless profile wants synced — forever, and silently.
         var service = new ClientConfigService();
 
-        // Act
-        var exclusions = service.GetHeadlessExclusionTemplates();
+        var exclusions = service.GetRetiredHeadlessTemplate();
 
-        // Assert
-        Assert.NotEmpty(exclusions);
-        Assert.Contains("BepInEx/plugins/Fika/Fika.Headless*", exclusions);
+        Assert.Equal(44, exclusions.Count);
+        Assert.Equal("BepInEx/plugins/Fika/Fika.Headless*", exclusions[0]);
+        Assert.Equal("BepInEx/plugins/Fika/LICENSE-HEADLESS*", exclusions[1]);
         Assert.Contains("BepInEx/plugins/AmandsSense/", exclusions);
-        Assert.Contains("BepInEx/plugins/DynamicMaps", exclusions);
+        Assert.Contains("BepInEx/plugins/mpstark-dynamicmaps", exclusions);
+
+        // Written with a capital P in the shipped list. Part of the fingerprint, typo and all.
+        Assert.Contains("BepInEx/Plugins/NerfBotGrenades.dll", exclusions);
     }
 
     [Fact]
@@ -34,4 +38,5 @@ public class ClientConfigServiceTests
         Assert.Throws<InvalidOperationException>(() => service.SyncPathToggles);
         Assert.Throws<InvalidOperationException>(() => service.EnabledSyncPaths);
     }
+
 }

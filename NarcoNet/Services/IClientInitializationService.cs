@@ -18,22 +18,18 @@ public interface IClientInitializationService
     string? ValidateSyncPaths(List<SyncPath> syncPaths, string serverRoot);
 
     /// <summary>
-    ///     Loads local exclusions from disk, creating a template file for headless clients on first run
+    ///     Loads this machine's own exclusions from disk. Nothing is ever written here now; the file
+    ///     exists only for exclusions specific to one install.
     /// </summary>
     /// <param name="localExclusionsPath">Path to exclusions file</param>
-    /// <param name="isHeadless">Whether running in headless mode</param>
-    /// <param name="headlessExclusionTemplates">Initial exclusions written to disk for headless clients when no file exists</param>
-    /// <param name="serverProfileApplied">
-    ///     True when the server applied a profile for this client, making it — not the compiled-in
-    ///     headless template — the source of truth. An untouched template file is then retired, and
-    ///     a missing one is not created.
+    /// <param name="retiredHeadlessTemplate">
+    ///     The headless list this plugin used to write for itself, kept so a file still holding it can
+    ///     be recognised and cleared. The server's headless profile supplies those exclusions now.
     /// </param>
     /// <returns>List of exclusion patterns</returns>
     List<string> LoadLocalExclusions(
         string localExclusionsPath,
-        bool isHeadless,
-        List<string>? headlessExclusionTemplates,
-        bool serverProfileApplied = false);
+        List<string>? retiredHeadlessTemplate);
 
     /// <summary>
     ///     Builds remote mod files dictionary from server hashes

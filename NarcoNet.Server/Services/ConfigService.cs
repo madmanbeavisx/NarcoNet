@@ -145,6 +145,11 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                              # A Fika headless with no NARCONET_PROFILE set asks for "headless"
                                              # automatically, so the profile below applies with no client-side setup.
                                              #
+                                             # KEEP THE "headless" PROFILE. A raid host refuses to sync without it,
+                                             # because the configuration above is a player's mod list and some of it
+                                             # stops a headless hosting raids. There is no way to skip this check —
+                                             # what goes in the profile is your business, but there has to be one.
+                                             #
                                              # Profiles INHERIT everything above and state only their differences, so an
                                              # exclusion added for every client does not have to be repeated here.
                                              # "default" is reserved — it is the configuration above.
@@ -202,7 +207,6 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                                      - BepInEx/plugins/Deminvincibility.dll
                                                      - BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll
                                                      - BepInEx/plugins/mpstark-dynamicmaps
-                                                     - BepInEx/plugins/DynamicMaps          # pre-rename folder name
                                                      - SPT_Runtime/user/mods/mpstark-dynamicmaps   # only matters if you sync server mods
                                                      - BepInEx/plugins/flir.*
                                                      - BepInEx/plugins/dvize.GTFO
@@ -259,8 +263,10 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                                # SPT Core (never sync)
                                                - BepInEx/plugins/spt
                                                - BepInEx/patchers/spt-prepatch.dll
-                                               # if you comment this line clients will need
-                                               # to update the narconet plugin manually
+                                               # NarcoNet's own plugin. Excluded, so clients update it
+                                               # themselves. Comment out to push updates from the server —
+                                               # that needs a copy here, and without one NarcoNet puts the
+                                               # exclusion back so clients never lose what they sync with.
                                                - BepInEx/plugins/MadManBeavis-NarcoNet
 
                                                # sain auto generates those files and modifies them
@@ -388,7 +394,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
         MigrateOldFormatPaths(ref rawSyncPaths, ref exclusions);
 
-        ValidateConfig(rawSyncPaths, exclusions, configPath);
+        ValidateConfig(rawSyncPaths, exclusions, profiles, configPath);
 
         var syncPaths = new List<SyncPath>();
 
@@ -817,7 +823,11 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>
     /// Validate the configuration
     /// </summary>
-    private void ValidateConfig(List<SyncPath> syncPaths, List<string> exclusions, string configPath)
+    private void ValidateConfig(
+        List<SyncPath> syncPaths,
+        List<string> exclusions,
+        Dictionary<string, ProfileOverride> profiles,
+        string configPath)
     {
         if (syncPaths == null)
             throw new InvalidOperationException($"NarcoNet: '{configPath}' 'syncPaths' is not an array. Please verify your config is correct and try again.");
@@ -877,6 +887,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                 WarnMissingPath("syncPaths", path, gameRoot);
         }
 
+        ProtectClientPluginFolder(syncPaths, exclusions, profiles);
+
         WarnAboutUnmappableExclusions(exclusions);
 
         // Exclusions are glob patterns so we cannot check them for existence, but with no pre-4.1
@@ -910,6 +922,107 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                 + "onto this server's '{ActualDir}' directory. It matches nothing there and the files it excludes will "
                 + "be served instead. Write the first segment literally, e.g. '{CanonicalDir}/user/profiles'.",
                 exclusion, first, paths.ActualServerDir, ServerDirAlias.CanonicalServerDir);
+        }
+    }
+
+    /// <summary>
+    /// Keep clients from deleting their own NarcoNet plugin.
+    ///
+    /// The plugin folder sits inside BepInEx/plugins, so it is a sync candidate like any other mod.
+    /// Removals are "local files the server does not have", and the full-wipe guard only fires when a
+    /// sync path is advertised as completely empty — which BepInEx/plugins never is. So if the folder
+    /// is neither excluded nor present on the server, every client deletes the plugin, and NarcoNet is
+    /// the thing that does the syncing: nothing can put it back. NarcoNetSync even survives the wipe,
+    /// since it protects its own executable, so it keeps running and reporting success while restoring
+    /// nothing.
+    ///
+    /// A server with no copy of the plugin has nothing to distribute, so "delete yours" is never the
+    /// instruction it meant to send. Drop it rather than obey it — the same choice the full-wipe guard
+    /// makes — and say so once.
+    /// </summary>
+    private void ProtectClientPluginFolder(
+        List<SyncPath> syncPaths,
+        List<string> exclusions,
+        Dictionary<string, ProfileOverride> profiles)
+    {
+        // Nothing to protect against unless a sync path actually covers the folder.
+        if (!syncPaths.Any(sp => (sp.Enabled || sp.Enforced) && Covers(sp.Path, PluginDirPath)))
+        {
+            return;
+        }
+
+        // A server that holds the plugin is distributing it on purpose, which is supported.
+        if (ServerHoldsThePlugin())
+        {
+            return;
+        }
+
+        bool added = false;
+        if (!ExcludesThePlugin(exclusions))
+        {
+            exclusions.Add(PluginDirPath);
+            added = true;
+        }
+
+        // A profile can drop the exclusion again, which would re-open the hole for its clients. Any
+        // removal that would stop protecting the plugin goes, whichever pattern it names.
+        int stripped = profiles.Values.Sum(profile =>
+            profile.ExclusionsToRemove.RemoveAll(removal => Glob.CreateNoEnd(removal).IsMatch(PluginProbeFile)));
+
+        if (!added && stripped == 0)
+        {
+            return;
+        }
+
+        logger.LogWarning(
+            "NarcoNet: '{PluginDir}' is inside a sync path but this server has no copy of it. Excluding it, so "
+            + "clients keep the NarcoNet they have — without this they would delete it and could not sync again. "
+            + "Host a copy at that path if you mean to distribute plugin updates.",
+            PluginDirPath);
+    }
+
+    /// <summary>Gameroot-relative folder the client plugin installs into.</summary>
+    private const string PluginDirPath = "BepInEx/plugins/" + NarcoNetConstants.PluginDirectoryName;
+
+    /// <summary>
+    /// A file inside the plugin folder, used to test exclusion patterns. Testing the folder itself
+    /// would miss the trailing-slash spelling ('.../MadManBeavis-NarcoNet/'), which matches the files
+    /// inside but not the bare directory.
+    /// </summary>
+    private const string PluginProbeFile = PluginDirPath + "/NarcoNet.dll";
+
+    /// <summary>True when <paramref name="ancestor"/> is the path itself or a directory above it.</summary>
+    private static bool Covers(string ancestor, string path)
+    {
+        string normalized = PathHelper.ToUnixPath(ancestor).Trim().TrimEnd('/');
+
+        return normalized.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith(normalized + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool ExcludesThePlugin(List<string> exclusions) =>
+        exclusions.Any(pattern => Glob.CreateNoEnd(pattern).IsMatch(PluginProbeFile));
+
+    /// <summary>
+    /// The folder must exist and hold at least one file. An empty folder advertises nothing, so
+    /// clients delete their copy exactly as they would if it were missing.
+    /// </summary>
+    private bool ServerHoldsThePlugin()
+    {
+        string full = paths.ResolveFullPath(PluginDirPath);
+
+        try
+        {
+            return Directory.Exists(full) &&
+                   Directory.EnumerateFiles(full, "*", SearchOption.AllDirectories).Any();
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

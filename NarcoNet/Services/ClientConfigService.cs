@@ -9,7 +9,18 @@ namespace NarcoNet.Services;
 /// </summary>
 public class ClientConfigService : IClientConfigService
 {
-    private static readonly List<string> HeadlessExclusionTemplates =
+    /// <summary>
+    ///     The headless exclusion list this plugin used to write to Exclusions.json on a headless's
+    ///     first run, back when the client had to guess what a raid host should not receive. The
+    ///     server's 'headless' profile owns that now, and a headless whose profile the server does
+    ///     not apply refuses to sync rather than guessing.
+    ///
+    ///     Nothing writes this any more. It is kept, frozen, so an Exclusions.json still holding it
+    ///     can be recognised and cleared — do not add to it or regenerate it from the server
+    ///     template, or files written by 1.3.0 and earlier stop being recognised and keep excluding
+    ///     mods forever. Delete once those installs are gone.
+    /// </summary>
+    private static readonly List<string> RetiredHeadlessTemplate =
     [
         "BepInEx/plugins/Fika/Fika.Headless*",
         "BepInEx/plugins/Fika/LICENSE-HEADLESS*",
@@ -26,11 +37,9 @@ public class ClientConfigService : IClientConfigService
         "BepInEx/plugins/Deminvincibility.dll",
         "BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll",
         "BepInEx/plugins/mpstark-dynamicmaps",
-        "BepInEx/plugins/DynamicMaps",          // pre-rename folder name
         "BepInEx/plugins/flir.*",
         "BepInEx/plugins/dvize.GTFO",
         "BepInEx/plugins/flir.IncreaseLookDirection/",
-        "BepInEx/plugins/SamSWAT.TimeWeatherChanger",
         "BepInEx/plugins/FOVFix.dll",
         "BepInEx/plugins/Gaylatea-UseLooseLoot.dll",
         "BepInEx/plugins/HallOfFameImprovements.dll",
@@ -56,7 +65,6 @@ public class ClientConfigService : IClientConfigService
         "BepInEx/plugins/Terkoiz.Skipper.dll",
         "BepInEx/plugins/ChouUn.Iof.dll",
         "BepInEx/plugins/acidphantasm-stattrack/",
-        "BepInEx/plugins/HealingAutoCancel.dll",
         "BepInEx/plugins/InteractableExfilsAPI/"
     ];
 
@@ -188,8 +196,8 @@ public class ClientConfigService : IClientConfigService
     }
 
     /// <inheritdoc/>
-    public List<string> GetHeadlessExclusionTemplates()
+    public List<string> GetRetiredHeadlessTemplate()
     {
-        return HeadlessExclusionTemplates;
+        return RetiredHeadlessTemplate;
     }
 }

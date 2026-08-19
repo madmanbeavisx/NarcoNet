@@ -51,7 +51,9 @@ public interface IClientConfigService
     bool IsHeadless();
 
     /// <summary>
-    ///     Gets the headless exclusion templates (written to Exclusions.json on first headless run)
+    ///     The headless exclusion list this plugin used to write to Exclusions.json for itself.
+    ///     Kept only so a file still holding it can be recognised and cleared — see
+    ///     <see cref="IClientInitializationService.LoadLocalExclusions"/>.
     /// </summary>
-    List<string> GetHeadlessExclusionTemplates();
+    List<string> GetRetiredHeadlessTemplate();
 }

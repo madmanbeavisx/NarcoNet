@@ -94,6 +94,8 @@ public class ProfilesSectionAppendTests : IDisposable
     public async Task An_Empty_Profiles_Key_Is_A_Permanent_Opt_Out()
     {
         // The key exists, so there is nothing to add — and it stays that way on every later start.
+        // This is about not rewriting a file the admin has already shaped; it is not a way to
+        // configure anything. A Fika headless refuses to sync against a server in this state.
         string optedOut = PreProfilesConfig + "\nprofiles:\n";
 
         NarcoNetConfig config = await LoadAsync(optedOut);

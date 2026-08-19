@@ -43,6 +43,14 @@ func (i *install) path(relative string) string {
 	return filepath.Join(i.Root, filepath.FromSlash(relative))
 }
 
+// makeHeadless installs the Fika plugin that makes this a raid host, which is what the client reads
+// to know it must sync as one.
+func (i *install) makeHeadless() {
+	i.t.Helper()
+
+	i.write("BepInEx/plugins/Fika/Fika.Headless.dll", "raid host")
+}
+
 func (i *install) mkdir(relative string) {
 	i.t.Helper()
 

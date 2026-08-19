@@ -48,44 +48,19 @@ public class ClientInitializationService : IClientInitializationService
     /// <inheritdoc/>
     public List<string> LoadLocalExclusions(
         string localExclusionsPath,
-        bool isHeadless,
-        List<string>? headlessExclusionTemplates,
-        bool serverProfileApplied = false)
+        List<string>? retiredHeadlessTemplate)
     {
-        // Once the server drives this client through a profile, the compiled-in headless template is
-        // no longer the source of truth. Retire it rather than letting it keep excluding mods the
-        // admin's profile wants synced — but only when the file is still exactly as we wrote it, so
-        // an admin's own edits are never discarded.
-        if (serverProfileApplied &&
-            RetireUnmodifiedHeadlessTemplate(localExclusionsPath, headlessExclusionTemplates))
+        // The server's headless profile is the only source of truth now, so a file still holding the
+        // list this plugin used to write is obsolete. Retire it rather than letting it keep excluding
+        // mods the admin's profile wants synced — but only when it is still exactly as we wrote it,
+        // so an admin's own edits are never discarded.
+        if (RetireUnmodifiedHeadlessTemplate(localExclusionsPath, retiredHeadlessTemplate))
         {
             return [];
         }
 
         if (!File.Exists(localExclusionsPath))
         {
-            // The server profile now decides what a headless excludes; writing the shipped template
-            // here would silently add a second, stale layer on top of it.
-            if (serverProfileApplied)
-            {
-                return [];
-            }
-
-            // Auto-create a template file for headless clients so users have a starting point to edit
-            if (isHeadless && headlessExclusionTemplates != null)
-            {
-                string? parentDir = Path.GetDirectoryName(localExclusionsPath);
-                if (!string.IsNullOrEmpty(parentDir))
-                {
-                    Directory.CreateDirectory(parentDir);
-                }
-
-                File.WriteAllText(localExclusionsPath, Json.Serialize(headlessExclusionTemplates));
-                NarcoPlugin.Logger.LogInfo(
-                    $"Created default exclusions file at '{localExclusionsPath}'. Edit this file to customize which files are excluded from sync.");
-                return headlessExclusionTemplates;
-            }
-
             return [];
         }
 
@@ -115,13 +90,13 @@ public class ClientInitializationService : IClientInitializationService
     }
 
     /// <summary>
-    ///     Clear a local exclusions file that is still byte-identical to the headless template this
-    ///     plugin shipped, now that the server supplies the client's profile.
+    ///     Clear a local exclusions file that still holds the headless list this plugin used to write
+    ///     for itself, now that the server's profile supplies it.
     /// </summary>
     /// <returns>True when the file was retired and callers should treat local exclusions as empty.</returns>
-    private static bool RetireUnmodifiedHeadlessTemplate(string localExclusionsPath, List<string>? headlessExclusionTemplates)
+    private static bool RetireUnmodifiedHeadlessTemplate(string localExclusionsPath, List<string>? retiredHeadlessTemplate)
     {
-        if (headlessExclusionTemplates == null || !File.Exists(localExclusionsPath))
+        if (retiredHeadlessTemplate == null || !File.Exists(localExclusionsPath))
         {
             return false;
         }
@@ -133,7 +108,7 @@ public class ClientInitializationService : IClientInitializationService
             // Compare the entries, not the bytes: a file that was only reformatted still holds
             // exactly the shipped list and loses nothing by being cleared, while any added, removed
             // or reordered entry means the admin touched it and it must be preserved.
-            if (onDisk == null || !onDisk.SequenceEqual(headlessExclusionTemplates, StringComparer.Ordinal))
+            if (onDisk == null || !onDisk.SequenceEqual(retiredHeadlessTemplate, StringComparer.Ordinal))
             {
                 return false;
             }
