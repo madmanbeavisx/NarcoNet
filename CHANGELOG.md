@@ -2,6 +2,23 @@
 
 <!-- towncrier release notes start -->
 
+## [1.4.0] - 2026-08-19
+
+### Bug Fixes
+
+- SPT 4.1 renamed the server directory to `SPT_Runtime`, but the official Docker image (`ghcr.io/sp-tushonka/server-csharp`) installs to `/opt/spt`, so from the game root it is called `spt`. A sync path of `SPT_Runtime/user/mods` — what the shipped config template and every Windows install use — pointed at a directory that does not exist there and synced nothing. Client-side paths like `BepInEx/plugins` were unaffected, so the symptom was server mods specifically.
+
+  NarcoNet now works out where it is actually installed and translates for you. Your config file and everything the server sends to clients stay in the Windows spelling (`SPT_Runtime/...`), which is what clients need; only the server's own filesystem access uses the real name.
+
+  Exclusion patterns are translated the same way.
+
+
+### Improvements
+
+- `NarcoNetSync.exe` now carries the NarcoNet icon and proper file properties on Windows, so it is
+  recognisable in Explorer, on the taskbar and on the desktop shortcut it offers to create — rather
+  than showing the blank default executable icon.
+
 ## [1.3.0] - 2026-08-18
 
 ### Features
