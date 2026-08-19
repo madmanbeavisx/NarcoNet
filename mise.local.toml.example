@@ -1,0 +1,47 @@
+# Machine-specific settings and secrets for this project.
+#
+# Copy this file to mise.local.toml and fill in your own values, then run `mise trust`.
+# mise.local.toml is gitignored; this example is not, so keep real tokens out of it.
+
+[env]
+# The GitLab this repository lives on. GITLAB_PROJECT_ID is the numeric id shown on the project's
+# overview page, not the path.
+GITLAB_PROJECT_ID = "your_project_id"
+GITLAB_SECRET_TOKEN = "your_personal_access_token"   # needs the 'api' scope
+GITLAB_USERNAME = "your_gitlab_username"
+GITLAB_PROJECT_NAME = "NarcoNet"
+
+# Package name used when uploading a release zip.
+UPLOAD_PACKAGE_NAME = "NarcoNet"
+
+# Where the game references package is published. Only set this to override the default,
+# https://gitlab.com/api/v4 — 'nuget-other' below sets it per task instead.
+# GITLAB_API_URL = "https://gitlab.com/api/v4"
+
+# Where 'mise run gamerefs:pack' reads the game DLLs from. Defaults to ../../ relative to the repo,
+# which is where the checkout usually sits inside a game install.
+# TARKOV_DIR = "/path/to/EFT"
+
+# Git identity, if this project should not use your global one.
+# GIT_AUTHOR_NAME = "you"
+# GIT_AUTHOR_EMAIL = "you@example.com"
+# GIT_COMMITTER_NAME = "you"
+# GIT_COMMITTER_EMAIL = "you@example.com"
+# GIT_SSH_COMMAND = "ssh -i {{env.HOME}}/.ssh/id_ed25519_yourkey -o IdentitiesOnly=yes"
+
+
+# A second GitLab that also builds this repository
+# ------------------------------------------------
+# Its pipelines restore the game references package from their own registry, so the package has to
+# be published there as well. Uncomment, fill in, and `mise run nuget-other` publishes to both:
+# it depends on 'nuget', which packs and pushes to the GitLab configured above, then pushes the
+# same .nupkg again with these settings.
+#
+# GITLAB_USERNAME is cosmetic here — the upload authenticates on the token alone. An http:// address
+# needs nothing extra: the push allows an insecure connection for those, and only those.
+
+# [tasks."nuget-other"]
+# description = "Publish the game references package to the other GitLab too"
+# depends = ["nuget"]
+# env = { GITLAB_API_URL = "http://gitlab.example.lan:8088/api/v4", GITLAB_PROJECT_ID = "1234", GITLAB_SECRET_TOKEN = "glpat-xxxxxxxxxxxxx", GITLAB_USERNAME = "someuser" }
+# run = "bash GameReferences/push.sh"

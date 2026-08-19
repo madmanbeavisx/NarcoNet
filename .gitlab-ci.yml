@@ -7,9 +7,18 @@ stages:
   - release
 
 before_script:
-  - dotnet nuget add source "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/nuget/index.json"
-      --name gitlab --username gitlab-ci-token --password "${CI_JOB_TOKEN}"
-      --store-password-in-clear-text
+  # CI_API_V4_URL is whichever GitLab is running this pipeline, so the same line serves gitlab.com
+  # and any self-hosted instance. NuGet refuses a plain HTTP source unless told otherwise, and one
+  # on a local network is usually reached that way — allow it for those only, so an https instance
+  # keeps the protection.
+  - |
+    INSECURE=""
+    case "$CI_API_V4_URL" in
+      http://*) INSECURE="--allow-insecure-connections" ;;
+    esac
+    dotnet nuget add source "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/nuget/index.json" \
+      --name gitlab --username gitlab-ci-token --password "${CI_JOB_TOKEN}" \
+      --store-password-in-clear-text $INSECURE
 
 build:
   stage: build
@@ -78,45 +87,42 @@ package:
   script:
     - apt-get update -qq && apt-get install -y -qq zip > /dev/null
     - VERSION=${CI_COMMIT_TAG#v}
+    # 'mise run release' bumps <VersionPrefix> and tags in one step, so these agree. A tag made by
+    # hand can disagree, and then the release would name a version nothing was built at — the
+    # release job reads the props file, not the tag. Say so here rather than half-publishing.
+    - PROPS_VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' ')
+    - test "$VERSION" = "$PROPS_VERSION"
+        || (echo "Tag ${CI_COMMIT_TAG} does not match <VersionPrefix> ${PROPS_VERSION} — tag with 'mise run release'" && exit 1)
     - dotnet build -c Release -p:DeployAfterBuild=false -p:VersionPrefix=${VERSION}
-    - PACKAGE_FILE="NarcoNet-v${VERSION}.zip"
-    - mkdir -p dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet
-    - mkdir -p dist/staging/SPT_Runtime/user/mods/NarcoNet-Server
-    - cp NarcoNet/bin/Release/NarcoNet.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cp Build/SPT_Runtime/user/mods/NarcoNet-Server/*.dll dist/staging/SPT_Runtime/user/mods/NarcoNet-Server/
-    - cp NarcoNetGo/bin/NarcoNetSync.exe dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cp NarcoNetGo/bin/narconetsync-linux-amd64 dist/staging/BepInEx/plugins/MadManBeavis-NarcoNet/
-    - cd dist/staging && zip -qr "../${PACKAGE_FILE}" . && cd ../..
-    - |
-      PACKAGE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/narconet/${VERSION}/${PACKAGE_FILE}"
-      curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-           --upload-file "dist/${PACKAGE_FILE}" \
-           "${PACKAGE_URL}"
-      echo "PACKAGE_URL=${PACKAGE_URL}" >> package.env
-      echo "PACKAGE_FILE=${PACKAGE_FILE}" >> package.env
+    # sptbuild release looks for the zip here, named after UPLOAD_PACKAGE_NAME.
+    - STAGING=bin/upload/staging
+    - mkdir -p "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
+    - mkdir -p "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server"
+    - cp NarcoNet/bin/Release/NarcoNet.dll "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+    - cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+    - cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+    - cp Build/SPT_Runtime/user/mods/NarcoNet-Server/*.dll "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server/"
+    - cp NarcoNetGo/bin/NarcoNetSync.exe "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+    - cp NarcoNetGo/bin/narconetsync-linux-amd64 "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+    - cd "$STAGING" && zip -qr "../NarcoNet-v${VERSION}.zip" . && cd -
+    - rm -rf "$STAGING"
   artifacts:
     paths:
-      - dist/
-    reports:
-      dotenv: package.env
+      - bin/upload/
 
+# Uploads the zip to the package registry and creates the release, with notes taken from the
+# section CHANGELOG.md already has for this version — which is what 'mise run release' wrote from
+# the fragments in changes/.
 release:
   stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  image: python:3.12-slim
   needs: [package]
   rules:
     - if: $CI_COMMIT_TAG
   before_script: []
+  variables:
+    UPLOAD_PACKAGE_NAME: NarcoNet
+    VERSION_SOURCE_FILE: Directory.Build.props
   script:
-    - echo "Creating release for ${CI_COMMIT_TAG}"
-  release:
-    tag_name: $CI_COMMIT_TAG
-    name: "NarcoNet $CI_COMMIT_TAG"
-    description: "Release $CI_COMMIT_TAG"
-    assets:
-      links:
-        - name: $PACKAGE_FILE
-          url: $PACKAGE_URL
-          link_type: package
+    - pip install --quiet --requirement requirements.txt
+    - sptbuild release

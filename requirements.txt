@@ -1,3 +1,2 @@
-# Development tooling. The mod itself is C# and needs none of this to build;
-# towncrier only assembles CHANGELOG.md from the fragments in changes/.
+sptbuild>=0.4.1
 towncrier>=23.11.0
