@@ -13,7 +13,7 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class ProfilesSectionAppendTests : IDisposable
 {
-    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance);
+    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance, TestPaths.FromCurrentDirectory());
     private readonly string _dir = Directory.CreateTempSubdirectory("narconet-append").FullName;
 
     private string ConfigPath => Path.Combine(_dir, "config.yaml");

@@ -11,7 +11,11 @@ import (
 )
 
 // everything is what a standard client ends up holding: the whole server tree minus the server's
-// own exclusions (BepInEx/plugins/spt/ and **/*.log).
+// own exclusions (BepInEx/plugins/spt/, **/*.log, the mod's own folder and ServerOnlyMod/secrets/).
+//
+// The SPT_Runtime/ entries are the alias under test. The server reads them from /opt/spt/user/mods
+// inside the container and the client writes them here — if the on-disk name ever leaked onto the
+// wire these would land under spt/ instead and this list would not match.
 var everything = []string{
 	"BepInEx/patchers/Patcher.dll",
 	"BepInEx/plugins/AlphaMod/Alpha.dll",
@@ -19,6 +23,8 @@ var everything = []string{
 	"BepInEx/plugins/BetaMod.dll",
 	"BepInEx/plugins/OptOut/Opt.dll",
 	"BepInEx/plugins/PlayerOnly/Client.dll",
+	"SPT_Runtime/user/mods/ServerOnlyMod/Server.dll",
+	"SPT_Runtime/user/mods/ServerOnlyMod/db/items.json",
 }
 
 func TestFreshInstallSyncsEverythingAndSettles(t *testing.T) {
@@ -49,6 +55,24 @@ func TestServerExclusionsNeverReachTheClient(t *testing.T) {
 
 	if game.exists("BepInEx/plugins/noisy.log") {
 		t.Error("**/*.log is excluded server-side")
+	}
+}
+
+func TestAnExcludedDirectoryTheClientOwnsIsLeftAlone(t *testing.T) {
+	// BepInEx/plugins/spt holds SPT's own plugins on every install, and the server excludes it. The
+	// server advertises it as an empty directory, so if the client compared its own copy against
+	// that listing it would delete the install's plugins on the first sync.
+	game := newInstall(t)
+	game.write("BepInEx/plugins/spt/SPT.Core.dll", "part of this client's install")
+
+	game.run()
+
+	if !game.exists("BepInEx/plugins/spt/SPT.Core.dll") {
+		t.Fatal("a server-excluded directory must never cause the client's own files to be deleted")
+	}
+
+	if got := game.read("BepInEx/plugins/spt/SPT.Core.dll"); got != "part of this client's install" {
+		t.Errorf("the local file was overwritten: got %q", got)
 	}
 }
 
@@ -175,7 +199,7 @@ func TestAFullWipeIsRefused(t *testing.T) {
 	game := newInstall(t)
 
 	// BepInEx/config is a sync path the server has nothing under, which is what a misconfigured
-	// path looks like rather than a deliberate cleanup.
+	// path looks like rather than a cleanup someone asked for.
 	game.write("BepInEx/config/SomeMod.cfg", "the player's settings")
 
 	output := game.run()

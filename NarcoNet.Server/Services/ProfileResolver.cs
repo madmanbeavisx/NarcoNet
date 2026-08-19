@@ -7,9 +7,9 @@ namespace NarcoNet.Server.Services;
 /// <summary>
 ///     Resolves a client's requested profile name into the effective sync paths and exclusions.
 ///
-///     Deliberately pure and static: resolution is the part that decides what every client is
-///     allowed to see and download, so it must be exhaustively testable without a server, a config
-///     file or a request. Logging, caching and HTTP live in the callers.
+///     Pure and static: resolution decides what every client is allowed to see and download, so it
+///     must be exhaustively testable without a server, a config file or a request. Logging, caching
+///     and HTTP live in the callers.
 /// </summary>
 public static class ProfileResolver
 {
@@ -33,18 +33,25 @@ public static class ProfileResolver
     /// <param name="profiles">
     ///     Profiles defined in the config, keyed case-insensitively. Null when none are defined.
     /// </param>
+    /// <param name="toDiskPath">
+    ///     Canonical to on-disk path mapping, passed through to the resolved profile so exclusions
+    ///     compile in the space the directory walk produces. Null means identity, which is every
+    ///     install whose server directory is already named canonically.
+    /// </param>
     public static ResolvedProfile Resolve(
         string? requestedName,
         IReadOnlyList<SyncPath> baseSyncPaths,
         IReadOnlyList<string> baseExclusions,
-        IReadOnlyDictionary<string, ProfileOverride>? profiles)
+        IReadOnlyDictionary<string, ProfileOverride>? profiles,
+        Func<string, string>? toDiskPath = null)
     {
         string name = (requestedName ?? string.Empty).Trim();
 
         if (name.Length == 0)
         {
             return new ResolvedProfile(string.Empty, ProfileOutcome.Base,
-                [.. baseSyncPaths], [.. baseExclusions], []);
+                [.. baseSyncPaths], [.. baseExclusions], [])
+            { ToDiskPath = toDiskPath };
         }
 
         if (profiles == null || !profiles.TryGetValue(name, out ProfileOverride? profile))
@@ -52,7 +59,8 @@ public static class ProfileResolver
             // Serve the base configuration rather than failing: an unattended container must keep
             // running. The caller warns, naming the value and the profiles that do exist.
             return new ResolvedProfile(name, ProfileOutcome.UnknownFallback,
-                [.. baseSyncPaths], [.. baseExclusions], []);
+                [.. baseSyncPaths], [.. baseExclusions], [])
+            { ToDiskPath = toDiskPath };
         }
 
         var unmatched = new List<string>();
@@ -60,7 +68,10 @@ public static class ProfileResolver
         List<SyncPath> syncPaths = ApplySyncPathOverrides(baseSyncPaths, profile, unmatched);
         List<string> exclusions = ApplyExclusionOverrides(baseExclusions, profile, unmatched);
 
-        return new ResolvedProfile(name, ProfileOutcome.Applied, syncPaths, exclusions, unmatched);
+        return new ResolvedProfile(name, ProfileOutcome.Applied, syncPaths, exclusions, unmatched)
+        {
+            ToDiskPath = toDiskPath,
+        };
     }
 
     private static List<SyncPath> ApplySyncPathOverrides(

@@ -45,7 +45,8 @@ public class NarcoNetServer(
     ConfigService configService,
     NarcoNetHttpListener httpListener,
     FileWatcherService fileWatcherService,
-    SyncService syncService)
+    SyncService syncService,
+    ServerPathService serverPaths)
     : IOnLoad
 {
     private static bool _loadFailed;
@@ -57,14 +58,7 @@ public class NarcoNetServer(
 #if NARCONET_DEBUG_LOGGING
             logger.LogDebug("OnLoadAsync starting...");
 #endif
-            // Get mod path
-            string? modPath = GetModPath();
-            if (string.IsNullOrEmpty(modPath))
-            {
-                _loadFailed = true;
-                logger.LogError("Failed to find mod directory");
-                return;
-            }
+            string modPath = serverPaths.ModFolder;
 
 #if NARCONET_DEBUG_LOGGING
             logger.LogDebug("Mod path found: {ModPath}", modPath);
@@ -127,7 +121,8 @@ public class NarcoNetServer(
 
         foreach (string name in config.Profiles.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
         {
-            ResolvedProfile resolved = ProfileResolver.Resolve(name, config.SyncPaths, config.Exclusions, config.Profiles);
+            ResolvedProfile resolved = ProfileResolver.Resolve(
+                name, config.SyncPaths, config.Exclusions, config.Profiles, serverPaths.ToDisk);
 
             logger.LogInformation("NarcoNet:   profile '{Profile}' — {PathCount} sync path(s), {ExclusionCount} exclusion(s).",
                 name, resolved.SyncPaths.Count, resolved.Exclusions.Count);
@@ -140,26 +135,4 @@ public class NarcoNetServer(
         }
     }
 
-    private string? GetModPath()
-    {
-        try
-        {
-            // Try to find the mod directory
-            string modsPath = Path.Combine(Directory.GetCurrentDirectory(), "user", "mods");
-            if (!Directory.Exists(modsPath))
-            {
-                return null;
-            }
-
-            // Case-insensitive search for cross-platform compatibility
-            string[] modDirectories = Directory.GetDirectories(modsPath, "*", SearchOption.TopDirectoryOnly)
-                .Where(dir => Path.GetFileName(dir).Contains("narconet", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            return modDirectories.Length > 0 ? modDirectories[0] : null;
-        }
-        catch
-        {
-            return null;
-        }
-    }
 }

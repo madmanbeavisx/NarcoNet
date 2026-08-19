@@ -18,15 +18,18 @@ public class FileWatcherService : IDisposable
 {
     private readonly ILogger<FileWatcherService> _logger;
     private readonly SyncService _syncService;
+    private readonly ServerPathService _paths;
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly Timer _debounceTimer;
 
     public FileWatcherService(
         ILogger<FileWatcherService> logger,
-        SyncService syncService)
+        SyncService syncService,
+        ServerPathService paths)
     {
         _logger = logger;
         _syncService = syncService;
+        _paths = paths;
         _debounceTimer = new Timer(OnDebounceElapsed, null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -42,8 +45,8 @@ public class FileWatcherService : IDisposable
                 continue;
             }
 
-            string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
-            string fullPath = Path.GetFullPath(Path.Combine(gameRoot, syncPath.Path));
+            // Watchers are a filesystem concern, so they watch the on-disk path.
+            string fullPath = _paths.ResolveFullPath(syncPath.Path);
 
             try
             {

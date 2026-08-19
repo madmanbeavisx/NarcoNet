@@ -11,7 +11,7 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class ConfigServiceTests
 {
-    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance);
+    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance, TestPaths.FromCurrentDirectory());
 
     [Fact]
     public void DefaultYamlConfig_Deserializes_Successfully()

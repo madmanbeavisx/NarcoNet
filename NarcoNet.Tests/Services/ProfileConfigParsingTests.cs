@@ -12,7 +12,7 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class ProfileConfigParsingTests
 {
-    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance);
+    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance, TestPaths.FromCurrentDirectory());
 
     private Dictionary<string, ProfileOverride> ParseProfiles(string yaml)
     {
@@ -83,9 +83,9 @@ public class ProfileConfigParsingTests
         Assert.All(exclusions, e => Assert.Contains(e, resolved.Exclusions));
         Assert.All(profiles["headless"].ExclusionsToAdd, e => Assert.Contains(e, resolved.Exclusions));
 
-        // ...and nothing twice. The template deliberately repeats the Fika headless entries in the
-        // profile so they survive an admin trimming them from the shared list, and the resolver
-        // collapses that overlap rather than serving the same pattern twice.
+        // ...and nothing twice. The template repeats the Fika headless entries in the profile so
+        // they survive an admin trimming them from the shared list, and the resolver collapses that
+        // overlap rather than serving the same pattern twice.
         Assert.Equal(resolved.Exclusions.Distinct(StringComparer.OrdinalIgnoreCase).Count(), resolved.Exclusions.Count);
         Assert.Empty(resolved.UnmatchedRemovals);
     }

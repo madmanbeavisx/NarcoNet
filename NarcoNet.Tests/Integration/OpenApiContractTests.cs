@@ -8,6 +8,7 @@ using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Services;
 using NarcoNet.Server.Utilities;
+using NarcoNet.Tests.Services;
 using NarcoNet.Utilities;
 
 using SPTarkov.Server.Core.Models.Common;
@@ -29,10 +30,12 @@ public class OpenApiContractTests
         Dictionary<string, ProfileOverride>? profiles = null,
         bool initialize = true)
     {
+        var paths = TestPaths.FromCurrentDirectory();
         var listener = new NarcoNetHttpListener(
             NullLogger<NarcoNetHttpListener>.Instance,
-            new SyncService(NullLogger<SyncService>.Instance),
-            new MimeTypeHelper());
+            new SyncService(NullLogger<SyncService>.Instance, paths),
+            new MimeTypeHelper(),
+            paths);
 
         if (initialize)
         {

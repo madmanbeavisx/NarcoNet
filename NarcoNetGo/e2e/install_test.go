@@ -116,8 +116,11 @@ func (i *install) files() []string {
 			return err
 		}
 
+		// Only the launcher settings are scaffolding. The rest of SPT_Runtime/ is in scope: server
+		// mods sync there, and the client writing them under the canonical name is what proves the
+		// server's aliased 'spt/' directory never reached it.
 		slashed := filepath.ToSlash(relative)
-		if strings.HasPrefix(slashed, "SPT_Runtime/") || strings.HasPrefix(slashed, "NarcoNet_Data/") ||
+		if strings.HasPrefix(slashed, "SPT_Runtime/user/Launcher/") || strings.HasPrefix(slashed, "NarcoNet_Data/") ||
 			strings.HasPrefix(slashed, "BepInEx/config/") {
 			return nil
 		}

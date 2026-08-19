@@ -14,13 +14,14 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class ProfileHashCacheTests : IDisposable
 {
-    private readonly SyncService _syncService = new(NullLogger<SyncService>.Instance);
     private readonly string _root = Directory.CreateTempSubdirectory("narconet-hashcache").FullName;
+    private readonly SyncService _syncService;
     private readonly string _originalCwd = Directory.GetCurrentDirectory();
 
     public ProfileHashCacheTests()
     {
-        // Hashing resolves the game root as CWD/.., so run from a subdirectory of the temp root.
+        _syncService = new SyncService(NullLogger<SyncService>.Instance, TestPaths.Stock(_root));
+
         string serverDir = Path.Combine(_root, "SPT_Runtime");
         Directory.CreateDirectory(serverDir);
 

@@ -27,7 +27,8 @@ namespace NarcoNet.Server.Services;
 public class NarcoNetHttpListener(
     ILogger<NarcoNetHttpListener> logger,
     SyncService syncService,
-    MimeTypeHelper mimeTypeHelper)
+    MimeTypeHelper mimeTypeHelper,
+    ServerPathService paths)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -84,7 +85,7 @@ public class NarcoNetHttpListener(
             : string.Empty;
 
         ResolvedProfile profile = ProfileResolver.Resolve(
-            requested, _config!.SyncPaths, _config.Exclusions, _config.Profiles);
+            requested, _config!.SyncPaths, _config.Exclusions, _config.Profiles, paths.ToDisk);
 
         bool firstTime;
         lock (_announcedProfiles)

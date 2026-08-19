@@ -349,8 +349,8 @@ internal static class CSharpEmitter
     private static void EmitWriteJson(StringBuilder output)
     {
         EmitDoc(output, 1,
-            "Serialise a value as the whole response body. Written and completed explicitly, since\n" +
-            "SPT's pipeline continues past this listener.");
+            "Serialise a value as the whole response body. Written and completed here, since SPT's\n" +
+            "pipeline continues past this listener.");
         output.AppendLine(
             "    private static async Task WriteJsonAsync<T>(HttpContext context, T value, CancellationToken cancellationToken)");
         output.AppendLine("    {");

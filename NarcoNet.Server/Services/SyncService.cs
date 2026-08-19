@@ -25,6 +25,7 @@ public class SyncService
     private readonly SemaphoreSlim _limiter = new(1024, 1024);
     private readonly SemaphoreSlim _hashCacheLock = new(1, 1);
     private readonly ILogger<SyncService> _logger;
+    private readonly ServerPathService _paths;
     /// <summary>
     ///     Hashes cached per profile. Two profiles may share a sync path but exclude different files
     ///     inside it, so a single shared cache would serve one client the other's file list. Each
@@ -49,9 +50,10 @@ public class SyncService
         HashSet<string> CoveredPaths,
         Dictionary<string, Dictionary<string, ModFile>> Result);
 
-    public SyncService(ILogger<SyncService> logger)
+    public SyncService(ILogger<SyncService> logger, ServerPathService paths)
     {
         _logger = logger;
+        _paths = paths;
     }
 
     /// <summary>
@@ -131,7 +133,11 @@ public class SyncService
     }
 
     /// <summary>
-    ///     Check if a path is excluded based on exclusion patterns
+    ///     Check if a path is excluded based on exclusion patterns.
+    ///
+    ///     Matches in <em>on-disk</em> space: the walk produces disk paths, and the patterns were
+    ///     converted from canonical once at config load (see <see cref="ResolvedProfile.ToDiskPath"/>).
+    ///     Converting here instead would run per file and per directory.
     /// </summary>
     private bool IsExcluded(string path, List<Regex> compiledExclusions, string? baseDir = null)
     {
@@ -298,14 +304,14 @@ public class SyncService
         ConcurrentDictionary<string, byte> processedFiles = new();
         DateTime startTime = DateTime.UtcNow;
 
-        string baseDir = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
+        string baseDir = _paths.GameRoot;
 #if NARCONET_DEBUG_LOGGING
         _logger.LogDebug($"ComputeHashesAsync: Starting to hash files in {syncPaths.Count} sync paths");
 #endif
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            string fullPath = Path.GetFullPath(Path.Combine(baseDir, syncPath.Path));
+            string fullPath = _paths.ResolveFullPath(syncPath.Path);
             List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, exclusions);
 #if NARCONET_DEBUG_LOGGING
             _logger.LogDebug($"  {syncPath.Path}: Found {files.Count} files");
@@ -315,9 +321,10 @@ public class SyncService
             // Process files in parallel
             await Parallel.ForEachAsync(files, cancellationToken, async (file, ct) =>
             {
-                // Convert absolute path to relative path from server root
-                string relativePath = Path.GetRelativePath(baseDir, file);
-                string unixPath = PathHelper.ToUnixPath(relativePath);
+                // Absolute -> gameroot-relative, then on-disk -> canonical. This is the wire edge:
+                // everything downstream of here is the spelling clients receive, which is why an
+                // aliased server directory ('spt') is served as 'SPT_Runtime'.
+                string unixPath = _paths.ToCanonical(Path.GetRelativePath(baseDir, file));
                 if (processedFiles.TryAdd(unixPath, 0))
                 {
                     ModFile modFile = await BuildModFileAsync(file, ct);
@@ -347,7 +354,7 @@ public class SyncService
 
         try
         {
-            string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
+            string gameRoot = _paths.GameRoot;
             string suffix = profileKey == "(base)" ? "" : $"_{profileKey}";
             string dumpDirectory = DiagnosticsDirectory ?? Directory.GetCurrentDirectory();
             bool created = !Directory.Exists(dumpDirectory);
@@ -410,12 +417,21 @@ public class SyncService
     /// </summary>
     public string SanitizeDownloadPath(string file, List<SyncPath> syncPaths)
     {
-        string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
-        string normalized = Path.GetFullPath(Path.Combine(gameRoot, file));
+        // One spelling only. The on-disk server directory name is not rewritten by ToDisk, so it
+        // would resolve inside a sync path root and pass containment — addressing one file under two
+        // names. Reject before mapping; when not aliased this is never true.
+        if (_paths.IsDiskSpelling(file))
+        {
+            throw new UnauthorizedAccessException(
+                $"Path must be spelled with '{ServerDirAlias.CanonicalServerDir}', not the server's on-disk directory name");
+        }
+
+        // Map, then resolve, then contain. Resolving first is what makes '..' traversal detectable.
+        string normalized = _paths.ResolveFullPath(file);
 
         foreach (SyncPath syncPath in syncPaths)
         {
-            string fullPath = Path.GetFullPath(Path.Combine(gameRoot, syncPath.Path));
+            string fullPath = _paths.ResolveFullPath(syncPath.Path);
 
             // Check if the normalized file path is within the sync path
             // GetRelativePath returns a path without ".." if the file is within the base

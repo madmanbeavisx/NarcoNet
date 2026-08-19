@@ -337,8 +337,8 @@ public abstract class NarcoNetApiBase : IHttpListener
     }
 
     /// <summary>
-    ///     Serialise a value as the whole response body. Written and completed explicitly, since
-    ///     SPT&apos;s pipeline continues past this listener.
+    ///     Serialise a value as the whole response body. Written and completed here, since SPT&apos;s
+    ///     pipeline continues past this listener.
     /// </summary>
     private static async Task WriteJsonAsync<T>(HttpContext context, T value, CancellationToken cancellationToken)
     {

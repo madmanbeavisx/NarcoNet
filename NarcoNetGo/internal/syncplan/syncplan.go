@@ -209,7 +209,7 @@ func buildPath(syncPath api.SyncPath, local, remote *fileset.ByPath, options Opt
 }
 
 // applyFullWipeGuard drops the removals for a sync path the server listed as completely empty,
-// which usually means it is misconfigured there rather than deliberately emptied. A path still
+// which usually means it is misconfigured there rather than emptied on request. A path still
 // listing some files is a normal cleanup. Mirrors Sync.FindFullWipes.
 func applyFullWipeGuard(plan *PathPlan, localFiles, remoteFiles *fileset.Set, allow bool) {
 	if len(plan.Removed) == 0 || remoteFiles.Len() > 0 || localFiles.Len() == 0 {

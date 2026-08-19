@@ -14,12 +14,14 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class HashDumpLocationTests : IDisposable
 {
-    private readonly SyncService _syncService = new(NullLogger<SyncService>.Instance);
     private readonly string _root = Directory.CreateTempSubdirectory("narconet-dump").FullName;
+    private readonly SyncService _syncService;
     private readonly string _originalCwd = Directory.GetCurrentDirectory();
 
     public HashDumpLocationTests()
     {
+        _syncService = new SyncService(NullLogger<SyncService>.Instance, TestPaths.Stock(_root));
+
         string serverDir = Path.Combine(_root, "SPT_Runtime");
         Directory.CreateDirectory(serverDir);
         Directory.CreateDirectory(Path.Combine(_root, "BepInEx", "plugins"));

@@ -29,10 +29,25 @@ syncPaths:
     silent: false
     restartRequired: false
 
+  # Server-side mods. Written canonically, as a Windows admin would; the container's server
+  # directory is '/opt/spt', so nothing here resolves without the alias.
+  - name: "Server mods"
+    path: SPT_Runtime/user/mods
+    enabled: true
+    enforced: false
+    silent: false
+    restartRequired: true
+
 exclusions:
   # SPT's own plugins are part of the install, not of the mod list.
   - BepInEx/plugins/spt/
   - "**/*.log"
+
+  # Both are written in canonical form and have to match files living under the container's 'spt/'.
+  # An exclusion that quietly stops matching serves what it was meant to hold back, so these are
+  # the leak the alias must not open.
+  - SPT_Runtime/user/mods/NarcoNet-Server/
+  - SPT_Runtime/user/mods/ServerOnlyMod/secrets/
 
 profiles:
   headless:

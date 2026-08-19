@@ -14,8 +14,13 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class SyncServiceFileTargetTests : IDisposable
 {
-    private readonly SyncService _syncService = new(NullLogger<SyncService>.Instance);
     private readonly string _root = Directory.CreateTempSubdirectory("narconet-filetarget").FullName;
+    private readonly SyncService _syncService;
+
+    public SyncServiceFileTargetTests()
+    {
+        _syncService = new SyncService(NullLogger<SyncService>.Instance, TestPaths.Stock(_root));
+    }
 
     private static List<Regex> Config(params string[] exclusions) =>
         [.. exclusions.Select(Glob.CreateNoEnd)];
@@ -81,8 +86,8 @@ public class SyncServiceFileTargetTests : IDisposable
     [Fact]
     public async Task Excluded_Single_File_Is_Still_Returned_When_Targeted_Directly()
     {
-        // An explicit single-file sync path is a deliberate choice by the admin; exclusions are
-        // applied when walking a directory, not to a path the config points at by name.
+        // The admin named this file, so exclusions do not apply — they filter a directory walk, not
+        // a path the config points at.
         string managed = Path.Combine(_root, "EscapeFromTarkov_Data", "Managed");
         Directory.CreateDirectory(managed);
         string dll = Path.Combine(managed, "Unity.VectorGraphics.dll");

@@ -85,8 +85,8 @@ public static class Sync
     ///     Find sync paths where the server advertised nothing at all while we hold files locally.
     ///     Removals are "local files the server does not have", so such a path asks us to delete
     ///     every file under it — which is what a missing or misconfigured sync path on the server
-    ///     looks like, not a deliberate cleanup. For a path rooted in game-owned data that would
-    ///     brick the install, so the caller drops these removals unless the user opts in.
+    ///     looks like, not a cleanup someone asked for. For a path rooted in game-owned data that
+    ///     would brick the install, so the caller drops these removals unless the user opts in.
     /// </summary>
     /// <returns>Paths whose removals should be suppressed, with the file count that was spared.</returns>
     public static Dictionary<string, int> FindFullWipes(

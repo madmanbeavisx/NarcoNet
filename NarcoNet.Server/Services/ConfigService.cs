@@ -23,7 +23,7 @@ namespace NarcoNet.Server.Services;
 /// </summary>
 [Injectable]
 [UsedImplicitly]
-public class ConfigService(ILogger<ConfigService> logger)
+public class ConfigService(ILogger<ConfigService> logger, ServerPathService paths)
 {
     /// <summary>Gameroot-relative name of the SPT server directory (SPT 4.1 and later).</summary>
     internal const string ServerDirName = "SPT_Runtime";
@@ -58,6 +58,12 @@ public class ConfigService(ILogger<ConfigService> logger)
                                              #       If you carried a config over from SPT 4.0, update any 'SPT/...'
                                              #       paths to 'SPT_Runtime/...' — the old ones no longer match anything
                                              #       and the affected paths will silently sync nothing.
+                                             #
+                                             # NOTE: always write 'SPT_Runtime', including in exclusions, even if your
+                                             #       server's directory is called something else. The official Docker
+                                             #       image installs to /opt/spt, and NarcoNet translates for you — so
+                                             #       one config file works on Windows and in a container alike.
+                                             #       Set NARCONET_SERVER_DIR if you need to override the detection.
                                              #
                                              # Path Reference Rules:
                                              #   - All paths are relative to the game root folder (where EscapeFromTarkov.exe lives)
@@ -159,10 +165,10 @@ public class ConfigService(ILogger<ConfigService> logger)
                                                      # raids.
                                                      #
                                                      # They are also in the shared exclusions above, which is what
-                                                     # protects a headless today. Repeating them here is deliberate:
-                                                     # it keeps the headless safe if you ever trim that shared list
-                                                     # (they look Fika-specific, and a non-Fika server is tempted to
-                                                     # drop them). Duplicates are collapsed, so this costs nothing.
+                                                     # protects a headless today. Repeated here so the headless stays
+                                                     # safe if you ever trim that shared list (they look Fika-specific,
+                                                     # and a non-Fika server is tempted to drop them). Duplicates are
+                                                     # collapsed, so this costs nothing.
                                                      - BepInEx/plugins/Fika/Fika.Headless*
                                                      - BepInEx/plugins/Fika/LICENSE-HEADLESS*
 
@@ -398,7 +404,8 @@ public class ConfigService(ILogger<ConfigService> logger)
         {
             SyncPaths = syncPaths,
             Exclusions = exclusions,
-            Profiles = profiles
+            Profiles = profiles,
+            ToDiskPath = paths.ToDisk,
         };
     }
 
@@ -820,8 +827,8 @@ public class ConfigService(ILogger<ConfigService> logger)
 
         var uniquePaths = new HashSet<string>();
 
-        // All paths are relative to game root
-        string gameRoot = Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), ".."));
+        // All paths are relative to game root, and canonical — they are resolved through the alias.
+        string gameRoot = paths.GameRoot;
 
         foreach (SyncPath syncPath in syncPaths)
         {
@@ -845,8 +852,8 @@ public class ConfigService(ILogger<ConfigService> logger)
                     $"it contains the wildcard character '{path[glob]}', and syncPaths are literal paths rather than patterns",
                     "List each folder or file explicitly. Wildcards are only supported in 'exclusions'.");
 
-            // Resolve the full path from game root
-            string fullPath = Path.GetFullPath(Path.Combine(gameRoot, path));
+            // Resolve the full path from game root, through the server-directory alias
+            string fullPath = paths.ResolveFullPath(path);
 
             // Check that the resolved path is within game root
             string relativePath = Path.GetRelativePath(gameRoot, fullPath);
@@ -870,12 +877,40 @@ public class ConfigService(ILogger<ConfigService> logger)
                 WarnMissingPath("syncPaths", path, gameRoot);
         }
 
-        // Exclusions are glob patterns so we cannot check them for existence, but once the rename
-        // is confirmed on disk a literal 'SPT/' prefix is a dead pattern with a known replacement.
-        if (!IsServerDirRenamed(gameRoot)) return;
+        WarnAboutUnmappableExclusions(exclusions);
+
+        // Exclusions are glob patterns so we cannot check them for existence, but with no pre-4.1
+        // directory on disk a literal 'SPT/' prefix is a dead pattern with a known replacement.
+        if (!LegacyServerDirIsGone()) return;
 
         foreach (string exclusion in exclusions.Where(IsLegacyServerDirPath))
             WarnLegacyServerDirPath("exclusions", exclusion);
+    }
+
+    /// <summary>
+    /// An exclusion is converted from canonical to on-disk form once at load, by rewriting its first
+    /// path segment. A wildcard in that first segment cannot be matched against the server directory
+    /// name, so the conversion leaves it alone and the pattern then matches nothing on an aliased
+    /// server — which means the files it was meant to hold back get served instead. Exclusions guard
+    /// profiles, logs and certs, so this must not be silent.
+    /// </summary>
+    private void WarnAboutUnmappableExclusions(List<string> exclusions)
+    {
+        if (!paths.IsAliased) return;
+
+        foreach (string exclusion in exclusions)
+        {
+            string first = ServerDirAlias.FirstSegment(exclusion);
+
+            // A leading '**' matches at any depth, so it needs no rewriting and is not at risk.
+            if (first == "**" || first.IndexOfAny(GlobCharacters) < 0) continue;
+
+            logger.LogWarning(
+                "NarcoNet: exclusion '{Exclusion}' starts with a wildcard segment ('{Segment}'), which cannot be mapped "
+                + "onto this server's '{ActualDir}' directory. It matches nothing there and the files it excludes will "
+                + "be served instead. Write the first segment literally, e.g. '{CanonicalDir}/user/profiles'.",
+                exclusion, first, paths.ActualServerDir, ServerDirAlias.CanonicalServerDir);
+        }
     }
 
     /// <summary>
@@ -947,7 +982,7 @@ public class ConfigService(ILogger<ConfigService> logger)
     /// </summary>
     private void WarnMissingPath(string section, string path, string gameRoot)
     {
-        if (IsLegacyServerDirPath(path) && IsServerDirRenamed(gameRoot))
+        if (IsLegacyServerDirPath(path) && LegacyServerDirIsGone())
         {
             WarnLegacyServerDirPath(section, path);
             return;
@@ -964,12 +999,15 @@ public class ConfigService(ILogger<ConfigService> logger)
             path, section, LegacyServerDirName, ServerDirName, ServerDirName + path[LegacyServerDirName.Length..]);
 
     /// <summary>
-    /// True when the game root shows the SPT 4.1 layout: the 'SPT_Runtime' server directory is
-    /// present and the pre-4.1 'SPT' one is gone.
+    /// True when no pre-4.1 'SPT' directory exists at the game root, so a config path rooted there
+    /// is certainly dead.
+    ///
+    /// The 4.1 directory is not probed by name. It is called 'spt' under the official
+    /// Docker image, so the old two-sided check ("SPT_Runtime present and SPT absent") was false
+    /// there and these warnings never fired — exactly where a carried-over 4.0 config is likeliest.
     /// </summary>
-    private static bool IsServerDirRenamed(string gameRoot) =>
-        Directory.Exists(Path.Combine(gameRoot, ServerDirName)) &&
-        !Directory.Exists(Path.Combine(gameRoot, LegacyServerDirName));
+    private bool LegacyServerDirIsGone() =>
+        !Directory.Exists(Path.Combine(paths.GameRoot, LegacyServerDirName));
 
     /// <summary>
     /// True when the path is rooted at the pre-4.1 'SPT' server directory.

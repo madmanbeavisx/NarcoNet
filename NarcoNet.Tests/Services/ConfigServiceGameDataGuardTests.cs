@@ -12,7 +12,7 @@ namespace NarcoNet.Tests.Services;
 /// </summary>
 public class ConfigServiceGameDataGuardTests : IDisposable
 {
-    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance);
+    private readonly ConfigService _configService = new(NullLogger<ConfigService>.Instance, TestPaths.FromCurrentDirectory());
     private readonly string _dir = Directory.CreateTempSubdirectory("narconet-guard").FullName;
 
     public void Dispose()

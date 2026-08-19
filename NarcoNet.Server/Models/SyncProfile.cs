@@ -69,11 +69,22 @@ public sealed record ResolvedProfile(
     private List<Regex>? _compiledExclusions;
 
     /// <summary>
+    ///     Canonical to on-disk path mapping, set when the server directory is aliased. Exclusions
+    ///     are config values, so they are converted once here rather than per walked file.
+    ///     <see cref="Exclusions"/> itself stays canonical — it is what clients receive.
+    /// </summary>
+    public Func<string, string>? ToDiskPath { get; init; }
+
+    /// <summary>
     ///     Exclusion patterns compiled once per resolved profile. Profiles differ in their
     ///     exclusions, so these cannot be shared with the base config the way they used to be.
+    ///     Compiled in on-disk space, since that is what the directory walk produces.
     /// </summary>
     public List<Regex> CompiledExclusions =>
-        _compiledExclusions ??= Exclusions.Select(Glob.CreateNoEnd).ToList();
+        _compiledExclusions ??= Exclusions
+            .Select(e => ToDiskPath is null ? e : ToDiskPath(e))
+            .Select(Glob.CreateNoEnd)
+            .ToList();
 
     /// <summary>
     ///     Key under which this profile's hashes are cached. The base configuration and every named
