@@ -2,6 +2,44 @@
 
 <!-- towncrier release notes start -->
 
+## [1.4.2] - 2026-08-21
+
+### Features
+
+- **Exclusions can be written on the sync path they belong to**, instead of in the shared list at the bottom of the config:
+
+  ```yaml
+  syncPaths:
+    - name: "(Optional) Server mods"
+      path: SPT_Runtime/user/mods
+      enabled: true
+      exclusions:
+        - fika-server/cache
+        - "**/logs"
+  ```
+
+  Each entry gets the sync path put in front of it, and wildcards keep their usual meaning below that point. `**/logs` above matches a `logs` folder at any depth under `SPT_Runtime/user/mods` — `mod1/logs`, `mod1/src/logs`, and `logs` at the top of it — while a `logs` folder outside that path, say `BepInEx/plugins/mod1/logs`, is not matched. It is exactly the pattern `SPT_Runtime/user/mods/**/logs` in the shared list, only written where it belongs.
+
+  Anything already spelled out in full (`SPT_Runtime/user/mods/fika-server/cache`) is left as it is, so entries can be moved between the two places without rewriting them. The shared `exclusions:` section is unchanged, and clients still receive one flat list.
+
+  A profile's `syncPaths.add` accepts the same thing. Note that a profile removing an exclusion with `exclusions.remove` must name it the way it ends up — with the sync path in front.
+
+
+### Bug Fixes
+
+- **A server syncing `SPT_Runtime/user/mods` no longer pushes NarcoNet's own diagnostic dump to every client.** `data/NarcoNet_KnownFiles*.txt` is stamped with a generation time, so it changed on every hash computation and every client downloaded it again — in a path that can ask them to restart. It and the `config.*.bak` backups are now excluded automatically, under whatever name the mod folder actually has, so existing configs are covered without being edited. Excluding them yourself, in any spelling, still wins.
+
+  The same dump also **kept the server's hash cache permanently cold**: it is written inside the watched mod folder, so each computation invalidated the cache it had just filled, and every client request re-hashed the whole tree. The file watcher now ignores NarcoNet's own diagnostics folder.
+
+
+### Improvements
+
+- **Built against SPT 4.1.3.** SPT 4.1.3 republished its NuGet packages as `SPTushonka.*` instead of `SPTarkov.*`; only the package names changed, so nothing in NarcoNet moved with them. Verified end to end against a real 4.1.3 server.
+
+  Nothing 4.1.3 changed affects this mod. It uses a small corner of the server API — dependency injection, the mod metadata and the HTTP listener interface — and none of the reworked areas: custom items, extension data, payments, and the thirteen routes that now stream their response are all untouched by NarcoNet, which serves only its own `/narconet/*` endpoints. `HttpRouter.GetResponseAsync`, removed in 4.1.3, was never called.
+
+  The build no longer uses the game's name for its own MSBuild properties: `TarkovManagedDir`, `TarkovDir` and friends are now `GameManagedDir`, `GameDir` and so on, and `TARKOV_DIR` is `GAME_DIR`. Only the game's real folder names and SPT's own namespaces keep it, since those are not ours to rename. If you override any of these when building, use the new names.
+
 ## [1.4.1] - 2026-08-19
 
 ### Bug Fixes
