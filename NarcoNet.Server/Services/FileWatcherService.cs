@@ -22,6 +22,12 @@ public class FileWatcherService : IDisposable
     private readonly List<FileSystemWatcher> _watchers = [];
     private readonly Timer _debounceTimer;
 
+    /// <summary>
+    ///     Where NarcoNet writes its own diagnostics. Snapshotted when watching starts, which is
+    ///     after the server has set it.
+    /// </summary>
+    private string? _diagnosticsRoot;
+
     public FileWatcherService(
         ILogger<FileWatcherService> logger,
         SyncService syncService,
@@ -38,6 +44,8 @@ public class FileWatcherService : IDisposable
     /// </summary>
     public void StartWatching(List<SyncPath> syncPaths)
     {
+        _diagnosticsRoot = NormalizeDirectory(_syncService.DiagnosticsDirectory);
+
         foreach (SyncPath syncPath in syncPaths)
         {
             if (!syncPath.Enabled)
@@ -115,8 +123,48 @@ public class FileWatcherService : IDisposable
 
     private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
     {
+        if (IsOwnDiagnostics(e.FullPath))
+        {
+            return;
+        }
+
         ResetDebounceTimer();
     }
+
+    /// <summary>
+    ///     NarcoNet writes its diagnostic dump into the mod's own folder, which is inside
+    ///     'SPT_Runtime/user/mods'. On a server syncing that path, every hash computation would
+    ///     otherwise invalidate the cache it had just filled a second earlier, leaving the cache
+    ///     permanently cold. Exclusions cannot cover this: they are matched during the walk, and a
+    ///     watcher event is not a walk.
+    /// </summary>
+    private bool IsOwnDiagnostics(string fullPath)
+    {
+        if (_diagnosticsRoot is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            string full = Path.GetFullPath(fullPath);
+
+            // The folder itself counts: it is created on the first dump, and that creation is a
+            // watcher event like any other.
+            return full.Equals(_diagnosticsRoot, StringComparison.OrdinalIgnoreCase) ||
+                   full.StartsWith(_diagnosticsRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Absolute and without a trailing separator, so a sibling 'data-old' cannot match.</summary>
+    private static string? NormalizeDirectory(string? directory) =>
+        string.IsNullOrWhiteSpace(directory)
+            ? null
+            : Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
     private void OnWatcherError(object sender, ErrorEventArgs e)
     {

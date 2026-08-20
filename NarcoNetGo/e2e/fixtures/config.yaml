@@ -37,17 +37,20 @@ syncPaths:
     enforced: false
     silent: false
     restartRequired: true
+    # Exclusions written on the path, relative to it. Anchored to 'SPT_Runtime/user/mods' and
+    # then flattened into the list below, so they must survive the alias exactly as those do.
+    exclusions:
+      - ServerOnlyMod/state/
 
 exclusions:
   # SPT's own plugins are part of the install, not of the mod list.
   - BepInEx/plugins/spt/
   - "**/*.log"
 
-  # Both are written in canonical form and have to match files living under the container's 'spt/'.
-  # An exclusion that quietly stops matching serves what it was meant to hold back, so these are
-  # the leak the alias must not open.
+  # Written in canonical form, and has to match files living under the container's 'spt/'. An
+  # exclusion that quietly stops matching advertises the files it was meant to hold back, and the
+  # alias is where that happens silently.
   - SPT_Runtime/user/mods/NarcoNet-Server/
-  - SPT_Runtime/user/mods/ServerOnlyMod/secrets/
 
 profiles:
   headless:

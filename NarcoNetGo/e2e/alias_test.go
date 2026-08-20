@@ -119,8 +119,8 @@ func TestHashesForServerModsUseCanonicalPaths(t *testing.T) {
 
 func TestServerSideExclusionsHoldUnderTheAlias(t *testing.T) {
 	// Written canonically in the config and matched against files living under the container's
-	// 'spt/'. If the conversion is skipped these patterns match nothing and the files are served —
-	// which is how a headless ends up with a mod that crashes it, or a client with a server secret.
+	// 'spt/'. If the conversion is skipped these patterns match nothing and the files are advertised
+	// — which is how a headless ends up with a mod that crashes it.
 	//
 	// Asserted on file entries only. An excluded directory whose contents are all excluded still
 	// appears as a directory marker, so clients do not read it as a removal; that is long-standing
@@ -135,12 +135,12 @@ func TestServerSideExclusionsHoldUnderTheAlias(t *testing.T) {
 
 	files := hashes[serverModsPath]
 
-	for _, leaked := range []string{
-		serverModsPath + "/ServerOnlyMod/secrets/token.txt",
+	for _, excluded := range []string{
+		serverModsPath + "/ServerOnlyMod/state/session.json",
 		serverModsPath + "/ServerOnlyMod/run.log",
 	} {
-		if _, ok := files[leaked]; ok {
-			t.Errorf("%q is excluded server-side and must never be advertised", leaked)
+		if _, ok := files[excluded]; ok {
+			t.Errorf("%q is excluded server-side and must not be advertised", excluded)
 		}
 	}
 
@@ -150,7 +150,7 @@ func TestServerSideExclusionsHoldUnderTheAlias(t *testing.T) {
 		}
 
 		switch {
-		case strings.Contains(name, "/secrets/"):
+		case strings.Contains(name, "/state/"):
 			t.Errorf("file %q is under an excluded directory", name)
 		case strings.HasSuffix(name, ".log"):
 			t.Errorf("file %q is excluded by **/*.log", name)
@@ -191,7 +191,7 @@ func TestTheOnDiskSpellingIsRefused(t *testing.T) {
 	}
 
 	// Nothing under the aliased directory is addressable that way, excluded or not.
-	if status, _ := fetch(t, "spt/user/mods/ServerOnlyMod/secrets/token.txt"); status == http.StatusOK {
+	if status, _ := fetch(t, "spt/user/mods/ServerOnlyMod/state/session.json"); status == http.StatusOK {
 		t.Error("the on-disk spelling must not address anything")
 	}
 }
@@ -227,7 +227,7 @@ func TestAnExcludedDirectoryDoesNotDeleteWhatTheClientAlreadyHas(t *testing.T) {
 		// Under a directory the server config excludes outright.
 		"SPT_Runtime/user/mods/NarcoNet-Server/config.yaml": "the admin's own server-side config",
 		// Under an excluded subdirectory of a mod the server does sync.
-		"SPT_Runtime/user/mods/ServerOnlyMod/secrets/local.txt": "local secret",
+		"SPT_Runtime/user/mods/ServerOnlyMod/state/local.json": "local state",
 		// Excluded by **/*.log.
 		"SPT_Runtime/user/mods/ServerOnlyMod/own.log": "local log",
 	}

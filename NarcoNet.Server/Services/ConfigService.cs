@@ -87,6 +87,21 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                                  enforced: false          # If true, client cannot opt out via local exclusions
                                                  silent: false            # If true, updates without showing UI
                                                  restartRequired: false   # If true, prompts client to restart after update
+                                                 # A sync path may carry its own exclusions. Each one gets the path put in
+                                                 # front of it, so 'NarcoNet-Server/data' here means
+                                                 # 'SPT_Runtime/user/mods/NarcoNet-Server/data'. Wildcards keep their
+                                                 # usual meaning below that point: '**/logs' matches a 'logs' folder at
+                                                 # any depth under SPT_Runtime/user/mods — mod1/logs, mod1/src/logs — and
+                                                 # a 'logs' anywhere else, such as BepInEx/plugins/mod1/logs, is left
+                                                 # alone. Identical to writing the full pattern in the 'exclusions'
+                                                 # section further down; it just stays next to the path it belongs to.
+                                                 exclusions:
+                                                   # NarcoNet's own diagnostic dump and config backups. Regenerated
+                                                   # constantly, so without this every client re-downloads them forever.
+                                                   # NarcoNet excludes these itself, under whatever name the mod folder
+                                                   # actually has — the entries are here to be seen, not to be needed.
+                                                   - NarcoNet-Server/data
+                                                   - NarcoNet-Server/config.*.bak
 
                                                # ── Mods with assemblies outside BepInEx ──────────────────────────
                                                #
@@ -396,6 +411,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         ValidateConfig(rawSyncPaths, exclusions, profiles, configPath);
 
+        ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
+
         var syncPaths = new List<SyncPath>();
 
         // Only add enabled or enforced sync paths
@@ -574,17 +591,21 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         }
 
         var syncPaths = new List<SyncPath>();
+        var scoped = new List<string>();
         if (config.SyncPaths != null)
         {
             foreach (object item in config.SyncPaths)
             {
-                syncPaths.Add(ParseYamlSyncPath(item));
+                (SyncPath syncPath, List<string> exclusions) = ParseYamlSyncPath(item);
+                syncPaths.Add(syncPath);
+                scoped.AddRange(exclusions);
             }
         }
 
-        List<string> exclusions = config.Exclusions ?? [];
+        List<string> allExclusions = config.Exclusions ?? [];
+        AppendExclusions(allExclusions, scoped);
 
-        return (syncPaths, exclusions, ParseYamlProfiles(config.Profiles));
+        return (syncPaths, allExclusions, ParseYamlProfiles(config.Profiles));
     }
 
     /// <summary>
@@ -624,11 +645,21 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             (List<object> syncAdd, List<string> syncRemove) = ReadAddRemove(body, "syncPaths", name);
             (List<object> exclAdd, List<string> exclRemove) = ReadAddRemove(body, "exclusions", name);
 
+            // A sync path a profile adds may carry its own exclusions, exactly as in the base list.
+            var addedPaths = new List<SyncPath>();
+            List<string> addedExclusions = [.. exclAdd.Select(item => item.ToString() ?? string.Empty)];
+            foreach (object item in syncAdd)
+            {
+                (SyncPath syncPath, List<string> scoped) = ParseYamlSyncPath(item);
+                addedPaths.Add(syncPath);
+                AppendExclusions(addedExclusions, scoped);
+            }
+
             profiles[name] = new ProfileOverride
             {
-                SyncPathsToAdd = [.. syncAdd.Select(ParseYamlSyncPath)],
+                SyncPathsToAdd = addedPaths,
                 SyncPathsToRemove = syncRemove,
-                ExclusionsToAdd = [.. exclAdd.Select(item => item.ToString() ?? string.Empty)],
+                ExclusionsToAdd = addedExclusions,
                 ExclusionsToRemove = exclRemove
             };
         }
@@ -675,20 +706,24 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// Shared by the base 'syncPaths' list and a profile's 'syncPaths.add' list so both accept
     /// exactly the same shapes.
     /// </summary>
-    private static SyncPath ParseYamlSyncPath(object item)
+    /// <returns>
+    /// The sync path, and the exclusions written on it, already anchored to it. Callers flatten
+    /// those into the exclusion list they are building — see <see cref="AnchorExclusion"/>.
+    /// </returns>
+    private static (SyncPath SyncPath, List<string> Exclusions) ParseYamlSyncPath(object item)
     {
         switch (item)
         {
             case string pathStr:
                 // Simple string format
-                return new SyncPath(
+                return (new SyncPath(
                     Path: pathStr,
                     Name: pathStr,
                     Enabled: true,
                     Enforced: false,
                     Silent: false,
                     RestartRequired: true
-                );
+                ), []);
             case Dictionary<object, object> dict:
                 {
                     // Object format
@@ -740,18 +775,82 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                         };
                     }
 
-                    return new SyncPath(
+                    return (new SyncPath(
                         Path: path!,
                         Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
                         Enabled: enabledValue,
                         Enforced: enforcedValue,
                         Silent: silentValue,
                         RestartRequired: restartValue
-                    );
+                    ), ReadScopedExclusions(dict, path!));
                 }
             default:
                 throw new InvalidOperationException(
                     $"NarcoNet: unsupported syncPath entry '{item}'. Use a path string or an object with a 'path' key.");
+        }
+    }
+
+    /// <summary>
+    /// Read the optional 'exclusions' list written on a sync path itself.
+    /// </summary>
+    private static List<string> ReadScopedExclusions(Dictionary<object, object> dict, string syncPath)
+    {
+        if (!dict.TryGetValue("exclusions", out object? raw))
+        {
+            return [];
+        }
+
+        if (raw is not List<object> list)
+        {
+            throw new InvalidOperationException(
+                $"NarcoNet: sync path '{syncPath}' has an 'exclusions' entry that is not a list.");
+        }
+
+        return [.. list.Select(item => AnchorExclusion(syncPath, item.ToString() ?? string.Empty))];
+    }
+
+    /// <summary>
+    /// Put the sync path in front of an exclusion written on it, so the pattern cannot reach above
+    /// the path its position claims it belongs to. Wildcards are untouched and keep their meaning
+    /// below that point: on 'SPT_Runtime/user/mods', '**/logs' still matches a 'logs' folder at any
+    /// depth under the server mods, and no longer one under BepInEx. A pattern already spelled with
+    /// the full path is left alone, so both spellings work.
+    ///
+    /// Anchoring is what makes these exclusions worth writing on the path. They are flattened into
+    /// the one exclusion list the rest of NarcoNet works with — clients receive a flat list, and
+    /// patterns are never matched per sync path.
+    /// </summary>
+    internal static string AnchorExclusion(string syncPath, string exclusion)
+    {
+        string path = PathHelper.ToUnixPath(syncPath).Trim().TrimEnd('/');
+        string pattern = PathHelper.ToUnixPath(exclusion).Trim();
+
+        if (path.Length == 0 || pattern.Length == 0)
+        {
+            return pattern;
+        }
+
+        if (pattern.Equals(path, StringComparison.OrdinalIgnoreCase) ||
+            pattern.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            return pattern;
+        }
+
+        return $"{path}/{pattern.TrimStart('/')}";
+    }
+
+    /// <summary>
+    /// Append exclusions, skipping exact duplicates. Two sync paths can anchor to the same pattern,
+    /// and the template ships one that the mod folder's own exclusion also produces.
+    /// </summary>
+    private static void AppendExclusions(List<string> exclusions, IEnumerable<string> additions)
+    {
+        foreach (string addition in additions)
+        {
+            if (addition.Length > 0 && !exclusions.Contains(addition, StringComparer.OrdinalIgnoreCase))
+            {
+                exclusions.Add(addition);
+            }
         }
     }
 
@@ -765,6 +864,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         JsonArray? exclusionsNode = jsonNode?["exclusions"]?.AsArray();
 
         var rawSyncPaths = new List<SyncPath>();
+        var scoped = new List<string>();
         if (syncPathsNode != null)
         {
             foreach (JsonNode? node in syncPathsNode)
@@ -797,6 +897,15 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                 Silent: obj["silent"]?.GetValue<bool>() ?? false,
                                 RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true
                             ));
+
+                            foreach (JsonNode? exclusion in obj["exclusions"]?.AsArray() ?? [])
+                            {
+                                if (exclusion is JsonValue)
+                                {
+                                    scoped.Add(AnchorExclusion(path, exclusion.GetValue<string>()));
+                                }
+                            }
+
                             break;
                         }
                 }
@@ -804,17 +913,15 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         }
 
         var exclusions = new List<string>();
-        if (exclusionsNode == null)
-            return (rawSyncPaths, exclusions, new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer));
+        foreach (JsonNode? node in exclusionsNode ?? [])
         {
-            foreach (JsonNode? node in exclusionsNode)
+            if (node is JsonValue)
             {
-                if (node is JsonValue)
-                {
-                    exclusions.Add(node.GetValue<string>());
-                }
+                exclusions.Add(node.GetValue<string>());
             }
         }
+
+        AppendExclusions(exclusions, scoped);
 
         // Profiles are YAML-only for now; a JSON config simply has none.
         return (rawSyncPaths, exclusions, new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer));
@@ -979,6 +1086,67 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             + "clients keep the NarcoNet they have — without this they would delete it and could not sync again. "
             + "Host a copy at that path if you mean to distribute plugin updates.",
             PluginDirPath);
+    }
+
+    /// <summary>
+    /// Exclude the files NarcoNet writes into its own mod folder.
+    ///
+    /// The hash dump carries a generation timestamp, so it changes on every hash computation. With
+    /// the server mods synced, clients re-download it forever — in a path that can ask them to
+    /// restart. Config backups are the same, one per config change, and they accumulate.
+    ///
+    /// Derived from the mod folder rather than shipped in the template: the folder name is whatever
+    /// the admin installed the mod as, and a template line only ever reaches new configs.
+    /// </summary>
+    private void ExcludeOwnGeneratedFiles(string modPath, List<SyncPath> syncPaths, List<string> exclusions)
+    {
+        string relative = Path.GetRelativePath(paths.GameRoot, modPath);
+
+        // The mod folder is normally under the game root; it is not when path detection fell back to
+        // the working directory, and then no sync path can reach it anyway.
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+        {
+            return;
+        }
+
+        // Exclusions are config values, so they are written the way the config writes them.
+        string modDir = paths.ToCanonical(PathHelper.ToUnixPath(relative)).TrimEnd('/');
+
+        if (!syncPaths.Any(sp => (sp.Enabled || sp.Enforced) && Covers(sp.Path, modDir)))
+        {
+            return;
+        }
+
+        // Probes rather than pattern equality: an admin may already have excluded these under any
+        // spelling, including the whole mod folder.
+        (string Pattern, string Probe)[] candidates =
+        [
+            ($"{modDir}/{NarcoNetConstants.ServerDataDirectoryName}",
+                $"{modDir}/{NarcoNetConstants.ServerDataDirectoryName}/NarcoNet_KnownFiles.txt"),
+            ($"{modDir}/config.*.bak", $"{modDir}/config.yaml.19700101-000000.bak"),
+        ];
+
+        var added = new List<string>();
+        foreach ((string pattern, string probe) in candidates)
+        {
+            if (exclusions.Any(e => Glob.CreateNoEnd(e).IsMatch(probe)))
+            {
+                continue;
+            }
+
+            exclusions.Add(pattern);
+            added.Add(pattern);
+        }
+
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        logger.LogInformation(
+            "NarcoNet: '{ModDir}' is inside a sync path. Excluding what NarcoNet generates there ({Patterns}), "
+            + "which changes on every hash computation and would otherwise be pushed to every client each time.",
+            modDir, string.Join(", ", added));
     }
 
     /// <summary>Gameroot-relative folder the client plugin installs into.</summary>

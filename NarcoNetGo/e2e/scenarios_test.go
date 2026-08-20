@@ -11,7 +11,7 @@ import (
 )
 
 // everything is what a standard client ends up holding: the whole server tree minus the server's
-// own exclusions (BepInEx/plugins/spt/, **/*.log, the mod's own folder and ServerOnlyMod/secrets/).
+// own exclusions (BepInEx/plugins/spt/, **/*.log, the mod's own folder and ServerOnlyMod/state/).
 //
 // The SPT_Runtime/ entries are the alias under test. The server reads them from /opt/spt/user/mods
 // inside the container and the client writes them here — if the on-disk name ever leaked onto the

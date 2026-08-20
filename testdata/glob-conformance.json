@@ -73,6 +73,30 @@
       "why": "same reason — a folder pattern without a trailing slash also catches sibling folders sharing the prefix"
     },
     {
+      "pattern": "SPT_Runtime/user/mods/**/logs",
+      "path": "SPT_Runtime/user/mods/mod1/logstash/today.txt",
+      "matches": true,
+      "why": "still the same reason — the ** is not what makes this match, the missing trailing slash is"
+    },
+    {
+      "pattern": "SPT_Runtime/user/mods/**/logs/",
+      "path": "SPT_Runtime/user/mods/mod1/logstash/today.txt",
+      "matches": false,
+      "why": "the trailing slash has to be matched literally, so a longer folder name no longer qualifies"
+    },
+    {
+      "pattern": "SPT_Runtime/user/mods/**/logs/",
+      "path": "SPT_Runtime/user/mods/mod1/logs/today.txt",
+      "matches": true,
+      "why": "the folder it does name is still covered, at any depth"
+    },
+    {
+      "pattern": "SPT_Runtime/user/mods/**/logs/",
+      "path": "SPT_Runtime/user/mods/mod1/logs",
+      "matches": false,
+      "why": "a trailing slash becomes /**, which needs something under it — the folder itself is not matched, only its contents"
+    },
+    {
       "pattern": "BepInEx/plugins/a.txt",
       "path": "BepInEx/plugins/axtxt",
       "matches": false,

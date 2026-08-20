@@ -1,0 +1,152 @@
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NarcoNet.Server.Models;
+using NarcoNet.Server.Services;
+using NarcoNet.Utilities;
+
+namespace NarcoNet.Tests.Services;
+
+/// <summary>
+///     NarcoNet writes its diagnostic dump and its config backups into its own mod folder, which is
+///     inside 'SPT_Runtime/user/mods'. The dump is stamped with a generation time, so it changes on
+///     every hash computation: a server syncing its mods used to push it to every client, forever,
+///     in a path that can ask them to restart.
+///
+///     The exclusion is derived from the mod folder rather than shipped in the template, because the
+///     folder name is whatever the admin installed the mod as, and a template line would never reach
+///     a config that already exists.
+/// </summary>
+public class ConfigServiceOwnFilesTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("narconet-own-files").FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); } catch (IOException) { /* best effort */ }
+        GC.SuppressFinalize(this);
+    }
+
+    private async Task<List<string>> LoadAsync(string yaml, string serverDir = "SPT_Runtime", string modName = "NarcoNet-Server")
+    {
+        string modDir = Path.Combine(_root, serverDir, "user", "mods", modName);
+        Directory.CreateDirectory(modDir);
+        await File.WriteAllTextAsync(Path.Combine(modDir, "config.yaml"), yaml);
+
+        ServerPathService paths = serverDir == "SPT_Runtime" ? TestPaths.Stock(_root) : TestPaths.Aliased(_root, serverDir);
+        NarcoNetConfig config = await new ConfigService(NullLogger<ConfigService>.Instance, paths).LoadConfigAsync(modDir);
+        return config.Exclusions;
+    }
+
+    private const string ServerModsSynced = """
+                                            syncPaths:
+                                              - SPT_Runtime/user/mods
+                                            exclusions: []
+                                            """;
+
+    private static bool Excludes(List<string> exclusions, string path) =>
+        exclusions.Any(e => Glob.CreateNoEnd(e).IsMatch(path));
+
+    [Fact]
+    public async Task The_Hash_Dump_Is_Excluded_When_The_Server_Mods_Are_Synced()
+    {
+        List<string> exclusions = await LoadAsync(ServerModsSynced);
+
+        Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/data/NarcoNet_KnownFiles.txt"));
+
+        // One dump per profile, so the exclusion must cover the whole data folder rather than a name.
+        Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/data/NarcoNet_KnownFiles_headless.txt"));
+    }
+
+    [Fact]
+    public async Task Config_Backups_Are_Excluded()
+    {
+        List<string> exclusions = await LoadAsync(ServerModsSynced);
+
+        Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml.20260821-120000.bak"));
+    }
+
+    [Fact]
+    public async Task The_Config_Itself_Is_Left_Alone()
+    {
+        // Only what NarcoNet regenerates is held back. An admin mirroring a second server still
+        // gets the mod's own files.
+        List<string> exclusions = await LoadAsync(ServerModsSynced);
+
+        Assert.False(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml"));
+        Assert.False(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/NarcoNet.Server.dll"));
+    }
+
+    [Fact]
+    public async Task A_Renamed_Mod_Folder_Is_Still_Covered()
+    {
+        List<string> exclusions = await LoadAsync(ServerModsSynced, modName: "zzz-NarcoNet");
+
+        Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/zzz-NarcoNet/data/NarcoNet_KnownFiles.txt"));
+    }
+
+    [Fact]
+    public async Task The_Exclusion_Is_Written_The_Way_Clients_Are_Served()
+    {
+        // Docker installs to /opt/spt, so the folder on disk is 'spt'. Exclusions are canonical.
+        List<string> exclusions = await LoadAsync(ServerModsSynced, serverDir: "spt");
+
+        Assert.Contains("SPT_Runtime/user/mods/NarcoNet-Server/data", exclusions);
+        Assert.DoesNotContain(exclusions, e => e.StartsWith("spt/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Nothing_Is_Added_When_No_Sync_Path_Reaches_The_Mod_Folder()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - BepInEx/plugins
+                                                  exclusions: []
+                                                  """);
+
+        Assert.DoesNotContain(exclusions, e => e.Contains("NarcoNet-Server", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Nothing_Is_Added_When_A_Disabled_Sync_Path_Is_All_That_Covers_It()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - path: SPT_Runtime/user/mods
+                                                      enabled: false
+                                                  exclusions: []
+                                                  """);
+
+        Assert.Empty(exclusions);
+    }
+
+    [Fact]
+    public async Task An_Admin_Who_Already_Excluded_The_Whole_Mod_Folder_Gets_No_Extra_Entries()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - SPT_Runtime/user/mods
+                                                  exclusions:
+                                                    - SPT_Runtime/user/mods/NarcoNet-Server
+                                                  """);
+
+        Assert.Equal(["SPT_Runtime/user/mods/NarcoNet-Server"], exclusions);
+    }
+
+    [Fact]
+    public async Task The_Entry_The_Template_Ships_Is_Not_Duplicated()
+    {
+        // The template documents the same exclusion on the sync path; both must not appear.
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - path: SPT_Runtime/user/mods
+                                                      exclusions:
+                                                        - NarcoNet-Server/data
+                                                        - NarcoNet-Server/config.*.bak
+                                                  exclusions: []
+                                                  """);
+
+        Assert.Equal(
+            ["SPT_Runtime/user/mods/NarcoNet-Server/data", "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak"],
+            exclusions);
+    }
+}

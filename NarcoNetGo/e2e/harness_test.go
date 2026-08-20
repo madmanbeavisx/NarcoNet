@@ -50,10 +50,10 @@ var serverFiles = map[string]string{
 	// Server-side mods. Written here under SPT_Runtime/, mounted into the container at /opt/spt/,
 	// and served back to clients as SPT_Runtime/ again — the whole point of the alias. Without it
 	// the server reads nothing from these paths at all.
-	"SPT_Runtime/user/mods/ServerOnlyMod/Server.dll":        "server-only v1",
-	"SPT_Runtime/user/mods/ServerOnlyMod/db/items.json":     "{}",
-	"SPT_Runtime/user/mods/ServerOnlyMod/run.log":           "caught by **/*.log",
-	"SPT_Runtime/user/mods/ServerOnlyMod/secrets/token.txt": "must never reach a client",
+	"SPT_Runtime/user/mods/ServerOnlyMod/Server.dll":         "server-only v1",
+	"SPT_Runtime/user/mods/ServerOnlyMod/db/items.json":      "{}",
+	"SPT_Runtime/user/mods/ServerOnlyMod/run.log":            "caught by **/*.log",
+	"SPT_Runtime/user/mods/ServerOnlyMod/state/session.json": "server-side state, not advertised",
 }
 
 // serverEmptyDirs are directories the server holds with nothing in them.
