@@ -30,52 +30,52 @@
     <ItemGroup>
         <Reference Include="System.Net.Http"/>
         <Reference Include="Assembly-CSharp">
-            <HintPath>$(TarkovManagedDir)Assembly-CSharp.dll</HintPath>
+            <HintPath>$(GameManagedDir)Assembly-CSharp.dll</HintPath>
         </Reference>
         <Reference Include="BepInEx">
-            <HintPath>$(TarkovBepInExCoreDir)BepInEx.dll</HintPath>
+            <HintPath>$(GameBepInExCoreDir)BepInEx.dll</HintPath>
         </Reference>
         <Reference Include="bsg.console.core">
-            <HintPath>$(TarkovManagedDir)bsg.console.core.dll</HintPath>
+            <HintPath>$(GameManagedDir)bsg.console.core.dll</HintPath>
         </Reference>
         <Reference Include="Comfort">
-            <HintPath>$(TarkovManagedDir)Comfort.dll</HintPath>
+            <HintPath>$(GameManagedDir)Comfort.dll</HintPath>
         </Reference>
         <Reference Include="Comfort.Unity">
-            <HintPath>$(TarkovManagedDir)Comfort.Unity.dll</HintPath>
+            <HintPath>$(GameManagedDir)Comfort.Unity.dll</HintPath>
         </Reference>
         <Reference Include="Sirenix.Serialization">
-            <HintPath>$(TarkovManagedDir)Sirenix.Serialization.dll</HintPath>
+            <HintPath>$(GameManagedDir)Sirenix.Serialization.dll</HintPath>
         </Reference>
         <Reference Include="spt-common">
-            <HintPath>$(TarkovPluginsSPTDir)spt-common.dll</HintPath>
+            <HintPath>$(GamePluginsSPTDir)spt-common.dll</HintPath>
         </Reference>
         <Reference Include="Unity.TextMeshPro">
-            <HintPath>$(TarkovManagedDir)Unity.TextMeshPro.dll</HintPath>
+            <HintPath>$(GameManagedDir)Unity.TextMeshPro.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine">
-            <HintPath>$(TarkovManagedDir)UnityEngine.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.AssetBundleModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.AssetBundleModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.AssetBundleModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.ClothModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.ClothModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.ClothModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.CoreModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.IMGUIModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.IMGUIModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.IMGUIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.InputLegacyModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.InputLegacyModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TextRenderingModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.TextRenderingModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.TextRenderingModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.UI">
-            <HintPath>$(TarkovManagedDir)UnityEngine.UI.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.UI.dll</HintPath>
         </Reference>
     </ItemGroup>
 

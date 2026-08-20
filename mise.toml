@@ -260,8 +260,8 @@ run = [
 # ── Game References NuGet Package ────────────────────────────────────────────
 
 [tasks."gamerefs:pack"]
-description = "Pack game DLLs into a NuGet package (pass TARKOV_DIR or defaults to ../../)"
-run = "bash GameReferences/pack.sh ${TARKOV_DIR:-../../}"
+description = "Pack game DLLs into a NuGet package (pass GAME_DIR or defaults to ../../)"
+run = "bash GameReferences/pack.sh ${GAME_DIR:-../../}"
 
 [tasks."gamerefs:push"]
 description = "Push game references NuGet package to GitLab registry"

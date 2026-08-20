@@ -37,10 +37,10 @@ public static class NarcoNetVersion
 
     <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
         <Reference Include="UnityEngine">
-            <HintPath>$(TarkovManagedDir)UnityEngine.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.CoreModule.dll</HintPath>
         </Reference>
     </ItemGroup>
 

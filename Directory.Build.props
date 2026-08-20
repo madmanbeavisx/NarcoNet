@@ -1,14 +1,14 @@
 <Project>
     <!-- Solution-wide properties for MadManBeavis.NarcoNet -->
 
-    <!-- Tarkov / SPT reference paths (override TarkovDir via CLI or env for different installs) -->
+    <!-- Game / SPT reference paths (override GameDir via CLI or env for different installs) -->
     <!-- Derived paths are conditional so the NuGet .targets fallback can override them in CI -->
     <PropertyGroup>
-        <TarkovDir Condition=" '$(TarkovDir)' == '' ">$(MSBuildThisFileDirectory)..\..\</TarkovDir>
-        <TarkovManagedDir Condition="'$(TarkovManagedDir)' == ''">$(TarkovDir)EscapeFromTarkov_Data\Managed\</TarkovManagedDir>
-        <TarkovBepInExCoreDir Condition="'$(TarkovBepInExCoreDir)' == ''">$(TarkovDir)BepInEx\core\</TarkovBepInExCoreDir>
-        <TarkovPluginsSPTDir Condition="'$(TarkovPluginsSPTDir)' == ''">$(TarkovDir)BepInEx\plugins\spt\</TarkovPluginsSPTDir>
-        <TarkovBepInExPatchersDir Condition="'$(TarkovBepInExPatchersDir)' == ''">$(TarkovDir)BepInEx\patchers\</TarkovBepInExPatchersDir>
+        <GameDir Condition=" '$(GameDir)' == '' ">$(MSBuildThisFileDirectory)..\..\</GameDir>
+        <GameManagedDir Condition="'$(GameManagedDir)' == ''">$(GameDir)EscapeFromTarkov_Data\Managed\</GameManagedDir>
+        <GameBepInExCoreDir Condition="'$(GameBepInExCoreDir)' == ''">$(GameDir)BepInEx\core\</GameBepInExCoreDir>
+        <GamePluginsSPTDir Condition="'$(GamePluginsSPTDir)' == ''">$(GameDir)BepInEx\plugins\spt\</GamePluginsSPTDir>
+        <GameBepInExPatchersDir Condition="'$(GameBepInExPatchersDir)' == ''">$(GameDir)BepInEx\patchers\</GameBepInExPatchersDir>
     </PropertyGroup>
 
     <!--- make sure the full build pathname is NOT included in the dll -->
@@ -59,8 +59,8 @@
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
     </ItemGroup>
 
-    <!-- Game DLL references via NuGet (fallback for CI when local Tarkov install is absent) -->
-    <ItemGroup Condition="!Exists('$(TarkovManagedDir)')">
+    <!-- Game DLL references via NuGet (fallback for CI when a local game install is absent) -->
+    <ItemGroup Condition="!Exists('$(GameManagedDir)')">
         <PackageReference Include="NarcoNet.GameReferences" Version="4.1.2" PrivateAssets="all" ExcludeAssets="runtime" />
     </ItemGroup>
 </Project>

@@ -20,7 +20,7 @@ UPLOAD_PACKAGE_NAME = "NarcoNet"
 
 # Where 'mise run gamerefs:pack' reads the game DLLs from. Defaults to ../../ relative to the repo,
 # which is where the checkout usually sits inside a game install.
-# TARKOV_DIR = "/path/to/EFT"
+# GAME_DIR = "/path/to/EFT"
 
 # Git identity, if this project should not use your global one.
 # GIT_AUTHOR_NAME = "you"

@@ -708,7 +708,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     /// <param name="roots">
     ///     Gameroot-relative directories to sweep. Renames only ever happen inside sync paths, so
     ///     scanning the whole install was both unnecessary and slow: a full recursive walk of a 40+ GB
-    ///     Tarkov folder ran on the main thread before the first yield, stalling startup for seconds.
+    ///     game folder ran on the main thread before the first yield, stalling startup for seconds.
     /// </param>
     private static void CleanupRenamedFiles(IEnumerable<string> roots)
     {

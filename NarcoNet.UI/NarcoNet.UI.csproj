@@ -11,25 +11,25 @@
 
     <ItemGroup>
         <Reference Include="UnityEngine">
-            <HintPath>$(TarkovManagedDir)UnityEngine.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.CoreModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.IMGUIModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.IMGUIModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.IMGUIModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.InputLegacyModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.InputLegacyModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.SharedInternalsModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.SharedInternalsModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.SharedInternalsModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TextCoreTextEngineModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.TextCoreTextEngineModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.TextCoreTextEngineModule.dll</HintPath>
         </Reference>
         <Reference Include="UnityEngine.TextRenderingModule">
-            <HintPath>$(TarkovManagedDir)UnityEngine.TextRenderingModule.dll</HintPath>
+            <HintPath>$(GameManagedDir)UnityEngine.TextRenderingModule.dll</HintPath>
         </Reference>
     </ItemGroup>
 
