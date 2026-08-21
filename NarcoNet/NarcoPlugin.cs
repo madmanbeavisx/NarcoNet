@@ -904,8 +904,16 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             yield break;
         }
 
-        Logger.LogDebug("Waiting for UI to initialize...");
+        // A raid host has no game UI and is shown no windows, so waiting for one only ever ended in
+        // the timeout below — which stops the plugin, and a headless that stops never syncs.
+        if (_configService.IsHeadless())
         {
+            Logger.LogDebug("Headless client, not waiting for the game UI.");
+        }
+        else
+        {
+            Logger.LogDebug("Waiting for UI to initialize...");
+
             // Bounded: if another plugin fails during startup the game UI may never come up, and an
             // unbounded WaitUntil here left NarcoNet hanging silently forever — which users report
             // as "the game froze", with nothing in the log to explain it.
