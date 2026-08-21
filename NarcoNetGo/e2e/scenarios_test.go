@@ -60,9 +60,9 @@ func TestServerExclusionsNeverReachTheClient(t *testing.T) {
 }
 
 func TestAnExcludedDirectoryTheClientOwnsIsLeftAlone(t *testing.T) {
-	// BepInEx/plugins/spt holds SPT's own plugins on every install, and the server excludes it. The
-	// server advertises it as an empty directory, so if the client compared its own copy against
-	// that listing it would delete the install's plugins on the first sync.
+	// BepInEx/plugins/spt holds SPT's own plugins on every install, and the server excludes it. It
+	// appears in no listing at either end — the client's copy is invisible to the comparison, rather
+	// than absent from it, which is what would read as "delete the install's plugins".
 	game := newInstall(t)
 	game.write("BepInEx/plugins/spt/SPT.Core.dll", "part of this client's install")
 

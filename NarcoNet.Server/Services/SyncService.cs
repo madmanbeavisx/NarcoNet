@@ -118,14 +118,20 @@ public class SyncService
             }
 
             List<string> subFiles = await GetFilesInDirectoryAsync(baseDir, subDirPath, exclusions);
-            if (subFiles.Count == 0)
-            {
-                // Include empty directories so clients don't treat them as removed
-                files.Add(subDirPath);
-            }
-            else
+            if (subFiles.Count > 0)
             {
                 files.AddRange(subFiles);
+                continue;
+            }
+
+            // An empty directory is an entry of its own, so clients do not treat it as removed. Only
+            // a genuinely empty one: a directory that emptied because everything in it is excluded
+            // is not something to advertise, or clients create the folder the admin excluded — and
+            // create it again every time it is deleted. Both clients list empty directories on this
+            // rule too, so the walks agree.
+            if (!Directory.EnumerateFileSystemEntries(subDirPath).Any())
+            {
+                files.Add(subDirPath);
             }
         }
 
