@@ -10,12 +10,18 @@ import (
 	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/glob"
 )
 
 // pendingManifest is the non-file half of a staged update. Mirrors NarcoNet/PendingUpdateManifest.cs.
 type pendingManifest struct {
 	DirectoriesToCreate []string `json:"DirectoriesToCreate"`
 	FilesToRemove       []string `json:"FilesToRemove"`
+
+	// Exclusions the manifest was built under. Carried in the file because a staged update is
+	// applied before this run has asked the server anything, and a removal decided last week must
+	// still answer to what is excluded. Absent in a manifest an older client staged.
+	Exclusions []string `json:"Exclusions"`
 }
 
 // PendingResult is what resuming a staged update did.
@@ -23,7 +29,12 @@ type PendingResult struct {
 	FilesCopied  int
 	DirsCreated  int
 	FilesRemoved int
-	Problems     []string
+
+	// Kept are removals that were declined: an excluded path, or a directory something has put
+	// files into since the update was staged.
+	Kept []string
+
+	Problems []string
 }
 
 // Applied reports whether anything was staged.
@@ -59,8 +70,9 @@ func (a *Applier) ResumePending() (PendingResult, error) {
 	}
 
 	manifest := a.readPendingManifest(manifestPath, &result)
+	excluded := a.stagedExclusions(manifest, &result)
 
-	if err := a.copyStaged(staging, &result); err != nil {
+	if err := a.copyStaged(staging, excluded, &result); err != nil {
 		return result, err
 	}
 
@@ -78,8 +90,19 @@ func (a *Applier) ResumePending() (PendingResult, error) {
 			continue
 		}
 
-		if err := os.RemoveAll(a.Install.Path(file)); err != nil {
+		if excluded.Matches(file) {
+			result.Kept = append(result.Kept, file)
+			continue
+		}
+
+		removed, err := a.remove(file)
+		if err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("removing %s: %v", file, err))
+			continue
+		}
+
+		if !removed {
+			result.Kept = append(result.Kept, file)
 			continue
 		}
 
@@ -122,8 +145,27 @@ func (a *Applier) readPendingManifest(path string, result *PendingResult) pendin
 	return manifest
 }
 
+// stagedExclusions compiles the exclusions the manifest was written under, falling back to this
+// run's own list for a manifest from a client that did not record them. A pattern that will not
+// compile is reported and dropped: the staged update still has to land.
+func (a *Applier) stagedExclusions(manifest pendingManifest, result *PendingResult) *glob.Matcher {
+	if len(manifest.Exclusions) == 0 {
+		return a.Excluded
+	}
+
+	matcher, err := glob.NewMatcher(manifest.Exclusions)
+	if err != nil {
+		result.Problems = append(result.Problems,
+			fmt.Sprintf("reading the exclusions in %s: %v", gameroot.PendingManifest, err))
+
+		return a.Excluded
+	}
+
+	return matcher
+}
+
 // copyStaged copies the staged mirror over the game root.
-func (a *Applier) copyStaged(staging string, result *PendingResult) error {
+func (a *Applier) copyStaged(staging string, excluded *glob.Matcher, result *PendingResult) error {
 	return filepath.WalkDir(staging, func(source string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -138,7 +180,7 @@ func (a *Applier) copyStaged(staging string, result *PendingResult) error {
 			return err
 		}
 
-		if a.isProtected(filepath.ToSlash(relative)) {
+		if a.isProtected(filepath.ToSlash(relative)) || excluded.Matches(filepath.ToSlash(relative)) {
 			return nil
 		}
 

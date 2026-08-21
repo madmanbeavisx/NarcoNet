@@ -50,6 +50,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private SyncPathModFiles _localModFiles = [];
     private SyncPathModFiles _remoteModFiles = [];
     private List<string> _localExclusions = [];
+
+    /// <summary>
+    ///     The server's exclusions for this session. Kept because a staged update records them, so it
+    ///     can be applied at the next start without asking the server again.
+    /// </summary>
+    private List<string> _remoteExclusions = [];
+
     private List<string>? _optional;
     private List<string>? _required;
     private List<string>? _noRestart;
@@ -447,7 +454,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             .SelectMany(sp => effectiveRemovedFiles.TryGetValue(sp.Path, out List<string>? files) ? files : [])
             .ToList();
 
-        return new PendingUpdateManifest { DirectoriesToCreate = directories, FilesToRemove = removals };
+        return new PendingUpdateManifest
+        {
+            DirectoriesToCreate = directories,
+            FilesToRemove = removals,
+            Exclusions = _remoteExclusions
+        };
     }
 
     /// <summary>
@@ -488,6 +500,29 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
 
         return new PendingUpdateManifest();
+    }
+
+    /// <summary>
+    ///     Compile the exclusions a staged update recorded. One that will not compile is dropped with
+    ///     a warning: the rest of the update still has to land.
+    /// </summary>
+    private static List<Regex> CompileStagedExclusions(PendingUpdateManifest manifest)
+    {
+        List<Regex> compiled = [];
+
+        foreach (string pattern in manifest.Exclusions)
+        {
+            try
+            {
+                compiled.Add(Glob.CreateNoEnd(pattern));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning($"Ignoring the staged exclusion '{pattern}': {ex.Message}");
+            }
+        }
+
+        return compiled;
     }
 
     /// <summary>
@@ -543,31 +578,38 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
             }
 
+            List<Regex> stagedExclusions = CompileStagedExclusions(manifest);
+
             foreach (string file in manifest.FilesToRemove)
             {
                 try
                 {
+                    switch (Sync.RemoveLocalEntry(gameRoot, file, stagedExclusions))
+                    {
+                        case Sync.RemovalOutcome.Deleted:
+                            Logger.LogInfo($"Deleted: {file}");
+                            break;
+
+                        case Sync.RemovalOutcome.Excluded:
+                            Logger.LogInfo($"Left '{file}' alone: it is excluded.");
+                            break;
+
+                        case Sync.RemovalOutcome.NotEmpty:
+                            Logger.LogInfo(
+                                $"Left '{file}' alone: it was empty when this update was staged and something has " +
+                                "written to it since.");
+                            break;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
+                                           && File.Exists(Path.Combine(gameRoot, file)))
+                {
+                    // Still mapped by this process. Rename it out of the way; the next start sweeps it.
                     string fullPath = Path.Combine(gameRoot, file);
-                    if (File.Exists(fullPath))
-                    {
-                        try
-                        {
-                            File.Delete(fullPath);
-                        }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                        {
-                            string backup = fullPath + NarcoNetOldExtension;
-                            if (File.Exists(backup)) File.Delete(backup);
-                            File.Move(fullPath, backup);
-                            Logger.LogInfo($"Renamed locked file for deletion: {file}");
-                        }
-                        Logger.LogInfo($"Deleted: {file}");
-                    }
-                    else if (Directory.Exists(fullPath))
-                    {
-                        Directory.Delete(fullPath, true);
-                        Logger.LogInfo($"Deleted directory: {file}");
-                    }
+                    string backup = fullPath + NarcoNetOldExtension;
+                    if (File.Exists(backup)) File.Delete(backup);
+                    File.Move(fullPath, backup);
+                    Logger.LogInfo($"Renamed locked file for deletion: {file}");
                 }
                 catch (Exception ex)
                 {
@@ -952,8 +994,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         _uiService.UpdateDiagnosticStep("local_hash", "Hashing local files...", DiagnosticState.InProgress);
 
         {
+            _remoteExclusions = exclusions;
+
             List<Regex> remoteExclusionRegex = exclusions.Select(Glob.CreateNoEnd).ToList();
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
+
+            // Re-checked when removals are carried out, which can be a session after this comparison.
+            _syncService.Exclusions = remoteExclusionRegex;
 
             Task<SyncPathModFiles> localModFilesTask = Sync.HashLocalFiles(
                 Directory.GetCurrentDirectory(),

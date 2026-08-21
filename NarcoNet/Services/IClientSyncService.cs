@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using NarcoNet.Utilities;
 
 namespace NarcoNet.Services;
@@ -16,6 +18,13 @@ public interface IClientSyncService
     ///     request to delete every file under the path.
     /// </summary>
     bool AllowFullPathWipes { get; set; }
+
+    /// <summary>
+    ///     The server's exclusions, set by the plugin once it has them. Re-checked at the moment of
+    ///     deletion: the comparison already dropped these, but a removal list outlives the comparison
+    ///     that produced it.
+    /// </summary>
+    List<Regex> Exclusions { get; set; }
 
     /// <summary>
     ///     Analyzes differences between local and remote mod files

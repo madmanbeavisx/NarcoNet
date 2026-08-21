@@ -286,6 +286,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
                                                # sain auto generates those files and modifies them
                                                - BepInEx/plugins/SAIN/BotTypes.json
+                                               - BepInEx/plugins/SAIN/EditorDefaults.json
                                                - BepInEx/plugins/SAIN/Presets/ConfigSettings.json
                                                - BepInEx/plugins/SAIN/Default Bot Config Values/Santa Claus.json
 

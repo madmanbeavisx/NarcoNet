@@ -274,4 +274,61 @@ public static class Sync
     {
         return exclusions.Any(regex => regex.IsMatch(path.Replace(@"\", "/")));
     }
+
+    /// <summary>What one entry of a removal list did. Only <see cref="Failed"/> is a problem.</summary>
+    public enum RemovalOutcome
+    {
+        Deleted,
+
+        /// <summary>Covered by an exclusion, so it was never ours to delete.</summary>
+        Excluded,
+
+        /// <summary>A directory that has been written to since the comparison.</summary>
+        NotEmpty,
+
+        /// <summary>Already gone.</summary>
+        Missing,
+
+        /// <summary>The delete threw. The caller decides what to do about it.</summary>
+        Failed
+    }
+
+    /// <summary>
+    ///     Delete one entry of a removal list, refusing what the exclusions cover and any directory
+    ///     that is no longer empty.
+    ///
+    ///     A directory only reaches a removal list while empty — the walk lists an empty directory as
+    ///     an entry of its own and descends into every other one — so anything inside it now arrived
+    ///     after the comparison. A recursive delete took those files with it, which for a staged
+    ///     update happens a whole session later.
+    /// </summary>
+    public static RemovalOutcome RemoveLocalEntry(string basePath, string file, List<Regex> exclusions)
+    {
+        if (IsExcluded(exclusions, file))
+        {
+            return RemovalOutcome.Excluded;
+        }
+
+        string fullPath = Path.Combine(basePath, file);
+
+        if (File.Exists(fullPath))
+        {
+            File.Delete(fullPath);
+            return RemovalOutcome.Deleted;
+        }
+
+        if (!Directory.Exists(fullPath))
+        {
+            return RemovalOutcome.Missing;
+        }
+
+        if (Directory.EnumerateFileSystemEntries(fullPath).Any())
+        {
+            return RemovalOutcome.NotEmpty;
+        }
+
+        Directory.Delete(fullPath);
+
+        return RemovalOutcome.Deleted;
+    }
 }

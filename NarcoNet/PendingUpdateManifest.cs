@@ -15,5 +15,13 @@ public sealed record PendingUpdateManifest
 
     public List<string> FilesToRemove { get; init; } = [];
 
+    /// <summary>
+    ///     The exclusions the lists above were built under, re-checked when they are applied. Written
+    ///     down rather than fetched, for the same reason as the rest of this file: the apply happens
+    ///     at startup, before the server has been asked anything. Empty in a manifest an older client
+    ///     staged.
+    /// </summary>
+    public List<string> Exclusions { get; init; } = [];
+
     public bool IsEmpty => DirectoriesToCreate.Count == 0 && FilesToRemove.Count == 0;
 }

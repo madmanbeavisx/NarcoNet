@@ -140,6 +140,10 @@ func (r *reporter) describeResult(result apply.Result) {
 		r.warn(problem)
 	}
 
+	for _, kept := range result.Kept {
+		r.detailf("left %s alone: it is excluded, or something has written to it since", kept)
+	}
+
 	r.headingf("Done: %d downloaded, %d created, %d deleted.",
 		result.Downloaded, result.DirsMade, result.Deleted)
 

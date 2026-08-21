@@ -6,8 +6,10 @@ package apply
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -17,6 +19,7 @@ import (
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/client"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/fileset"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/glob"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/syncplan"
 )
 
@@ -30,6 +33,12 @@ type Applier struct {
 
 	// Protected are game-root-relative paths never to write or delete, folded with fileset.Key.
 	Protected map[string]struct{}
+
+	// Excluded is the server's exclusion list, re-checked here at the moment of deletion. The
+	// comparison already dropped these, but it ran minutes ago — and for a staged update, sessions
+	// ago — so this is what makes "an excluded file is never touched" a property of the install
+	// rather than of a comparison someone may since have invalidated.
+	Excluded *glob.Matcher
 
 	// OnProgress, when set, is called as work completes. It may run on any goroutine.
 	OnProgress func(Progress)
@@ -48,7 +57,12 @@ type Result struct {
 	Downloaded int
 	Deleted    int
 	DirsMade   int
-	Problems   []string
+
+	// Kept are removals that were declined: an excluded path, or a directory something has put
+	// files into since the comparison.
+	Kept []string
+
+	Problems []string
 }
 
 // Apply carries out the plan. Downloads run before deletions, so a failed download leaves nothing
@@ -77,8 +91,14 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 			continue
 		}
 
-		if err := os.RemoveAll(a.Install.Path(file)); err != nil {
+		removed, err := a.remove(file)
+		if err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("deleting %s: %v", file, err))
+			continue
+		}
+
+		if !removed {
+			result.Kept = append(result.Kept, file)
 			continue
 		}
 
@@ -101,7 +121,7 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 
 	for _, file := range files {
 		group.Go(func() error {
-			if a.isProtected(file) {
+			if a.isProtected(file) || a.excluded(file) {
 				return nil
 			}
 
@@ -166,6 +186,47 @@ func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 	return nil
 }
 
+// remove carries out one removal, and reports whether it went ahead.
+//
+// A directory reaches a removal list only while empty — the walk lists an empty directory as an
+// entry in its own right and descends into every other one — so anything inside it now arrived after
+// the comparison, which is exactly the case a recursive delete used to take with it. A mod that
+// writes its state on startup gets its file back that way, sometimes hours later when the staged
+// update is finally applied.
+func (a *Applier) remove(relativePath string) (bool, error) {
+	if a.excluded(relativePath) {
+		return false, nil
+	}
+
+	target := a.Install.Path(relativePath)
+
+	info, err := os.Lstat(target)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+
+	if err != nil {
+		return false, err
+	}
+
+	if info.IsDir() {
+		entries, readErr := os.ReadDir(target)
+		if readErr != nil {
+			return false, readErr
+		}
+
+		if len(entries) > 0 {
+			return false, nil
+		}
+	}
+
+	if err := os.Remove(target); err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
 func (a *Applier) isProtected(relativePath string) bool {
 	if a.Protected == nil {
 		return false
@@ -174,6 +235,10 @@ func (a *Applier) isProtected(relativePath string) bool {
 	_, protected := a.Protected[fileset.Key(relativePath)]
 
 	return protected
+}
+
+func (a *Applier) excluded(relativePath string) bool {
+	return a.Excluded.Matches(relativePath)
 }
 
 func (a *Applier) report(action, path string, done, total int) {

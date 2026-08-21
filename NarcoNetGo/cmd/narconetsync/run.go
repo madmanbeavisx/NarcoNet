@@ -129,6 +129,10 @@ func run(ctx context.Context, options Options) error {
 		return err
 	}
 
+	// The server's list only: a local exclusion does not apply to an enforced path, and by here a
+	// removal has lost which path it came from.
+	applier.Excluded = exclusions.Remote
+
 	if swept, err := applier.SweepRenamed(pathStrings(enabled)); err != nil {
 		out.warnf("could not clear leftover %s files: %v", gameroot.OldExtension, err)
 	} else if swept > 0 {
@@ -196,6 +200,10 @@ func resumeStagedUpdate(applier *apply.Applier, out *reporter, dryRun bool) erro
 	if pending.Applied() {
 		out.detailf("applied a staged update from a previous session: %d file(s) copied, %d created, %d removed",
 			pending.FilesCopied, pending.DirsCreated, pending.FilesRemoved)
+	}
+
+	for _, kept := range pending.Kept {
+		out.detailf("left %s alone: it is excluded, or something has written to it since", kept)
 	}
 
 	for _, problem := range pending.Problems {

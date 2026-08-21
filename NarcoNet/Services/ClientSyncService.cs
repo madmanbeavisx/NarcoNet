@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using BepInEx.Logging;
 using NarcoNet.Utilities;
 
@@ -17,6 +19,40 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
     ///     would delete every local file under that path.
     /// </summary>
     public bool AllowFullPathWipes { get; set; }
+
+    /// <inheritdoc/>
+    public List<Regex> Exclusions { get; set; } = [];
+
+    /// <summary>
+    ///     Delete one entry of a removal list, saying in the log what happened to it. A refusal is
+    ///     not an error: it is the file staying where it is.
+    /// </summary>
+    private void Remove(string file, string suffix)
+    {
+        try
+        {
+            switch (Sync.RemoveLocalEntry(Directory.GetCurrentDirectory(), file, Exclusions))
+            {
+                case Sync.RemovalOutcome.Deleted:
+                    logger.LogInfo($"Deleted{suffix}: {file}");
+                    break;
+
+                case Sync.RemovalOutcome.Excluded:
+                    logger.LogInfo($"Left '{file}' alone: it is excluded.");
+                    break;
+
+                case Sync.RemovalOutcome.NotEmpty:
+                    logger.LogInfo(
+                        $"Left '{file}' alone: it was empty when the file lists were compared and something has " +
+                        "written to it since.");
+                    break;
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError($"Failed to delete '{file}': {e.Message}");
+        }
+    }
 
     /// <summary>
     ///     Drop removals for sync paths the server advertised as completely empty, so a server-side
@@ -129,24 +165,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
 
                 foreach (string file in removeFiles)
                 {
-                    try
-                    {
-                        string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
-                        if (File.Exists(fullPath))
-                        {
-                            File.Delete(fullPath);
-                            logger.LogInfo($"Deleted: {file}");
-                        }
-                        else if (Directory.Exists(fullPath))
-                        {
-                            Directory.Delete(fullPath, true);
-                            logger.LogInfo($"Deleted directory: {file}");
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        logger.LogError($"Failed to delete '{file}': {e.Message}");
-                    }
+                    Remove(file, "");
                 }
             }
         }
@@ -160,24 +179,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
 
             foreach (string file in removeFiles)
             {
-                try
-                {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
-                    if (File.Exists(fullPath))
-                    {
-                        File.Delete(fullPath);
-                        logger.LogInfo($"Deleted (enforced): {file}");
-                    }
-                    else if (Directory.Exists(fullPath))
-                    {
-                        Directory.Delete(fullPath, true);
-                        logger.LogInfo($"Deleted directory (enforced): {file}");
-                    }
-                }
-                catch (Exception e)
-                {
-                    logger.LogError($"Failed to delete '{file}': {e.Message}");
-                }
+                Remove(file, " (enforced)");
             }
         }
 
@@ -220,18 +222,34 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             foreach (string file in removeFiles)
             {
                 string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
-                if (Directory.Exists(fullPath) && !Directory.EnumerateFileSystemEntries(fullPath).Any())
+                if (!Directory.Exists(fullPath))
                 {
-                    try
-                    {
-                        Directory.Delete(fullPath);
-                        logger.LogInfo($"Deleted empty directory: {file}");
-                        handledDirs.Add(file);
-                    }
-                    catch (Exception e)
-                    {
-                        logger.LogError($"Failed to delete directory '{file}': {e.Message}");
-                    }
+                    continue;
+                }
+
+                if (Sync.IsExcluded(Exclusions, file))
+                {
+                    // Handled in the sense that matters here: nothing is going to happen to it, so
+                    // it must not be what asks the player to restart.
+                    logger.LogInfo($"Left '{file}' alone: it is excluded.");
+                    handledDirs.Add(file);
+                    continue;
+                }
+
+                if (Directory.EnumerateFileSystemEntries(fullPath).Any())
+                {
+                    continue;
+                }
+
+                try
+                {
+                    Directory.Delete(fullPath);
+                    logger.LogInfo($"Deleted empty directory: {file}");
+                    handledDirs.Add(file);
+                }
+                catch (Exception e)
+                {
+                    logger.LogError($"Failed to delete directory '{file}': {e.Message}");
                 }
             }
 

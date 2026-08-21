@@ -187,4 +187,72 @@ public class SyncTests
         List<Regex> exclusions = [Glob.CreateNoEnd("BepInEx/plugins/spt")];
         Assert.True(Sync.IsExcluded(exclusions, @"BepInEx\plugins\spt\core.dll"));
     }
+
+    /// <summary>Game root holding one mod folder, for the removal tests below.</summary>
+    private static string GameRootWith(params string[] files)
+    {
+        string root = Directory.CreateTempSubdirectory("narconet-removal-").FullName;
+
+        foreach (string file in files)
+        {
+            string full = Path.Combine(root, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, "contents");
+        }
+
+        return root;
+    }
+
+    [Fact]
+    public void RemoveLocalEntry_DeletesAnOrdinaryFile()
+    {
+        string root = GameRootWith("BepInEx/plugins/Stray.dll");
+
+        Assert.Equal(Sync.RemovalOutcome.Deleted,
+            Sync.RemoveLocalEntry(root, "BepInEx/plugins/Stray.dll", []));
+        Assert.False(File.Exists(Path.Combine(root, "BepInEx/plugins/Stray.dll")));
+    }
+
+    [Fact]
+    public void RemoveLocalEntry_RefusesAnExcludedFile()
+    {
+        string root = GameRootWith("BepInEx/plugins/SAIN/EditorDefaults.json");
+        List<Regex> exclusions = [Glob.CreateNoEnd("BepInEx/plugins/SAIN/EditorDefaults.json")];
+
+        Assert.Equal(Sync.RemovalOutcome.Excluded,
+            Sync.RemoveLocalEntry(root, "BepInEx/plugins/SAIN/EditorDefaults.json", exclusions));
+        Assert.True(File.Exists(Path.Combine(root, "BepInEx/plugins/SAIN/EditorDefaults.json")));
+    }
+
+    [Fact]
+    public void RemoveLocalEntry_DeletesAnEmptyDirectory()
+    {
+        string root = GameRootWith();
+        Directory.CreateDirectory(Path.Combine(root, "BepInEx/plugins/Gone"));
+
+        Assert.Equal(Sync.RemovalOutcome.Deleted,
+            Sync.RemoveLocalEntry(root, "BepInEx/plugins/Gone", []));
+        Assert.False(Directory.Exists(Path.Combine(root, "BepInEx/plugins/Gone")));
+    }
+
+    [Fact]
+    public void RemoveLocalEntry_LeavesADirectorySomethingHasWrittenTo()
+    {
+        // A directory is only ever queued for removal while empty, so what is in it now arrived
+        // after the comparison — which for a staged update is a whole session later.
+        string root = GameRootWith("BepInEx/plugins/SAIN/EditorDefaults.json");
+
+        Assert.Equal(Sync.RemovalOutcome.NotEmpty,
+            Sync.RemoveLocalEntry(root, "BepInEx/plugins/SAIN", []));
+        Assert.True(File.Exists(Path.Combine(root, "BepInEx/plugins/SAIN/EditorDefaults.json")));
+    }
+
+    [Fact]
+    public void RemoveLocalEntry_ReportsWhatIsAlreadyGone()
+    {
+        string root = GameRootWith();
+
+        Assert.Equal(Sync.RemovalOutcome.Missing,
+            Sync.RemoveLocalEntry(root, "BepInEx/plugins/NeverThere.dll", []));
+    }
 }
