@@ -33,6 +33,8 @@ type Options struct {
 	DeleteRemoved      *bool `long:"delete-removed" env:"NARCONET_DELETE_REMOVED" description:"Delete files the server no longer has. Defaults to the in-game plugin's setting."`
 	AllowFullPathWipes *bool `long:"allow-full-path-wipes" env:"NARCONET_ALLOW_FULL_PATH_WIPES" description:"Obey a server that lists nothing at all for a sync path. Defaults to the in-game plugin's setting."`
 
+	Chown string `long:"chown" env:"NARCONET_CHOWN" description:"Give created files to this uid:gid. Defaults to PUID/PGID when a container sets them. Ignored on Windows."`
+
 	VerifyTLS bool `long:"verify-tls" env:"NARCONET_VERIFY_TLS" description:"Validate the server's certificate. Off by default: SPT generates a self-signed one per install."`
 	Force     bool `long:"force" env:"NARCONET_FORCE" description:"Run even if the game looks like it is still open."`
 

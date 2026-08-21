@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
@@ -65,11 +66,17 @@ func run(ctx context.Context, options Options) error {
 		out.detailf("profile: %s (inferred, this install has the Fika headless plugin)", profile)
 	}
 
+	owner, err := resolveOwner(options, out)
+	if err != nil {
+		return err
+	}
+
 	protected := apply.ProtectedSet(apply.SelfPath(install))
 	applier := &apply.Applier{
 		Install:     install,
 		Concurrency: options.Concurrency,
 		Protected:   protected,
+		Owner:       owner,
 	}
 
 	if err := resumeStagedUpdate(applier, out, options.DryRun); err != nil {
@@ -184,6 +191,39 @@ func run(ctx context.Context, options Options) error {
 	out.describeResult(result)
 
 	return nil
+}
+
+// resolveOwner works out who created files should belong to.
+//
+// The game runs as root in a headless container, so everything it writes into a bind mount lands as
+// root on the host. What this process creates does not have to: --chown says so outright, and
+// PUID/PGID are what a compose file has already said about who owns the install.
+func resolveOwner(options Options, out *reporter) (*apply.Owner, error) {
+	var (
+		owner *apply.Owner
+		err   error
+	)
+
+	if spec := strings.TrimSpace(options.Chown); spec != "" {
+		if owner, err = apply.ParseOwner(spec); err != nil {
+			return nil, fmt.Errorf("--chown: %w", err)
+		}
+	} else if owner, err = apply.OwnerFromEnv(os.Getenv); err != nil {
+		return nil, err
+	}
+
+	if owner == nil {
+		return nil, nil
+	}
+
+	if !apply.OwnershipSupported {
+		out.detailf("owner: ignoring %s, files have no owner on this platform", owner)
+		return nil, nil
+	}
+
+	out.detailf("owner: created files are given to %s", owner)
+
+	return owner, nil
 }
 
 // resumeStagedUpdate applies an update the in-game client staged but never got to apply.

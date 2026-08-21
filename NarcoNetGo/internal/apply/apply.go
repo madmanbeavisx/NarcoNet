@@ -40,8 +40,15 @@ type Applier struct {
 	// rather than of a comparison someone may since have invalidated.
 	Excluded *glob.Matcher
 
+	// Owner is who created files should belong to, or nil to leave that to the process. See
+	// OwnerFromEnv: it exists for the container that runs the game as root against a bind mount.
+	Owner *Owner
+
 	// OnProgress, when set, is called as work completes. It may run on any goroutine.
 	OnProgress func(Progress)
+
+	ownOnce sync.Once
+	ownErr  error
 }
 
 // Progress is one completed action.
@@ -76,7 +83,7 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 	}
 
 	for _, directory := range plan.Directories() {
-		if err := os.MkdirAll(a.Install.Path(directory), 0o755); err != nil {
+		if err := a.mkdirAll(a.Install.Path(directory)); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("creating %s: %v", directory, err))
 			continue
 		}
@@ -105,6 +112,8 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 		result.Deleted++
 		a.report("deleted", file, index+1, len(deletions))
 	}
+
+	result.Problems = append(result.Problems, a.ownershipProblem()...)
 
 	return result, nil
 }
@@ -154,7 +163,7 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 // downloadOne writes to a temporary file beside the destination, then renames it into place.
 func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 	destination := a.Install.Path(relativePath)
-	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+	if err := a.mkdirAll(filepath.Dir(destination)); err != nil {
 		return err
 	}
 
@@ -162,6 +171,9 @@ func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 	if err != nil {
 		return err
 	}
+
+	// Handed over before the rename, so the file is never briefly visible under the wrong owner.
+	a.own(temporary.Name())
 
 	cleanup := func() {
 		_ = temporary.Close()
@@ -256,8 +268,8 @@ func (a *Applier) concurrency() int {
 }
 
 // copyFile copies one file, creating the destination's directory.
-func copyFile(source, destination string) error {
-	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
+func (a *Applier) copyFile(source, destination string) error {
+	if err := a.mkdirAll(filepath.Dir(destination)); err != nil {
 		return err
 	}
 
@@ -271,6 +283,8 @@ func copyFile(source, destination string) error {
 	if err != nil {
 		return err
 	}
+
+	a.own(destination)
 
 	if _, err := io.Copy(out, in); err != nil {
 		_ = out.Close()

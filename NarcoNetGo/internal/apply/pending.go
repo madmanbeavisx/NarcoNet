@@ -77,7 +77,7 @@ func (a *Applier) ResumePending() (PendingResult, error) {
 	}
 
 	for _, directory := range manifest.DirectoriesToCreate {
-		if err := os.MkdirAll(a.Install.Path(directory), 0o755); err != nil {
+		if err := a.mkdirAll(a.Install.Path(directory)); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("creating %s: %v", directory, err))
 			continue
 		}
@@ -119,6 +119,10 @@ func (a *Applier) ResumePending() (PendingResult, error) {
 			return result, fmt.Errorf("removing %s: %w", gameroot.PendingManifest, err)
 		}
 	}
+
+	// After the staging area is cleared: the files landed, so ownership we could not set is worth
+	// saying and not worth replaying the whole update over.
+	result.Problems = append(result.Problems, a.ownershipProblem()...)
 
 	return result, nil
 }
@@ -184,7 +188,7 @@ func (a *Applier) copyStaged(staging string, excluded *glob.Matcher, result *Pen
 			return nil
 		}
 
-		if err := copyFile(source, a.Install.Path(filepath.ToSlash(relative))); err != nil {
+		if err := a.copyFile(source, a.Install.Path(filepath.ToSlash(relative))); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("applying staged %s: %v", relative, err))
 			return nil
 		}
