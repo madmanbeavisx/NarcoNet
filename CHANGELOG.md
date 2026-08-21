@@ -2,6 +2,12 @@
 
 <!-- towncrier release notes start -->
 
+## [1.4.3] - 2026-08-21
+
+### Bug Fixes
+
+- Fika headless sync. Disable UI to make NarcoNet work with the headless.
+
 ## [1.4.2] - 2026-08-21
 
 ### Features
