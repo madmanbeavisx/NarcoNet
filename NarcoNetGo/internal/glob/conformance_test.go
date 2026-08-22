@@ -111,11 +111,43 @@ func TestMatcherReportsWhichPatternExcluded(t *testing.T) {
 	}
 }
 
-func TestMatcherRejectsAPatternItCannotCompile(t *testing.T) {
-	// A pattern that cannot compile must be an error rather than a silent skip: dropping one would
-	// sync a file the server meant to withhold.
-	if _, err := glob.NewMatcher([]string{"BepInEx/[plugins"}); err == nil {
-		t.Fatal("expected an error for a pattern that is not a valid expression")
+func TestMatcherRejectsABackslashPattern(t *testing.T) {
+	// Patterns use forward slashes and paths are normalised to them before matching, so a backslash
+	// can never match. An error rather than a silent skip: quoting it to a literal would turn a typo
+	// into an exclusion covering nothing, which reads exactly like one that works — and the file the
+	// server meant to withhold gets synced.
+	for _, pattern := range []string{`BepInEx\plugins`, `BepInEx\plugins\*.dll`} {
+		if _, err := glob.NewMatcher([]string{pattern}); err == nil {
+			t.Errorf("pattern %q: expected an error, got none", pattern)
+		}
+	}
+}
+
+// TestPunctuationCompiles covers the half the shared corpus cannot: that these reach a working
+// matcher at all. Unescaped, "C++Stuff" is a nested quantifier and "BepInEx/[plugins" an unclosed
+// character class — both failed to compile, taking config load down with them.
+func TestPunctuationCompiles(t *testing.T) {
+	patterns := []string{
+		"BepInEx/plugins/C++Stuff",
+		"BepInEx/[plugins",
+		"BepInEx/plugins/Mod (1)",
+		"BepInEx/plugins/Mod [beta]",
+		"BepInEx/plugins/mod{2}",
+		"BepInEx/plugins/a^b",
+		"BepInEx/plugins/$dir",
+		"BepInEx/plugins/ab?.dll",
+		"BepInEx/plugins/x|y",
+	}
+
+	matcher, err := glob.NewMatcher(patterns)
+	if err != nil {
+		t.Fatalf("compiling the matcher: %v", err)
+	}
+
+	for _, pattern := range patterns {
+		if !matcher.Matches(pattern) {
+			t.Errorf("pattern %q does not match its own literal spelling", pattern)
+		}
 	}
 }
 

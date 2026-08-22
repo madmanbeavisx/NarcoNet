@@ -182,6 +182,109 @@
       "mode": "exact",
       "matches": false,
       "why": "a trailing slash becomes /**, which requires something after it"
+    },
+
+    {
+      "pattern": "BepInEx/plugins/Mod (1)",
+      "path": "BepInEx/plugins/Mod (1)/thing.dll",
+      "matches": true,
+      "why": "parentheses are part of the folder name, not a regex group"
+    },
+    {
+      "pattern": "BepInEx/plugins/Mod (1)",
+      "path": "BepInEx/plugins/Mod 1",
+      "matches": false,
+      "why": "the paired case — as an unescaped group '(1)' matched a bare '1', so this pattern excluded a folder nobody named"
+    },
+    {
+      "pattern": "BepInEx/plugins/Mod [beta]",
+      "path": "BepInEx/plugins/Mod [beta]/thing.dll",
+      "matches": true,
+      "why": "brackets are part of the folder name, not a character class"
+    },
+    {
+      "pattern": "BepInEx/plugins/Mod [beta]",
+      "path": "BepInEx/plugins/Mod b",
+      "matches": false,
+      "why": "the paired case — as a character class '[beta]' matched any one of b, e, t, a"
+    },
+    {
+      "pattern": "BepInEx/plugins/C++Stuff",
+      "path": "BepInEx/plugins/C++Stuff/thing.dll",
+      "matches": true,
+      "why": "'++' is two literal plus signs; as regex it is a nested quantifier and would not compile at all"
+    },
+    {
+      "pattern": "BepInEx/plugins/a+b.dll",
+      "path": "BepInEx/plugins/a+b.dll",
+      "matches": true,
+      "why": "a plus is a literal plus"
+    },
+    {
+      "pattern": "BepInEx/plugins/a+b.dll",
+      "path": "BepInEx/plugins/aab.dll",
+      "matches": false,
+      "why": "the paired case — as a quantifier 'a+' matched a run of a's"
+    },
+    {
+      "pattern": "BepInEx/plugins/mod{2}",
+      "path": "BepInEx/plugins/mod{2}",
+      "matches": true,
+      "why": "braces are part of the name"
+    },
+    {
+      "pattern": "BepInEx/plugins/mod{2}",
+      "path": "BepInEx/plugins/modd",
+      "matches": false,
+      "why": "the paired case — as a quantifier 'd{2}' matched a doubled d"
+    },
+    {
+      "pattern": "BepInEx/plugins/ab?.dll",
+      "path": "BepInEx/plugins/ab?.dll",
+      "matches": true,
+      "why": "'?' is a literal question mark. NarcoNet globs have never had a single-character wildcard, and adding one by accident is not the same as supporting it"
+    },
+    {
+      "pattern": "BepInEx/plugins/ab?.dll",
+      "path": "BepInEx/plugins/a.dll",
+      "matches": false,
+      "why": "the paired case — as a quantifier 'b?' made the b optional"
+    },
+    {
+      "pattern": "BepInEx/plugins/x|y",
+      "path": "BepInEx/plugins/x|y",
+      "matches": true,
+      "why": "a pipe is part of the name"
+    },
+    {
+      "pattern": "BepInEx/plugins/x|y",
+      "path": "BepInEx/plugins/AnyMod.dll",
+      "matches": false,
+      "why": "the paired case, and the worst of them — as an alternation the pattern split at the pipe and its right half, a bare 'y', excluded every path containing one"
+    },
+    {
+      "pattern": "BepInEx/plugins/$dir",
+      "path": "BepInEx/plugins/$dir/thing.dll",
+      "matches": true,
+      "why": "a dollar is part of the name; as an end anchor mid-pattern it matched nothing at all"
+    },
+    {
+      "pattern": "BepInEx/plugins/a^b",
+      "path": "BepInEx/plugins/a^b",
+      "matches": true,
+      "why": "a caret is part of the name; as a start anchor mid-pattern it matched nothing at all"
+    },
+    {
+      "pattern": "BepInEx/plugins/Mod (1)/*.dll",
+      "path": "BepInEx/plugins/Mod (1)/thing.dll",
+      "matches": true,
+      "why": "escaping the literals does not disturb the tokens between them"
+    },
+    {
+      "pattern": "**/*.log",
+      "path": "BepInEx/Mod (1)/LogOutput.log",
+      "matches": true,
+      "why": "and punctuation in the path is matched by the wildcards as any other character would be"
     }
   ]
 }

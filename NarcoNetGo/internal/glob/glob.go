@@ -10,45 +10,104 @@ import (
 	"strings"
 )
 
-// The three rewrites, in the order the C# applies them.
-var (
-	dotPattern  = regexp.MustCompile(`\.`)
-	restPattern = regexp.MustCompile(`\*\*$`)
-	globPattern = regexp.MustCompile(`\*\*/|\*\*|\*`)
-)
+// restPattern is what a trailing "**" becomes: everything below, across directories.
+const restPattern = `(.+)`
+
+// tokens, longest first, so "**/" is never read as "**" followed by a literal slash.
+var tokens = []string{"**/", "**", "*"}
+
+var globPatterns = map[string]string{
+	"*":   `([^/]+)`,       // one path segment
+	"**":  `(.+/)?([^/]+)`, // short for "**/*"
+	"**/": `(.+/)?`,        // one or more directories
+}
 
 // translate turns one glob into the body of a regular expression, without anchors.
+//
+// Everything that is not a glob token is a literal and is quoted. Only "." used to be, so a pattern
+// naming a folder the way it is actually spelled on disk — "Mod (1)", "C++ Stuff", "Mod [beta]" —
+// had its punctuation compiled as regex. That either failed to compile or, worse, matched something
+// else: an exclusion that quietly matches the wrong path serves the file it was meant to hold back.
 func translate(pattern string) string {
 	// A trailing / means "this directory and everything in it".
 	if strings.HasSuffix(pattern, "/") {
 		pattern += "**"
 	}
 
-	escaped := dotPattern.ReplaceAllString(pattern, `\.`)
-	trailing := restPattern.ReplaceAllString(escaped, `(.+)`)
+	// Taken off before scanning. A trailing "**" crosses directories, which is not what the
+	// scanner's "**" (short for "**/*") means.
+	rest := strings.HasSuffix(pattern, "**")
+	if rest {
+		pattern = pattern[:len(pattern)-2]
+	}
 
-	return globPattern.ReplaceAllStringFunc(trailing, func(token string) string {
-		switch token {
-		case "*":
-			return `([^/]+)` // no slashes: one path segment
-		case "**":
-			return `(.+/)?([^/]+)` // short for "**/*"
-		case "**/":
-			return `(.+/)?` // one or more directories
-		default:
+	var built, literal strings.Builder
+
+	for index := 0; index < len(pattern); {
+		token := matchToken(pattern, index)
+		if token == "" {
+			literal.WriteByte(pattern[index])
+			index++
+
+			continue
+		}
+
+		built.WriteString(regexp.QuoteMeta(literal.String()))
+		literal.Reset()
+		built.WriteString(globPatterns[token])
+		index += len(token)
+	}
+
+	built.WriteString(regexp.QuoteMeta(literal.String()))
+
+	if rest {
+		built.WriteString(restPattern)
+	}
+
+	return built.String()
+}
+
+// matchToken returns the glob token starting at index, or "" when it is a literal.
+func matchToken(pattern string, index int) string {
+	for _, token := range tokens {
+		if strings.HasPrefix(pattern[index:], token) {
 			return token
 		}
-	})
+	}
+
+	return ""
+}
+
+// rejectBackslashes refuses a pattern written with backslashes. Patterns use forward slashes and
+// paths are normalised to them before matching, so a backslash can never match whatever it meant.
+// Rejected rather than quoted to a literal: silently excluding nothing is the failure mode that
+// looks exactly like working.
+func rejectBackslashes(pattern string) error {
+	if !strings.Contains(pattern, `\`) {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"pattern %q contains a backslash; patterns must use forward slashes, "+
+			"since paths are normalised to them before matching", pattern)
 }
 
 // Compile anchors a pattern at both ends: the whole path must match.
 func Compile(pattern string) (*regexp.Regexp, error) {
+	if err := rejectBackslashes(pattern); err != nil {
+		return nil, err
+	}
+
 	return regexp.Compile(`(?i)^` + translate(pattern) + `$`)
 }
 
 // CompileNoEnd anchors a pattern at the start only, so it matches a path and everything below it.
 // This is what exclusions use.
 func CompileNoEnd(pattern string) (*regexp.Regexp, error) {
+	if err := rejectBackslashes(pattern); err != nil {
+		return nil, err
+	}
+
 	return regexp.Compile(`(?i)^` + translate(pattern))
 }
 

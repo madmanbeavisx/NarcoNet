@@ -78,4 +78,38 @@ public class GlobTests
         Regex regex = Glob.Create(pattern);
         Assert.Equal(expected, regex.IsMatch(input));
     }
+
+    /// <summary>
+    ///     Punctuation a mod folder is genuinely named with. The shared corpus
+    ///     (testdata/glob-conformance.json) owns the matching behaviour; this checks the patterns
+    ///     compile at all, which is the half that used to throw at config load.
+    /// </summary>
+    [Theory]
+    [InlineData("BepInEx/plugins/C++Stuff")]
+    [InlineData("BepInEx/plugins/Mod (1)")]
+    [InlineData("BepInEx/plugins/Mod [beta]")]
+    [InlineData("BepInEx/plugins/mod{2}")]
+    [InlineData("BepInEx/plugins/a^b")]
+    [InlineData("BepInEx/plugins/$dir")]
+    [InlineData("BepInEx/plugins/ab?.dll")]
+    [InlineData("BepInEx/plugins/x|y")]
+    public void PunctuationInPattern_Compiles(string pattern)
+    {
+        Regex regex = Glob.CreateNoEnd(pattern);
+        Assert.Matches(regex, pattern);
+    }
+
+    /// <summary>
+    ///     Patterns use forward slashes and paths are normalised to them before matching, so a
+    ///     backslash can never match. Escaping it to a literal would turn a typo into an exclusion
+    ///     that silently covers nothing, which is indistinguishable from one that works.
+    /// </summary>
+    [Theory]
+    [InlineData(@"BepInEx\plugins")]
+    [InlineData(@"BepInEx\plugins\*.dll")]
+    public void BackslashInPattern_IsRejected(string pattern)
+    {
+        Assert.Throws<ArgumentException>(() => Glob.CreateNoEnd(pattern));
+        Assert.Throws<ArgumentException>(() => Glob.Create(pattern));
+    }
 }
