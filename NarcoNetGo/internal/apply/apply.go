@@ -83,7 +83,13 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 	}
 
 	for _, directory := range plan.Directories() {
-		if err := a.mkdirAll(a.Install.Path(directory)); err != nil {
+		target, err := a.Install.SafePath(directory)
+		if err != nil {
+			result.Problems = append(result.Problems, err.Error())
+			continue
+		}
+
+		if err := a.mkdirAll(target); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("creating %s: %v", directory, err))
 			continue
 		}
@@ -162,7 +168,11 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 
 // downloadOne writes to a temporary file beside the destination, then renames it into place.
 func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
-	destination := a.Install.Path(relativePath)
+	destination, err := a.Install.SafePath(relativePath)
+	if err != nil {
+		return err
+	}
+
 	if err := a.mkdirAll(filepath.Dir(destination)); err != nil {
 		return err
 	}
@@ -210,7 +220,10 @@ func (a *Applier) remove(relativePath string) (bool, error) {
 		return false, nil
 	}
 
-	target := a.Install.Path(relativePath)
+	target, err := a.Install.SafePath(relativePath)
+	if err != nil {
+		return false, err
+	}
 
 	info, err := os.Lstat(target)
 	if errors.Is(err, fs.ErrNotExist) {

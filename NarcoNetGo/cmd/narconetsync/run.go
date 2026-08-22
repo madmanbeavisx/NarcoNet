@@ -109,6 +109,10 @@ func run(ctx context.Context, options Options) error {
 		return err
 	}
 
+	if err := validateSyncPaths(install, syncPaths); err != nil {
+		return err
+	}
+
 	out.describeProfile(profile, narconet.AppliedProfile())
 
 	if err := refuseUnprofiledHeadless(install, profile, narconet.AppliedProfile()); err != nil {
@@ -263,6 +267,23 @@ func enabledPaths(syncPaths []api.SyncPath, settings gameroot.ClientSettings) []
 	}
 
 	return enabled
+}
+
+// validateSyncPaths refuses a list holding a path that is not inside the install. The in-game client
+// has always done this (ClientInitializationService.ValidateSyncPaths); this client did not, so a
+// sync path of "../.." would have had the walk hashing, and the sweep deleting, outside the game
+// folder.
+//
+// Fatal rather than a skip, unlike a single bad file name: every later step is built on this list,
+// so one bad entry means the comparison itself is wrong.
+func validateSyncPaths(install gameroot.Install, syncPaths []api.SyncPath) error {
+	for _, syncPath := range syncPaths {
+		if _, err := install.SafePath(syncPath.Path); err != nil {
+			return fmt.Errorf("the server sent an unusable sync path: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func pathStrings(syncPaths []api.SyncPath) []string {

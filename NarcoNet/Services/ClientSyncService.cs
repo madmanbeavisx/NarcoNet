@@ -46,6 +46,10 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                         $"Left '{file}' alone: it was empty when the file lists were compared and something has " +
                         "written to it since.");
                     break;
+
+                case Sync.RemovalOutcome.Unsafe:
+                    logger.LogError(InstallPath.RefusalMessage(file, Directory.GetCurrentDirectory()));
+                    break;
             }
         }
         catch (Exception e)
@@ -193,7 +197,12 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             {
                 try
                 {
-                    string fullPath = Path.Combine(Directory.GetCurrentDirectory(), dir);
+                    if (!InstallPath.TryResolve(Directory.GetCurrentDirectory(), dir, out string fullPath))
+                    {
+                        logger.LogError(InstallPath.RefusalMessage(dir, Directory.GetCurrentDirectory()));
+                        continue;
+                    }
+
                     Directory.CreateDirectory(fullPath);
                     logger.LogInfo($"Created directory: {dir}");
                 }
@@ -221,7 +230,13 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             List<string> handledDirs = [];
             foreach (string file in removeFiles)
             {
-                string fullPath = Path.Combine(Directory.GetCurrentDirectory(), file);
+                if (!InstallPath.TryResolve(Directory.GetCurrentDirectory(), file, out string fullPath))
+                {
+                    logger.LogError(InstallPath.RefusalMessage(file, Directory.GetCurrentDirectory()));
+                    handledDirs.Add(file);
+                    continue;
+                }
+
                 if (!Directory.Exists(fullPath))
                 {
                     continue;

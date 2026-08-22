@@ -289,6 +289,9 @@ public static class Sync
         /// <summary>Already gone.</summary>
         Missing,
 
+        /// <summary>Resolves outside the install, so it was never the server's to name.</summary>
+        Unsafe,
+
         /// <summary>The delete threw. The caller decides what to do about it.</summary>
         Failed
     }
@@ -309,7 +312,10 @@ public static class Sync
             return RemovalOutcome.Excluded;
         }
 
-        string fullPath = Path.Combine(basePath, file);
+        if (!InstallPath.TryResolve(basePath, file, out string fullPath))
+        {
+            return RemovalOutcome.Unsafe;
+        }
 
         if (File.Exists(fullPath))
         {

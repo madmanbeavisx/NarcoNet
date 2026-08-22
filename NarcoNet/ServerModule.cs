@@ -96,8 +96,14 @@ public class ServerModule
             return;
         }
 
-        // file is already gameroot-relative with forward slashes
-        string downloadPath = Path.GetFullPath(Path.Combine(path, file.Replace('\\', '/')));
+        // file is already gameroot-relative with forward slashes. Contained against the download
+        // directory rather than the game root: for a restart-required path that directory is the
+        // staging area, and a file must not climb out of it either.
+        if (!InstallPath.TryResolve(path, file.Replace('\\', '/'), out string downloadPath))
+        {
+            NarcoPlugin.Logger.LogError(InstallPath.RefusalMessage(file, path));
+            return;
+        }
 
         VFS.CreateDirectory(downloadPath.GetDirectory());
 

@@ -545,7 +545,16 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 {
                     string relativePath = src.Substring(PendingUpdatesDir.Length)
                         .TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    string dst = Path.Combine(gameRoot, relativePath);
+
+                    // Walked out of the staging area, so it cannot hold '..' — unless a link put it
+                    // there. Checked anyway: this loop writes over the game folder, and the check
+                    // costs nothing next to the copy it guards.
+                    if (!InstallPath.TryResolve(gameRoot, relativePath, out string dst))
+                    {
+                        Logger.LogError(InstallPath.RefusalMessage(relativePath, gameRoot));
+                        continue;
+                    }
+
                     string? dstDir = Path.GetDirectoryName(dst);
                     if (!string.IsNullOrEmpty(dstDir) && !Directory.Exists(dstDir))
                         Directory.CreateDirectory(dstDir);
@@ -569,7 +578,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             {
                 try
                 {
-                    Directory.CreateDirectory(Path.Combine(gameRoot, dir));
+                    if (!InstallPath.TryResolve(gameRoot, dir, out string fullDir))
+                    {
+                        Logger.LogError(InstallPath.RefusalMessage(dir, gameRoot));
+                        continue;
+                    }
+
+                    Directory.CreateDirectory(fullDir);
                     Logger.LogInfo($"Created directory: {dir}");
                 }
                 catch (Exception ex)
@@ -598,6 +613,10 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                             Logger.LogInfo(
                                 $"Left '{file}' alone: it was empty when this update was staged and something has " +
                                 "written to it since.");
+                            break;
+
+                        case Sync.RemovalOutcome.Unsafe:
+                            Logger.LogError(InstallPath.RefusalMessage(file, gameRoot));
                             break;
                     }
                 }

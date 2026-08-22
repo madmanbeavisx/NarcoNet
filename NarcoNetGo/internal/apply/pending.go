@@ -188,7 +188,15 @@ func (a *Applier) copyStaged(staging string, excluded *glob.Matcher, result *Pen
 			return nil
 		}
 
-		if err := a.copyFile(source, a.Install.Path(filepath.ToSlash(relative))); err != nil {
+		// Walked out of the staging mirror, so it cannot hold ".." — unless a link put it there.
+		// Checked anyway: this copies over the game folder, and the check costs nothing next to it.
+		destination, err := a.Install.SafePath(filepath.ToSlash(relative))
+		if err != nil {
+			result.Problems = append(result.Problems, err.Error())
+			return nil
+		}
+
+		if err := a.copyFile(source, destination); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("applying staged %s: %v", relative, err))
 			return nil
 		}

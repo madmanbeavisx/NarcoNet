@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Well-known locations inside a game install.
@@ -96,8 +97,45 @@ type Install struct {
 }
 
 // Path resolves a game-root-relative path.
+//
+// For paths this client builds itself. For one the server named, use SafePath.
 func (i Install) Path(relative string) string {
 	return filepath.Join(i.Root, filepath.FromSlash(relative))
+}
+
+// SafePath resolves a game-root-relative path the server named, and refuses one that lands outside
+// the install.
+//
+// Sync path lists are validated when they arrive, but the file names inside a hash listing were not
+// — they went straight to filepath.Join, which cleans away any "../" it is handed and leaves the
+// result pointing wherever those segments led. A client trusts its own server, but "trusted" has to
+// stop at the edge of the game folder: nothing NarcoNet syncs lives outside it.
+func (i Install) SafePath(relative string) (string, error) {
+	resolved := i.Path(relative)
+
+	within, err := filepath.Rel(i.Root, resolved)
+	if err != nil {
+		return "", fmt.Errorf("resolving %q against the install: %w", relative, err)
+	}
+
+	// "." is the game root itself, which nothing should be asked to write or delete.
+	if within == "." || within == ".." || strings.HasPrefix(within, ".."+string(os.PathSeparator)) {
+		return "", &EscapesInstallError{Relative: relative, Root: i.Root}
+	}
+
+	return resolved, nil
+}
+
+// EscapesInstallError names a path the server asked for that is not inside the install.
+type EscapesInstallError struct {
+	Relative string
+	Root     string
+}
+
+func (e *EscapesInstallError) Error() string {
+	return fmt.Sprintf(
+		"refusing to touch %q: it resolves outside the install at %q. The server should only ever "+
+			"name paths inside the game folder", e.Relative, e.Root)
 }
 
 // Exists reports whether a game-root-relative path is present.
