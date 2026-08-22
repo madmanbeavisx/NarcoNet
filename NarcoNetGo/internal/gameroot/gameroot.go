@@ -29,6 +29,11 @@ const (
 
 	// OldExtension marks a file the in-game client renamed because it could not replace it.
 	OldExtension = ".narconet_old"
+
+	// PartExtension marks a download in progress. A finished one is renamed over its destination,
+	// so anything still carrying this belongs to a run that was killed. Shared with the in-game
+	// client (NarcoNetConstants.PartExtension) so either one's sweep clears the other's leavings.
+	PartExtension = ".narconet_part"
 )
 
 // maxSearchDepth caps the walk up from the executable.

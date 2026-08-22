@@ -62,7 +62,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private List<string>? _noRestart;
     private volatile bool _pluginFinished;
     private CancellationTokenSource _cts = new();
-    private const string NarcoNetOldExtension = ".narconet_old";
+    private const string NarcoNetOldExtension = NarcoNetConstants.OldExtension;
 
     /// <summary>
     ///     How long to wait for the game's own UI before giving up. Generous — slow machines and big
@@ -761,49 +761,60 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
-    ///     Removes .narconet_old files left behind by the rename-then-copy update strategy.
-    ///     These are DLLs that were memory-mapped when we updated them — we renamed them
-    ///     out of the way and copied the new version. Now that the process restarted,
-    ///     the old files are no longer mapped and can be deleted.
+    ///     Removes the scratch files a previous run left inside the sync paths.
+    ///
+    ///     <c>.narconet_old</c> is a DLL that was memory-mapped when we updated it — we renamed it
+    ///     out of the way and copied the new version. Now that the process restarted, it is no
+    ///     longer mapped and can go. <c>.narconet_part</c> is a download that never finished; the
+    ///     one that did was renamed over its destination, so anything still carrying the suffix
+    ///     belongs to a run that was killed.
     /// </summary>
     /// <param name="roots">
-    ///     Gameroot-relative directories to sweep. Renames only ever happen inside sync paths, so
+    ///     Gameroot-relative directories to sweep. Both kinds only ever appear inside sync paths, so
     ///     scanning the whole install was both unnecessary and slow: a full recursive walk of a 40+ GB
     ///     game folder ran on the main thread before the first yield, stalling startup for seconds.
     /// </param>
-    private static void CleanupRenamedFiles(IEnumerable<string> roots)
+    private static void CleanupTransientFiles(IEnumerable<string> roots)
     {
         string gameRoot = Directory.GetCurrentDirectory();
+        string[] suffixes = [NarcoNetConstants.OldExtension, NarcoNetConstants.PartExtension];
 
         foreach (string root in roots)
         {
-            string fullRoot = Path.Combine(gameRoot, root);
+            if (!InstallPath.TryResolve(gameRoot, root, out string fullRoot))
+            {
+                Logger.LogError(InstallPath.RefusalMessage(root, gameRoot));
+                continue;
+            }
 
             try
             {
-                // A sync path may target a single file; its rename lands beside it.
+                // A sync path may target a single file; its scratch files land beside it.
                 string searchDir = Directory.Exists(fullRoot) ? fullRoot : Path.GetDirectoryName(fullRoot) ?? string.Empty;
                 if (string.IsNullOrEmpty(searchDir) || !Directory.Exists(searchDir))
                 {
                     continue;
                 }
 
-                foreach (string file in Directory.EnumerateFiles(searchDir, "*" + NarcoNetOldExtension, SearchOption.AllDirectories))
+                foreach (string suffix in suffixes)
                 {
-                    try
+                    foreach (string file in Directory.EnumerateFiles(searchDir, "*" + suffix, SearchOption.AllDirectories))
                     {
-                        File.Delete(file);
-                        Logger.LogDebug($"Cleaned up old file: {file}");
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.LogWarning($"Could not delete {file}: {ex.Message}");
+                        try
+                        {
+                            File.Delete(file);
+                            Logger.LogDebug($"Cleaned up leftover file: {file}");
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.LogWarning($"Could not delete {file}: {ex.Message}");
+                        }
                     }
                 }
             }
             catch (Exception ex)
             {
-                Logger.LogWarning($"Error during old file cleanup under '{root}': {ex.Message}");
+                Logger.LogWarning($"Error during leftover file cleanup under '{root}': {ex.Message}");
             }
         }
     }
@@ -911,7 +922,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             // Now that the sync paths are known, drop any .narconet_old files left by a previous
             // rename-then-copy update. Must happen before local hashing so they are never compared.
-            CleanupRenamedFiles(syncPaths.Select(sp => sp.Path));
+            CleanupTransientFiles(syncPaths.Select(sp => sp.Path));
         }
         catch (Exception e)
         {

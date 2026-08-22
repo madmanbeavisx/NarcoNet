@@ -26,6 +26,19 @@ public static class NarcoNetConstants
     /// </summary>
     public const string LegacyClientPluginGuid = PluginGuid + ".client";
 
+    /// <summary>
+    ///     Marks a file the client renamed because it could not be replaced in place — it was still
+    ///     mapped by the running process. Swept on the next start, once it is not.
+    /// </summary>
+    public const string OldExtension = ".narconet_old";
+
+    /// <summary>
+    ///     Marks a download in progress. A download writes here and is renamed over the destination
+    ///     only once it is complete, so an interrupted one leaves the installed file untouched
+    ///     rather than truncated. Swept on the next start, since a killed process leaves it behind.
+    /// </summary>
+    public const string PartExtension = ".narconet_part";
+
     // Directory Names
     public const string DataDirectoryName = "NarcoNet_Data";
 

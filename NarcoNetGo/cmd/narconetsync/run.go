@@ -144,7 +144,7 @@ func run(ctx context.Context, options Options) error {
 	// removal has lost which path it came from.
 	applier.Excluded = exclusions.Remote
 
-	if swept, err := applier.SweepRenamed(pathStrings(enabled)); err != nil {
+	if swept, err := applier.SweepTransient(pathStrings(enabled)); err != nil {
 		out.warnf("could not clear leftover %s files: %v", gameroot.OldExtension, err)
 	} else if swept > 0 {
 		out.detailf("cleared %d leftover %s file(s)", swept, gameroot.OldExtension)

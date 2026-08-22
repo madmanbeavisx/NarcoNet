@@ -207,15 +207,21 @@ func (a *Applier) copyStaged(staging string, excluded *glob.Matcher, result *Pen
 	})
 }
 
-// SweepRenamed removes the .narconet_old files the in-game client leaves behind. Mirrors
-// NarcoPlugin.CleanupRenamedFiles.
-func (a *Applier) SweepRenamed(syncPaths []string) (int, error) {
+// SweepTransient removes the scratch files a previous run left inside the sync paths: a
+// .narconet_old the in-game client renamed aside because it could not replace it, and a
+// .narconet_part from a download that was killed before it could be renamed into place. Mirrors
+// NarcoPlugin.CleanupTransientFiles.
+func (a *Applier) SweepTransient(syncPaths []string) (int, error) {
 	removed := 0
+	suffixes := []string{gameroot.OldExtension, gameroot.PartExtension}
 
 	for _, syncPath := range syncPaths {
-		root := a.Install.Path(syncPath)
+		root, err := a.Install.SafePath(syncPath)
+		if err != nil {
+			return removed, err
+		}
 
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				if errors.Is(err, fs.ErrNotExist) {
 					return nil
@@ -224,7 +230,7 @@ func (a *Applier) SweepRenamed(syncPaths []string) (int, error) {
 				return err
 			}
 
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), gameroot.OldExtension) {
+			if entry.IsDir() || !hasAnySuffix(entry.Name(), suffixes) {
 				return nil
 			}
 
@@ -237,9 +243,19 @@ func (a *Applier) SweepRenamed(syncPaths []string) (int, error) {
 			return nil
 		})
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return removed, fmt.Errorf("sweeping %s for %s files: %w", syncPath, gameroot.OldExtension, err)
+			return removed, fmt.Errorf("sweeping %s for leftover files: %w", syncPath, err)
 		}
 	}
 
 	return removed, nil
+}
+
+func hasAnySuffix(name string, suffixes []string) bool {
+	for _, suffix := range suffixes {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+
+	return false
 }

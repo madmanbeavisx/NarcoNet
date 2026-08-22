@@ -177,7 +177,7 @@ func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 		return err
 	}
 
-	temporary, err := os.CreateTemp(filepath.Dir(destination), ".narconet-*")
+	temporary, err := os.CreateTemp(filepath.Dir(destination), "*"+gameroot.PartExtension)
 	if err != nil {
 		return err
 	}

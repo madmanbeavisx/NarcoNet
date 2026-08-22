@@ -114,6 +114,12 @@ public class ServerModule
         {
             while (!cancellationToken.IsCancellationRequested)
             {
+                // Written to a scratch file beside the destination and renamed over it only once the
+                // whole body has arrived. Disposed on every way out of the attempt — a retry, the
+                // throw after the last one, cancellation — which drops the part file unless it was
+                // committed.
+                using var download = AtomicFile.Begin(downloadPath);
+
                 try
                 {
                     // URL-encode the file path to preserve ../ and other special characters
@@ -143,7 +149,7 @@ public class ServerModule
                     }
 
                     using (Stream responseStream = await response.Content.ReadAsStreamAsync())
-                    using (FileStream filestream = new(downloadPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+                    using (FileStream filestream = new(download.PartPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
                     {
                         // Manual read loop with per-read activity timeout (30s).
                         // If no data arrives for 30s the download is considered stalled.
@@ -169,6 +175,10 @@ public class ServerModule
                         } while (bytesRead > 0);
                         NarcoPlugin.Logger.LogInfo($"Downloaded: {file} ({bytesDownloaded} bytes)");
                     }
+
+                    // The stream closed above, so the body is on disk in full. Only now does the
+                    // destination change.
+                    download.Commit();
 
                     return;
                 }
