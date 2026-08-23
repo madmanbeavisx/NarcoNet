@@ -25,7 +25,7 @@ func TestARecordSurvivesARoundTrip(t *testing.T) {
 	record := installed.New()
 	record.Set(modPath, []string{modFile})
 
-	if err := installed.Save(path, record); err != nil {
+	if err := installed.Save(path, record, nil); err != nil {
 		t.Fatalf("saving: %v", err)
 	}
 
@@ -116,8 +116,65 @@ func TestOwnershipIgnoresCase(t *testing.T) {
 func TestSaveCreatesTheDataFolder(t *testing.T) {
 	path := recordPath(t)
 
-	if err := installed.Save(path, installed.New()); err != nil {
+	if err := installed.Save(path, installed.New(), nil); err != nil {
 		t.Fatalf("saving into a folder that does not exist yet: %v", err)
+	}
+
+	if _, err := os.Stat(path); err != nil {
+		t.Errorf("the record should be on disk: %v", err)
+	}
+}
+
+// recordingOwner stands in for the applier, so the handover can be asserted without root.
+type recordingOwner struct {
+	created []string
+	owned   []string
+}
+
+func (r *recordingOwner) MkdirAll(dir string) error {
+	r.created = append(r.created, dir)
+
+	return os.MkdirAll(dir, 0o755)
+}
+
+func (r *recordingOwner) Own(path string) { r.owned = append(r.owned, path) }
+
+// The record is a file NarcoNet creates inside the install, so --chown has to reach it like anything
+// else. It did not: Save wrote it directly, so on every container syncing as root the manifest
+// stayed root-owned — permanently, because rewriting a file in place keeps its owner.
+func TestSaveHandsTheRecordToTheOwner(t *testing.T) {
+	path := recordPath(t)
+	owner := &recordingOwner{}
+
+	if err := installed.Save(path, installed.New(), owner); err != nil {
+		t.Fatalf("saving: %v", err)
+	}
+
+	if len(owner.owned) != 1 || owner.owned[0] != path {
+		t.Errorf("owned = %v, want just %q", owner.owned, path)
+	}
+}
+
+// And the folder it creates on a fresh install, which Save is what brings into existence.
+func TestSaveCreatesTheDataFolderThroughTheOwner(t *testing.T) {
+	path := recordPath(t)
+	owner := &recordingOwner{}
+
+	if err := installed.Save(path, installed.New(), owner); err != nil {
+		t.Fatalf("saving: %v", err)
+	}
+
+	if len(owner.created) != 1 || owner.created[0] != filepath.Dir(path) {
+		t.Errorf("created = %v, want just %q", owner.created, filepath.Dir(path))
+	}
+}
+
+// Nil is the ordinary desktop install: no container, no ownership to hand over.
+func TestSaveWithoutAnOwnerStillWrites(t *testing.T) {
+	path := recordPath(t)
+
+	if err := installed.Save(path, installed.New(), nil); err != nil {
+		t.Fatalf("saving: %v", err)
 	}
 
 	if _, err := os.Stat(path); err != nil {

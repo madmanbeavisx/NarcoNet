@@ -1,0 +1,1 @@
+A container that already runs as the user named in `PUID`/`PGID` no longer attempts to hand files over to itself, and one that runs as someone else without being root now says so once at startup instead of failing on every file.

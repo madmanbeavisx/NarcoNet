@@ -1,0 +1,1 @@
+`--chown` / `NARCONET_CHOWN` now covers `NarcoNet_Data/InstalledFiles.json` and the folder holding it. A syncer running as root left that one file root-owned and, because it is rewritten in place, it stayed that way — unmanageable from the host.

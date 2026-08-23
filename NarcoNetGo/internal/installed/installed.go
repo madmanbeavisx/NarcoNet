@@ -107,9 +107,34 @@ func Load(path string) (*Record, error) {
 	return record, nil
 }
 
+// FileOwner hands newly created paths to whoever should own them.
+//
+// The record is a file NarcoNet creates inside the install, so it belongs to the same user as
+// everything else NarcoNet writes there. That logic lives in the applier, which cannot be imported
+// here without a cycle — so it arrives as an interface instead, and Save takes it as a required
+// argument rather than an option. It was optional in spirit before, which is exactly how the record
+// ended up root-owned on every container that syncs as root: the file is rewritten in place, so the
+// original owner sticks forever and the host can never manage it.
+//
+// apply.Applier satisfies this. Nil leaves ownership to the process, which is every install that is
+// not a container.
+type FileOwner interface {
+	// MkdirAll creates a directory, handing over only what it actually created.
+	MkdirAll(dir string) error
+
+	// Own hands one existing path over.
+	Own(path string)
+}
+
 // Save writes the record, creating its directory.
-func Save(path string, record *Record) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+func Save(path string, record *Record, owner FileOwner) error {
+	directory := filepath.Dir(path)
+
+	if owner == nil {
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			return err
+		}
+	} else if err := owner.MkdirAll(directory); err != nil {
 		return err
 	}
 
@@ -118,5 +143,13 @@ func Save(path string, record *Record) error {
 		return err
 	}
 
-	return os.WriteFile(path, contents, 0o644)
+	if err := os.WriteFile(path, contents, 0o644); err != nil {
+		return err
+	}
+
+	if owner != nil {
+		owner.Own(path)
+	}
+
+	return nil
 }

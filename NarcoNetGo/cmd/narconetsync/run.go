@@ -255,7 +255,7 @@ func run(ctx context.Context, options Options) error {
 	// Written only once the work is done, so a run that failed partway leaves the previous record
 	// standing rather than claiming files it never installed.
 	updateInstalledRecord(record, plan, remote, deleteRemoved)
-	if err := installed.Save(recordPath, record); err != nil {
+	if err := installed.Save(recordPath, record, applier); err != nil {
 		out.warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
 	}
 
@@ -357,6 +357,26 @@ func resolveOwner(options Options, out *reporter) (*apply.Owner, error) {
 	if !apply.OwnershipSupported {
 		out.detailf("owner: ignoring %s, files have no owner on this platform", owner)
 		return nil, nil
+	}
+
+	switch apply.Wanted(*owner) {
+	case apply.HandoverAlready:
+		// The container already runs as the user it named. Nothing to hand over, and saying so beats
+		// attempting a chown per file that would change nothing.
+		out.detailf("owner: already running as %s, nothing to hand over", owner)
+		return nil, nil
+
+	case apply.HandoverImpossible:
+		// Only root can give a file to another user. Said once, up front, rather than as a failure
+		// on the first file and a silence on the rest.
+		out.warnf(
+			"cannot give created files to %s: this process runs as %s, and only root can change a "+
+				"file's owner. Files will belong to %s. Run the container as %s, or drop the setting.",
+			owner, apply.Whoami(), apply.Whoami(), owner)
+
+		return nil, nil
+
+	case apply.HandoverNeeded:
 	}
 
 	out.detailf("owner: created files are given to %s", owner)

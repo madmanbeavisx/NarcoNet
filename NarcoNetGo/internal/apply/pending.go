@@ -77,7 +77,7 @@ func (a *Applier) ResumePending() (PendingResult, error) {
 	}
 
 	for _, directory := range manifest.DirectoriesToCreate {
-		if err := a.mkdirAll(a.Install.Path(directory)); err != nil {
+		if err := a.MkdirAll(a.Install.Path(directory)); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("creating %s: %v", directory, err))
 			continue
 		}

@@ -98,7 +98,7 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 			continue
 		}
 
-		if err := a.mkdirAll(target); err != nil {
+		if err := a.MkdirAll(target); err != nil {
 			result.Problems = append(result.Problems, fmt.Sprintf("creating %s: %v", directory, err))
 			continue
 		}
@@ -189,7 +189,7 @@ func (a *Applier) downloadOne(ctx context.Context, file syncplan.Download) error
 		return err
 	}
 
-	if err := a.mkdirAll(filepath.Dir(destination)); err != nil {
+	if err := a.MkdirAll(filepath.Dir(destination)); err != nil {
 		return err
 	}
 
@@ -234,7 +234,7 @@ func (a *Applier) downloadAttempt(ctx context.Context, file syncplan.Download, d
 	}
 
 	// Handed over before the rename, so the file is never briefly visible under the wrong owner.
-	a.own(temporary.Name())
+	a.Own(temporary.Name())
 
 	discard := func(cause error) error {
 		_ = temporary.Close()
@@ -370,7 +370,7 @@ func (a *Applier) concurrency() int {
 
 // copyFile copies one file, creating the destination's directory.
 func (a *Applier) copyFile(source, destination string) error {
-	if err := a.mkdirAll(filepath.Dir(destination)); err != nil {
+	if err := a.MkdirAll(filepath.Dir(destination)); err != nil {
 		return err
 	}
 
@@ -385,7 +385,7 @@ func (a *Applier) copyFile(source, destination string) error {
 		return err
 	}
 
-	a.own(destination)
+	a.Own(destination)
 
 	if _, err := io.Copy(out, in); err != nil {
 		_ = out.Close()

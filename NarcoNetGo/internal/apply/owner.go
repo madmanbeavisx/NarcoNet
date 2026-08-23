@@ -110,10 +110,64 @@ func OwnerFromEnv(lookup func(string) string) (*Owner, error) {
 	return ParseOwner(lookup(PUIDEnv) + ":" + lookup(PGIDEnv))
 }
 
-// own hands one path over, if this run was told to. A failure is recorded once and does not stop the
+// Handover is what this process should and can do about ownership, decided once at startup rather
+// than discovered one failed chown at a time.
+type Handover int
+
+const (
+	// HandoverNeeded means the files should change hands and this process can make that happen.
+	HandoverNeeded Handover = iota
+
+	// HandoverAlready means there is nothing to do, because the files would already belong to that
+	// user. The ordinary case for a container running as the user it names in PUID/PGID, not as root.
+	HandoverAlready
+
+	// HandoverImpossible means they should change hands and this process cannot do it. Only root
+	// may give a file away to another user.
+	HandoverImpossible
+)
+
+// Wanted works out which of those applies.
+//
+// Ownership only ever needed setting because the container runs as root while the install belongs to
+// someone else. A container that already runs as that someone needs nothing done — and could not do
+// it anyway, since giving a file to another user is root's privilege. Asking first turns what would
+// otherwise be a failure on every single file into one decision, and usually into silence.
+func Wanted(owner Owner) Handover {
+	if !OwnershipSupported {
+		return HandoverAlready
+	}
+
+	uid, gid := currentIDs()
+
+	// Neither half would change.
+	if (owner.UID == Keep || owner.UID == uid) && (owner.GID == Keep || owner.GID == gid) {
+		return HandoverAlready
+	}
+
+	if uid == 0 {
+		return HandoverNeeded
+	}
+
+	// Not root, but the group alone can still be set on a file we own, to a group we belong to.
+	if (owner.UID == Keep || owner.UID == uid) && inGroup(owner.GID) {
+		return HandoverNeeded
+	}
+
+	return HandoverImpossible
+}
+
+// Whoami is who this process is, for the message that has to explain why a handover cannot happen.
+func Whoami() string {
+	uid, gid := currentIDs()
+
+	return fmt.Sprintf("%d:%d", uid, gid)
+}
+
+// Own hands one path over, if this run was told to. A failure is recorded once and does not stop the
 // sync: the file is written either way, and a whole run reporting the same "operation not permitted"
 // per file would bury everything else.
-func (a *Applier) own(path string) {
+func (a *Applier) Own(path string) {
 	if a.Owner == nil {
 		return
 	}
@@ -125,8 +179,8 @@ func (a *Applier) own(path string) {
 	}
 }
 
-// mkdirAll creates a directory and its missing parents, handing over only what it actually created.
-func (a *Applier) mkdirAll(dir string) error {
+// MkdirAll creates a directory and its missing parents, handing over only what it actually created.
+func (a *Applier) MkdirAll(dir string) error {
 	if a.Owner == nil {
 		return os.MkdirAll(dir, 0o755)
 	}
@@ -158,7 +212,7 @@ func (a *Applier) mkdirAll(dir string) error {
 	}
 
 	for _, directory := range created {
-		a.own(directory)
+		a.Own(directory)
 	}
 
 	return nil
