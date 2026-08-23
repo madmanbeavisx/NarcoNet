@@ -40,6 +40,17 @@ syncPaths:
     silent: false
     restartRequired: false
 
+  # The client's own data folder, synced. An admin can point a sync path anywhere, and NarcoNet
+  # keeps its bookkeeping here — the record of what it installed, staged updates, the standalone
+  # client's settings. The server holds one file under it and none of those, so without protection
+  # every one of them reads as a file the server no longer has.
+  - name: "Client data"
+    path: NarcoNet_Data
+    enabled: true
+    enforced: false
+    silent: false
+    restartRequired: false
+
   # Nothing exists here on the server, so every local file under it looks like a removal. The
   # full-wipe guard is what stops the client obeying that.
   - name: "Configs"

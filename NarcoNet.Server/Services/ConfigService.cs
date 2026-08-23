@@ -418,6 +418,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         ValidateConfig(rawSyncPaths, exclusions, profiles, configPath);
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
+        ExcludeClientDataFolder(rawSyncPaths, exclusions);
 
         WarnAboutContradictoryChoices(rawSyncPaths);
 
@@ -1287,6 +1288,41 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             "NarcoNet: '{ModDir}' is inside a sync path. Excluding what NarcoNet generates there ({Patterns}), "
             + "which changes on every hash computation and would otherwise be pushed to every client each time.",
             modDir, string.Join(", ", added));
+    }
+
+    /// <summary>
+    ///     Keep the client's own data folder out of every listing.
+    ///
+    ///     NarcoNet_Data is per-install state, not content: what NarcoNet installed here, updates
+    ///     staged for the next restart, the player's exclusion list, the standalone client's
+    ///     settings. None of that belongs to the server, and a sync path covering it turns every one
+    ///     of those files into a local file the server does not have — a removal.
+    ///
+    ///     Both clients refuse it on their own side too. This is the half that stops it being
+    ///     advertised at all, so an admin sees why rather than watching files come and go.
+    /// </summary>
+    private void ExcludeClientDataFolder(List<SyncPath> syncPaths, List<string> exclusions)
+    {
+        const string dataDir = NarcoNetConstants.DataDirectoryName;
+        string probe = $"{dataDir}/InstalledFiles.json";
+
+        if (!syncPaths.Any(sp => Covers(sp.Path, dataDir)))
+        {
+            return;
+        }
+
+        if (exclusions.Any(pattern => Glob.CreateNoEnd(pattern).IsMatch(probe)))
+        {
+            return;
+        }
+
+        exclusions.Add($"{dataDir}/");
+
+        logger.LogWarning(
+            "NarcoNet: a sync path covers '{DataDir}', which is where each client keeps its own NarcoNet state — "
+            + "what it installed, staged updates, its settings. Excluding it: syncing it would delete those files "
+            + "on every client, since the server has no copy of them. Remove the sync path to silence this.",
+            dataDir);
     }
 
     /// <summary>Gameroot-relative folder the client plugin installs into.</summary>

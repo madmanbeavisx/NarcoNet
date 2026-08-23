@@ -28,6 +28,10 @@ services:
       - ./server/SPT_Runtime/user:/opt/spt/user
       # The files the server serves, at the paths the sync paths name.
       - ./server/BepInEx:/opt/BepInEx
+      # An admin syncing the client's own data folder. Mounted so the server genuinely holds a file
+      # there: without one the listing is empty, the client's full-wipe guard refuses it, and the
+      # tests that check NarcoNet's own state survives would pass for the wrong reason.
+      - ./server/NarcoNet_Data:/opt/NarcoNet_Data
     healthcheck:
       # Liveness only. Readiness is /narconet/version, which the harness polls — it proves the mod
       # loaded, not just that HTTP is up.

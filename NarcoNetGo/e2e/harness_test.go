@@ -38,10 +38,15 @@ var serverFiles = map[string]string{
 	"BepInEx/plugins/BetaMod.dll":             "beta v1",
 	"BepInEx/plugins/OptOut/Opt.dll":          "opt-out mod",
 	"BepInEx/plugins/OptIn/OptIn.dll":         "opt-in mod, nobody gets this by default",
-	"BepInEx/plugins/PlayerOnly/Client.dll":   "player-only mod",
-	"BepInEx/plugins/spt/SPT.Custom.dll":      "part of the install, not the mod list",
-	"BepInEx/plugins/noisy.log":               "should never sync",
-	"BepInEx/patchers/Patcher.dll":            "patcher v1",
+
+	// An admin who syncs the client's own data folder. Not something to encourage, but nothing stops
+	// them, and NarcoNet keeps its bookkeeping there — see TestTheClientsOwnDataFolderIsNeverTouched.
+	// One file, so the folder is not an empty listing and the full-wipe guard stays out of it.
+	"NarcoNet_Data/ServerNote.txt":          "the server holds this one",
+	"BepInEx/plugins/PlayerOnly/Client.dll": "player-only mod",
+	"BepInEx/plugins/spt/SPT.Custom.dll":    "part of the install, not the mod list",
+	"BepInEx/plugins/noisy.log":             "should never sync",
+	"BepInEx/patchers/Patcher.dll":          "patcher v1",
 
 	// The server distributes NarcoNet itself, which is supported and is what stops the config guard
 	// excluding the folder. It also sets up TestTheClientDoesNotReplaceItself: the server holds a

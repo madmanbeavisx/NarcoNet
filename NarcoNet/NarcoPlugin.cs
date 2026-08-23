@@ -1137,7 +1137,20 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         {
             _remoteExclusions = exclusions;
 
-            List<Regex> remoteExclusionRegex = exclusions.Select(Glob.CreateNoEnd).ToList();
+            // NarcoNet's own folder is off-limits to syncing, whatever the server says.
+            //
+            // It holds this install's state, not content: the record of what NarcoNet installed,
+            // updates staged for the next restart, the player's own exclusion list. None of it
+            // exists on the server, so a sync path covering the folder — and nothing stops an admin
+            // adding one — makes every file in it a local file the server does not have, which is
+            // the definition of a removal.
+            //
+            // On the server's list rather than the local one, because local exclusions do not apply
+            // to an enforced path and this has to hold everywhere.
+            List<Regex> remoteExclusionRegex = exclusions
+                .Prepend(NarcoNetConstants.DataDirectoryName + "/")
+                .Select(Glob.CreateNoEnd)
+                .ToList();
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
 
             // Re-checked when removals are carried out, which can be a session after this comparison.

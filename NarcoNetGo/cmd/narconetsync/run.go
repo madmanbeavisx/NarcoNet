@@ -452,7 +452,17 @@ func pathStrings(syncPaths []api.SyncPath) []string {
 }
 
 func compileExclusions(remote, local []string) (hashing.Exclusions, error) {
-	remoteMatcher, err := glob.NewMatcher(remote)
+	// NarcoNet's own folder is off-limits to syncing, whatever the server says.
+	//
+	// It holds this install's state, not content: the record of what NarcoNet installed, updates
+	// staged for the next restart, this client's settings. None of it exists on the server, so a
+	// sync path covering the folder — and nothing stops an admin adding one — makes every file in
+	// it a local file the server does not have, which is the definition of a removal. Losing the
+	// installed-files record alone would quietly end this client's ability to uninstall anything.
+	//
+	// On the server's list rather than the local one, because a local exclusion does not apply to
+	// an enforced path and this has to hold everywhere.
+	remoteMatcher, err := glob.NewMatcher(append([]string{gameroot.DataDir + "/"}, remote...))
 	if err != nil {
 		return hashing.Exclusions{}, fmt.Errorf("compiling the server's exclusions: %w", err)
 	}

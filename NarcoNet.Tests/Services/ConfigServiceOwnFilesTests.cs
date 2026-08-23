@@ -152,4 +152,47 @@ public class ConfigServiceOwnFilesTests : IDisposable
             ["SPT_Runtime/user/mods/NarcoNet-Server/data", "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak"],
             exclusions);
     }
+
+    /// <summary>
+    ///     NarcoNet_Data is where each client keeps its own state: what NarcoNet installed there,
+    ///     updates staged for the next restart, the player's exclusion list. The server holds none
+    ///     of it, so a sync path covering the folder turns every one of those files into a local
+    ///     file the server does not have — which is a removal.
+    /// </summary>
+    [Fact]
+    public async Task ASyncPathCoveringTheClientDataFolder_ExcludesIt()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - NarcoNet_Data
+                                                  exclusions: []
+                                                  """);
+
+        Assert.Contains(exclusions, e => e.StartsWith("NarcoNet_Data", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task NoSyncPathCoveringIt_AddsNothing()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - BepInEx/plugins
+                                                  exclusions: []
+                                                  """);
+
+        Assert.DoesNotContain(exclusions, e => e.StartsWith("NarcoNet_Data", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnAdminWhoAlreadyExcludedIt_GetsNoDuplicate()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - NarcoNet_Data
+                                                  exclusions:
+                                                    - NarcoNet_Data/
+                                                  """);
+
+        Assert.Single(exclusions, e => e.StartsWith("NarcoNet_Data", StringComparison.Ordinal));
+    }
 }
