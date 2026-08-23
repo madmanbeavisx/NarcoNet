@@ -29,6 +29,9 @@ const (
 	// FikaHeadlessPlugin is what makes an install a raid host. A glob: the file is versioned.
 	FikaHeadlessPlugin = "BepInEx/plugins/Fika/Fika.Headless*"
 
+	// PluginGUID is what BepInEx names the in-game plugin's settings file after.
+	PluginGUID = "com.madmanbeavis.narconet"
+
 	// HeadlessProfile is the profile name a raid host syncs as. Matches the in-game client's.
 	HeadlessProfile = "headless"
 
@@ -40,6 +43,21 @@ const (
 	// client (NarcoNetConstants.PartExtension) so either one's sweep clears the other's leavings.
 	PartExtension = ".narconet_part"
 )
+
+// PluginSettingsFiles are the in-game plugin's own settings, which are per-install state and never
+// sync.
+//
+// BepInEx names a settings file after the plugin GUID, so ours sits among the mod configs an admin
+// may well want to distribute. It holds the player's F12 sync-path choices — and since those decide
+// what is installed, letting the server overwrite or delete it would silently install mods a player
+// declined and remove ones they asked for.
+//
+// Both names: releases up to 1.2.1 declared a suffixed GUID and those files are still on disk.
+// Mirrors NarcoNetConstants.PluginSettingsFiles.
+var PluginSettingsFiles = []string{
+	ConfigDir + "/" + PluginGUID + ".cfg",
+	ConfigDir + "/" + PluginGUID + ".client.cfg",
+}
 
 // maxSearchDepth caps the walk up from the executable.
 const maxSearchDepth = 8

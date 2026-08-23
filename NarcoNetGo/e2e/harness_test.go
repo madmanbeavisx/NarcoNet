@@ -47,6 +47,7 @@ var serverFiles = map[string]string{
 	"BepInEx/plugins/spt/SPT.Custom.dll":    "part of the install, not the mod list",
 	"BepInEx/plugins/noisy.log":             "should never sync",
 	"BepInEx/patchers/Patcher.dll":          "patcher v1",
+	"BepInEx/config/SharedMod.cfg":          "difficulty=hard",
 
 	// The server distributes NarcoNet itself, which is supported and is what stops the config guard
 	// excluding the folder. It also sets up TestTheClientDoesNotReplaceItself: the server holds a

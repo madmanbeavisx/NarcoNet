@@ -148,8 +148,13 @@ public class ConfigServiceOwnFilesTests : IDisposable
                                                   exclusions: []
                                                   """);
 
+        // The sample joins them: also generated, also in the mod folder, also nothing a client wants.
         Assert.Equal(
-            ["SPT_Runtime/user/mods/NarcoNet-Server/data", "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak"],
+            [
+                "SPT_Runtime/user/mods/NarcoNet-Server/data",
+                "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak",
+                "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml.sample",
+            ],
             exclusions);
     }
 
@@ -194,5 +199,51 @@ public class ConfigServiceOwnFilesTests : IDisposable
                                                   """);
 
         Assert.Single(exclusions, e => e.StartsWith("NarcoNet_Data", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     BepInEx/config is somewhere an admin may legitimately sync — it holds every mod's
+    ///     settings. NarcoNet's own file sits among them and must not go: it stores the player's
+    ///     sync-path choices, so replacing it installs mods they declined, and deleting it (the
+    ///     server has no copy) resets every choice at once.
+    /// </summary>
+    [Fact]
+    public async Task ASyncPathCoveringModSettings_ExcludesOurOwn()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - BepInEx/config
+                                                  exclusions: []
+                                                  """);
+
+        Assert.True(Excludes(exclusions, "BepInEx/config/com.madmanbeavis.narconet.cfg"));
+
+        // Releases up to 1.2.1 used a suffixed GUID and those files are still on disk.
+        Assert.True(Excludes(exclusions, "BepInEx/config/com.madmanbeavis.narconet.client.cfg"));
+    }
+
+    [Fact]
+    public async Task OtherModSettingsAreStillSynced()
+    {
+        // The point of allowing it at all: everything that is not ours still goes.
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - BepInEx/config
+                                                  exclusions: []
+                                                  """);
+
+        Assert.False(Excludes(exclusions, "BepInEx/config/SAIN.cfg"));
+    }
+
+    [Fact]
+    public async Task NoSyncPathCoveringModSettings_AddsNothing()
+    {
+        List<string> exclusions = await LoadAsync("""
+                                                  syncPaths:
+                                                    - BepInEx/plugins
+                                                  exclusions: []
+                                                  """);
+
+        Assert.DoesNotContain(exclusions, e => e.Contains("madmanbeavis", StringComparison.Ordinal));
     }
 }

@@ -1147,8 +1147,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             //
             // On the server's list rather than the local one, because local exclusions do not apply
             // to an enforced path and this has to hold everywhere.
+            // ...and this plugin's own settings file, which lives among the mod configs an admin may
+            // legitimately want to sync. It holds the player's F12 choices, and those decide what is
+            // installed — letting the server replace it would install mods they declined.
             List<Regex> remoteExclusionRegex = exclusions
                 .Prepend(NarcoNetConstants.DataDirectoryName + "/")
+                .Concat(NarcoNetConstants.PluginSettingsFiles)
                 .Select(Glob.CreateNoEnd)
                 .ToList();
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();

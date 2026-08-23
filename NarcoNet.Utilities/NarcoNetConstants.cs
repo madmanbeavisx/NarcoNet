@@ -58,6 +58,26 @@ public static class NarcoNetConstants
     /// </summary>
     public const string PartExtension = ".narconet_part";
 
+    /// <summary>Gameroot-relative folder BepInEx keeps plugin settings in.</summary>
+    public const string ClientConfigDirectory = "BepInEx/config";
+
+    /// <summary>
+    ///     This plugin's own settings files, which are per-install state and never sync.
+    ///
+    ///     BepInEx names a settings file after the plugin GUID, so ours sits among the mod configs an
+    ///     admin may well want to distribute. It holds the player's F12 sync-path choices — and since
+    ///     those decide what is installed, letting the server overwrite or delete it would silently
+    ///     install mods a player declined and remove ones they asked for.
+    ///
+    ///     Both names: releases up to 1.2.1 declared the suffixed GUID, and those files are still on
+    ///     disk.
+    /// </summary>
+    public static readonly string[] PluginSettingsFiles =
+    [
+        $"{ClientConfigDirectory}/{PluginGuid}.cfg",
+        $"{ClientConfigDirectory}/{LegacyClientPluginGuid}.cfg",
+    ];
+
     // Directory Names
     public const string DataDirectoryName = "NarcoNet_Data";
 

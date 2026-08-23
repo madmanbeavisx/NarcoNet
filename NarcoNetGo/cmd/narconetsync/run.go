@@ -462,7 +462,12 @@ func compileExclusions(remote, local []string) (hashing.Exclusions, error) {
 	//
 	// On the server's list rather than the local one, because a local exclusion does not apply to
 	// an enforced path and this has to hold everywhere.
-	remoteMatcher, err := glob.NewMatcher(append([]string{gameroot.DataDir + "/"}, remote...))
+	// The in-game plugin's settings file goes with it. BepInEx keeps it among the mod configs an
+	// admin may legitimately want to sync, and it holds the player's F12 choices — which decide what
+	// is installed, so letting the server replace it would install mods they declined.
+	always := append([]string{gameroot.DataDir + "/"}, gameroot.PluginSettingsFiles...)
+
+	remoteMatcher, err := glob.NewMatcher(append(always, remote...))
 	if err != nil {
 		return hashing.Exclusions{}, fmt.Errorf("compiling the server's exclusions: %w", err)
 	}

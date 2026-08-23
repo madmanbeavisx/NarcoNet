@@ -52,8 +52,19 @@ syncPaths:
     restartRequired: false
 
   # Nothing exists here on the server, so every local file under it looks like a removal. The
-  # full-wipe guard is what stops the client obeying that.
-  - name: "Configs"
+  # full-wipe guard is what stops the client obeying that. A path of its own, because the guard
+  # needs an empty one and BepInEx/config is wanted below for the real thing.
+  - name: "Missing on the server"
+    path: BepInEx/NothingOnServer
+    enabled: true
+    enforced: false
+    silent: false
+    restartRequired: false
+
+  # Mod settings. Something an admin may legitimately sync — bot difficulty, loot tables — and the
+  # reason NarcoNet's own settings file, which lives here too, must never go with them: it holds
+  # each player's sync-path choices.
+  - name: "Mod settings"
     path: BepInEx/config
     enabled: true
     enforced: false

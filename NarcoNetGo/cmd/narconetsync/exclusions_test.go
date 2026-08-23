@@ -76,3 +76,35 @@ func TestTheServersOwnExclusionsStillApply(t *testing.T) {
 		t.Error("prepending our own exclusion must not displace the server's")
 	}
 }
+
+// The in-game plugin's settings file goes the same way, and for a sharper reason: BepInEx/config is
+// somewhere an admin may legitimately sync, so unlike the data folder this one is genuinely in the
+// line of fire. The file holds the player's sync-path choices, which decide what is installed.
+func TestThePluginsSettingsFileIsAlwaysExcluded(t *testing.T) {
+	exclusions, err := compileExclusions(nil, nil)
+	if err != nil {
+		t.Fatalf("compiling: %v", err)
+	}
+
+	for _, path := range []string{
+		"BepInEx/config/com.madmanbeavis.narconet.cfg",
+		// Releases up to 1.2.1 used a suffixed GUID; those files are still on disk.
+		"BepInEx/config/com.madmanbeavis.narconet.client.cfg",
+	} {
+		if !exclusions.Remote.Matches(path) {
+			t.Errorf("%s should be excluded whatever the server says", path)
+		}
+	}
+}
+
+func TestOtherModSettingsAreNotExcluded(t *testing.T) {
+	// The point of allowing BepInEx/config to be synced at all.
+	exclusions, err := compileExclusions(nil, nil)
+	if err != nil {
+		t.Fatalf("compiling: %v", err)
+	}
+
+	if exclusions.Remote.Matches("BepInEx/config/SAIN.cfg") {
+		t.Error("another mod's settings should sync normally")
+	}
+}

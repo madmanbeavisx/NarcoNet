@@ -267,14 +267,14 @@ func TestAProfileTheServerDoesNotDefineIsReported(t *testing.T) {
 func TestAFullWipeIsRefused(t *testing.T) {
 	game := newInstall(t)
 
-	// BepInEx/config is a sync path the server has nothing under, which is what a misconfigured
-	// path looks like rather than a cleanup someone asked for.
-	game.write("BepInEx/config/SomeMod.cfg", "the player's settings")
+	// A sync path the server has nothing under, which is what a misconfigured path looks like
+	// rather than a cleanup someone asked for.
+	game.write("BepInEx/NothingOnServer/SomeMod.cfg", "the player's settings")
 
 	output := game.run()
 
-	if !game.exists("BepInEx/config/SomeMod.cfg") {
-		t.Fatal("the full-wipe guard should have refused to empty BepInEx/config")
+	if !game.exists("BepInEx/NothingOnServer/SomeMod.cfg") {
+		t.Fatal("the full-wipe guard should have refused to empty the path")
 	}
 
 	if !strings.Contains(output, "refusing to delete") {
@@ -288,7 +288,7 @@ func TestAFullWipeIsObeyedWhenAskedFor(t *testing.T) {
 
 	game.run("--allow-full-path-wipes")
 
-	if game.exists("BepInEx/config/SomeMod.cfg") {
+	if game.exists("BepInEx/NothingOnServer/SomeMod.cfg") {
 		t.Error("--allow-full-path-wipes should obey the server's empty listing")
 	}
 }

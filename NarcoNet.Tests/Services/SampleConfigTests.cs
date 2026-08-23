@@ -1,0 +1,134 @@
+using Microsoft.Extensions.Logging.Abstractions;
+
+using NarcoNet.Server.Models;
+using NarcoNet.Server.Services;
+using NarcoNet.Utilities;
+
+namespace NarcoNet.Tests.Services;
+
+/// <summary>
+///     An existing config.yaml is never overwritten — an admin's sync paths and profiles are
+///     irreplaceable — which means options added in a later release would otherwise be invisible to
+///     everyone who already had one. The sample is the answer: the full documented defaults for the
+///     installed version, rewritten every start so it cannot describe a version nobody is running.
+/// </summary>
+public class SampleConfigTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("narconet-sample").FullName;
+
+    private string ModDir => Path.Combine(_root, "SPT_Runtime", "user", "mods", "NarcoNet-Server");
+    private string SamplePath => Path.Combine(ModDir, "config.yaml.sample");
+    private string ConfigPath => Path.Combine(ModDir, "config.yaml");
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); } catch (IOException) { /* best effort */ }
+        GC.SuppressFinalize(this);
+    }
+
+    private async Task<NarcoNetConfig> LoadAsync(string? yaml = null)
+    {
+        Directory.CreateDirectory(ModDir);
+        if (yaml != null)
+        {
+            await File.WriteAllTextAsync(ConfigPath, yaml);
+        }
+
+        return await new ConfigService(NullLogger<ConfigService>.Instance, TestPaths.Stock(_root))
+            .LoadConfigAsync(ModDir);
+    }
+
+    [Fact]
+    public async Task TheSampleIsWrittenOnAFirstRun()
+    {
+        await LoadAsync();
+
+        Assert.True(File.Exists(SamplePath));
+    }
+
+    [Fact]
+    public async Task TheSampleIsWrittenBesideAConfigThatAlreadyExists()
+    {
+        // The case it exists for: the admin has a config from an older release and would otherwise
+        // never learn what was added since.
+        await LoadAsync("""
+                        syncPaths:
+                          - BepInEx/plugins
+                        exclusions: []
+                        """);
+
+        Assert.True(File.Exists(SamplePath));
+    }
+
+    [Fact]
+    public async Task TheSampleSaysItIsNotYourSettings()
+    {
+        await LoadAsync();
+
+        string sample = await File.ReadAllTextAsync(SamplePath);
+
+        Assert.Contains("SAMPLE CONFIG", sample, StringComparison.Ordinal);
+        Assert.Contains("never reads this file", sample, StringComparison.Ordinal);
+        Assert.Contains("rewritten", sample, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheSampleIsOverwrittenEveryStart()
+    {
+        await LoadAsync();
+        await File.WriteAllTextAsync(SamplePath, "someone edited the reference copy");
+
+        await LoadAsync();
+
+        Assert.DoesNotContain("someone edited", await File.ReadAllTextAsync(SamplePath), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TheSampleDoesNotBecomeTheLiveConfig()
+    {
+        // It sits next to config.yaml and must never be mistaken for it.
+        await LoadAsync("""
+                        syncPaths:
+                          - BepInEx/patchers
+                        exclusions: []
+                        """);
+
+        NarcoNetConfig config = await LoadAsync();
+
+        Assert.Contains(config.SyncPaths, sp => sp.Path == "BepInEx/patchers");
+        Assert.DoesNotContain(config.SyncPaths, sp => sp.Path == "BepInEx/plugins");
+    }
+
+    /// <summary>
+    ///     It lives in the mod folder, which an admin may well sync. Rewritten every start and
+    ///     changing with every release, and there is nothing a client can do with it.
+    /// </summary>
+    [Fact]
+    public async Task TheSampleIsNotServedToClients()
+    {
+        NarcoNetConfig config = await LoadAsync("""
+                                                syncPaths:
+                                                  - SPT_Runtime/user/mods
+                                                exclusions: []
+                                                """);
+
+        Assert.Contains(
+            config.Exclusions,
+            e => Glob.CreateNoEnd(e).IsMatch("SPT_Runtime/user/mods/NarcoNet-Server/config.yaml.sample"));
+    }
+
+    [Fact]
+    public async Task TheSampleIsStillValidConfig()
+    {
+        // The header is comments, so an admin can copy the whole thing over their config.yaml.
+        await LoadAsync();
+
+        string sample = await File.ReadAllTextAsync(SamplePath);
+        await File.WriteAllTextAsync(ConfigPath, sample);
+
+        NarcoNetConfig config = await new ConfigService(NullLogger<ConfigService>.Instance, TestPaths.Stock(_root))
+            .LoadConfigAsync(ModDir);
+
+        Assert.NotEmpty(config.SyncPaths);
+    }
+}

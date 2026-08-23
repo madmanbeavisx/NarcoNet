@@ -1,0 +1,1 @@
+The server writes `config.yaml.sample` next to your config on every start — the full documented defaults for the version you have installed. Your `config.yaml` is never overwritten, so this is how you see options added by a later release.

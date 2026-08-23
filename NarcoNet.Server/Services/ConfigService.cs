@@ -78,7 +78,44 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                                # Client-side mods (in game root)
                                                - BepInEx/plugins
                                                - BepInEx/patchers
-                                               # - BepInEx/config    # Disabled by default — client configs are personal preference
+
+                                               # ── Syncing mod settings (BepInEx/config) ──
+                                               #
+                                               # Off by default, because most of what lives there is personal: keybinds,
+                                               # HUD placement, graphics toggles. Handing everyone the host's copy is
+                                               # rarely what anyone wants.
+                                               #
+                                               # It is worth turning on when a mod only behaves if the whole server
+                                               # agrees on its settings — bot difficulty, loot tables, raid timers. Two
+                                               # ways to do it, and the second is almost always the better one.
+                                               #
+                                               # NarcoNet's own settings file is never synced either way. It holds each
+                                               # player's sync-path choices, so sharing it would hand everyone the same
+                                               # ones. Excluded automatically; you do not need to list it.
+                                               #
+                                               # 1. Individual files — recommended. Name only the settings that have to
+                                               #    match, and every other config stays the player's own:
+                                               #
+                                               # - name: "SAIN difficulty"
+                                               #   path: BepInEx/config/SAIN.cfg
+                                               #   optional: true          # on by default, but a player may untick it
+                                               #   restartRequired: true   # BepInEx reads settings once, at startup
+                                               #
+                                               # 2. The whole folder — blunt. Every mod's settings become the host's,
+                                               #    and a player's own edits are replaced on the next sync. Use the
+                                               #    per-path exclusions to carve out anything personal:
+                                               #
+                                               # - name: "Mod settings"
+                                               #   path: BepInEx/config
+                                               #   optional: true
+                                               #   restartRequired: true
+                                               #   exclusions:
+                                               #     - BepInEx.cfg                     # BepInEx itself, per-machine
+                                               #     - com.fika.core.cfg               # Fika, holds per-player values
+                                               #
+                                               # Either way: a file you sync and later delete from the server is
+                                               # removed from clients too, so the mod falls back to its own defaults
+                                               # rather than keeping the last settings you sent.
 
                                                # Server-side mods
                                                - name: "(Optional) Server mods"
@@ -407,6 +444,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             CreatedFileAccess.Apply(configPath, logger);
         }
 
+        await WriteSampleConfigAsync(modPath);
         await AddProfilesSectionIfAbsentAsync(configPath);
 
         (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
@@ -419,6 +457,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
         ExcludeClientDataFolder(rawSyncPaths, exclusions);
+        ExcludeClientSettingsFile(rawSyncPaths, exclusions);
 
         WarnAboutContradictoryChoices(rawSyncPaths);
 
@@ -1265,6 +1304,10 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             ($"{modDir}/{NarcoNetConstants.ServerDataDirectoryName}",
                 $"{modDir}/{NarcoNetConstants.ServerDataDirectoryName}/NarcoNet_KnownFiles.txt"),
             ($"{modDir}/config.*.bak", $"{modDir}/config.yaml.19700101-000000.bak"),
+            // Rewritten every start and changing with every NarcoNet release. Its contents are
+            // identical between restarts, so it would not churn, but it is the server's reference
+            // copy and there is nothing for a client to do with it.
+            ($"{modDir}/{SampleConfigFileName}", $"{modDir}/{SampleConfigFileName}"),
         ];
 
         var added = new List<string>();
@@ -1323,6 +1366,95 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             + "what it installed, staged updates, its settings. Excluding it: syncing it would delete those files "
             + "on every client, since the server has no copy of them. Remove the sync path to silence this.",
             dataDir);
+    }
+
+    /// <summary>The reference copy of the defaults, rewritten every start. Never read by NarcoNet.</summary>
+    internal const string SampleConfigFileName = "config.yaml.sample";
+
+    /// <summary>
+    ///     Header on the sample. Says the three things an admin needs before touching it: what it is
+    ///     for, that editing it achieves nothing, and that it will be overwritten.
+    /// </summary>
+    private const string SampleConfigHeader = """
+                                              # ─────────────────────────────────────────────────────────────────────────
+                                              #  NarcoNet — SAMPLE CONFIG.  This file is a reference, not your settings.
+                                              #
+                                              #  NarcoNet never reads this file. Editing it does nothing, and it is
+                                              #  rewritten from scratch every time the server starts.
+                                              #
+                                              #  It is the complete, documented set of options for the version you have
+                                              #  installed. Your real settings are in config.yaml next to it, which is
+                                              #  never overwritten — so options added in a later NarcoNet release would
+                                              #  otherwise be invisible to you. Compare the two after an update to see
+                                              #  what is new, and copy across anything you want.
+                                              # ─────────────────────────────────────────────────────────────────────────
+
+                                              """;
+
+    /// <summary>
+    ///     Write the reference copy of the defaults beside the live config.
+    ///
+    ///     An existing config.yaml is never overwritten — an admin's sync paths and profiles are
+    ///     irreplaceable — which also means they would never see an option a later release added.
+    ///     This gives them something to diff against, and rewriting it unconditionally is what stops
+    ///     it going stale and quietly describing a version nobody is running.
+    ///
+    ///     Best effort: a read-only mod folder costs a reference file, and nothing more. It must
+    ///     never be the reason a server fails to start.
+    /// </summary>
+    private async Task WriteSampleConfigAsync(string modPath)
+    {
+        string samplePath = Path.Combine(modPath, SampleConfigFileName);
+
+        try
+        {
+            await File.WriteAllTextAsync(samplePath, SampleConfigHeader + DefaultYamlConfig);
+            CreatedFileAccess.Apply(samplePath, logger);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogDebug("NarcoNet: could not write {Sample} ({Reason}). Reference only; carrying on.",
+                SampleConfigFileName, e.Message);
+        }
+    }
+
+    /// <summary>
+    ///     Keep the in-game plugin's own settings file out of every listing.
+    ///
+    ///     Unlike the data folder this is a single file, and it sits inside somewhere an admin may
+    ///     legitimately sync: BepInEx/config holds every mod's settings, and distributing those is a
+    ///     supported thing to want. Ours is not one of them — it stores the player's F12 sync-path
+    ///     choices, and those decide what is installed. Replacing it would install mods a player
+    ///     declined; deleting it, because the server has no copy, would reset every choice at once.
+    /// </summary>
+    private void ExcludeClientSettingsFile(List<SyncPath> syncPaths, List<string> exclusions)
+    {
+        if (!syncPaths.Any(sp => Covers(sp.Path, NarcoNetConstants.ClientConfigDirectory)))
+        {
+            return;
+        }
+
+        var added = new List<string>();
+        foreach (string settings in NarcoNetConstants.PluginSettingsFiles)
+        {
+            if (exclusions.Any(pattern => Glob.CreateNoEnd(pattern).IsMatch(settings)))
+            {
+                continue;
+            }
+
+            exclusions.Add(settings);
+            added.Add(settings);
+        }
+
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        logger.LogInformation(
+            "NarcoNet: a sync path covers '{ConfigDir}', so NarcoNet's own settings file is excluded ({Files}). "
+            + "It holds each player's sync-path choices; syncing it would hand everyone the same ones.",
+            NarcoNetConstants.ClientConfigDirectory, string.Join(", ", added));
     }
 
     /// <summary>Gameroot-relative folder the client plugin installs into.</summary>
