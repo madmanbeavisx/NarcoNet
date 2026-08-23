@@ -2,6 +2,13 @@
 
 <!-- towncrier release notes start -->
 
+## [1.5.1] - 2026-08-23
+
+### Features
+
+- The server writes `config.yaml.sample` next to your config on every start — the full documented defaults for the version you have installed. Your `config.yaml` is never overwritten, so this is how you see options added by a later release.
+- The generated config now shows how to sync mod settings from `BepInEx/config`, commented out, with both the per-file and whole-folder forms. It was always possible; nothing said so.
+
 ## [1.5.0] - 2026-08-23
 
 ### Features
