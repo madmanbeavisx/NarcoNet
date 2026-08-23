@@ -15,17 +15,18 @@ type ClientSettings struct {
 	DeleteRemovedFiles bool
 	AllowFullPathWipes bool
 
-	// EnabledPaths is keyed by sync path Name, which is what BepInEx binds the toggles under.
-	// Absent when no config file exists yet.
+	// EnabledPaths is the [Synced Paths] section, lowercased. Keyed by sync path; a config the
+	// in-game plugin has not rewritten yet is still keyed by name. Absent when no config file
+	// exists yet.
 	EnabledPaths map[string]bool
 
 	// Source is the file the settings came from, or empty when defaults were used.
 	Source string
 }
 
-// PathEnabled reports whether a sync path should sync. An enforced path always does, and an unknown
-// one falls back to the server's default, as BepInEx would bind it.
-func (s ClientSettings) PathEnabled(name string, serverDefault, enforced bool) bool {
+// PathEnabled reports whether a sync path should sync. An enforced path always does, and one the
+// player has never had an opinion about falls back to the server's default, as BepInEx would bind it.
+func (s ClientSettings) PathEnabled(path, name string, serverDefault, enforced bool) bool {
 	if enforced {
 		return true
 	}
@@ -34,6 +35,14 @@ func (s ClientSettings) PathEnabled(name string, serverDefault, enforced bool) b
 		return serverDefault
 	}
 
+	if enabled, ok := s.EnabledPaths[strings.ToLower(path)]; ok {
+		return enabled
+	}
+
+	// Toggles used to be stored under the sync path's name. The in-game plugin rewrites them on its
+	// next start, but this client runs *before* the game — so on the first launch after an upgrade
+	// the old key is the only one there is, and reading only the new one would quietly ignore every
+	// choice the player has made.
 	if enabled, ok := s.EnabledPaths[strings.ToLower(name)]; ok {
 		return enabled
 	}

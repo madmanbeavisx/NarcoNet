@@ -275,7 +275,7 @@ func resumeStagedUpdate(applier *apply.Applier, out *reporter, dryRun bool) erro
 func enabledPaths(syncPaths []api.SyncPath, settings gameroot.ClientSettings) []api.SyncPath {
 	enabled := make([]api.SyncPath, 0, len(syncPaths))
 	for _, syncPath := range syncPaths {
-		if settings.PathEnabled(strings.ToLower(syncPath.Name), syncPath.Enabled, syncPath.Enforced) {
+		if settings.PathEnabled(syncPath.Path, syncPath.Name, syncPath.Enabled, syncPath.Enforced) {
 			enabled = append(enabled, syncPath)
 		}
 	}

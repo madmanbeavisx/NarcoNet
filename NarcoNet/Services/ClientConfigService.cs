@@ -137,20 +137,16 @@ public class ClientConfigService : IClientConfigService
             "Automatically close the sync diagnostic window when sync completes. Disable for debugging."
         );
 
+        // Before anything under this section is bound: a saved choice is still just a line in the
+        // file at this point, and binding is what turns it into one we can no longer tell apart
+        // from a default.
+        Dictionary<string, bool> carried =
+            ToggleBinding.CarryOver(config, syncPaths, NarcoPlugin.Logger.LogInfo);
+
         var syncPathToggles = syncPaths
             .Select(syncPath => new KeyValuePair<string, ConfigEntry<bool>>(
                 syncPath.Path,
-                config.Bind(
-                    "Synced Paths",
-                    syncPath.Name.Replace("\\", "/"),
-                    syncPath.Enabled,
-                    new ConfigDescription(
-                        $"Should the mod attempt to sync files from {syncPath.Path.Replace("\\", "/")}",
-                        null,
-                        new ConfigurationManagerAttributes { ReadOnly = syncPath.Enforced }
-                    )
-                )
-            ))
+                ToggleBinding.Bind(config, syncPath, carried)))
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
 
         // Assign all fields only after everything succeeds
