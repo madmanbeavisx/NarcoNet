@@ -22,6 +22,7 @@ const (
 	served      = "the real contents"
 	servedPath  = "BepInEx/plugins/AnyMod.dll"
 	alreadyHeld = "the copy already installed"
+	mangled     = "something else entirely"
 )
 
 func sha256Of(contents string) string {
@@ -30,12 +31,13 @@ func sha256Of(contents string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func read(t *testing.T, root, relative string) string {
+// readServed reads the one file every test in here downloads.
+func readServed(t *testing.T, root string) string {
 	t.Helper()
 
-	contents, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(relative)))
+	contents, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(servedPath)))
 	if err != nil {
-		t.Fatalf("reading %s: %v", relative, err)
+		t.Fatalf("reading %s: %v", servedPath, err)
 	}
 
 	return string(contents)
@@ -111,7 +113,7 @@ func TestDownloadLandsWhenTheHashMatches(t *testing.T) {
 		t.Fatalf("unexpected problems: %v", result.Problems)
 	}
 
-	if got := read(t, root, servedPath); got != served {
+	if got := readServed(t, root); got != served {
 		t.Errorf("got %q, want %q", got, served)
 	}
 }
@@ -120,7 +122,7 @@ func TestDownloadLandsWhenTheHashMatches(t *testing.T) {
 // whatever the client already had must survive untouched.
 func TestDownloadIsDiscardedWhenTheHashDoesNotMatch(t *testing.T) {
 	applier, root := newInstall(t)
-	serveTo(t, applier, "something else entirely")
+	serveTo(t, applier, mangled)
 
 	write(t, root, servedPath, alreadyHeld)
 
@@ -129,7 +131,7 @@ func TestDownloadIsDiscardedWhenTheHashDoesNotMatch(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if got := read(t, root, servedPath); got != alreadyHeld {
+	if got := readServed(t, root); got != alreadyHeld {
 		t.Errorf("the installed copy was replaced with %q", got)
 	}
 
@@ -137,14 +139,22 @@ func TestDownloadIsDiscardedWhenTheHashDoesNotMatch(t *testing.T) {
 		t.Errorf("counted %d downloads, want 0", result.Downloaded)
 	}
 
+	// Both hashes named: a report saying only "does not match" leaves an admin no way to tell a
+	// mangled transfer from a listing that has gone stale under them.
 	if len(result.Problems) != 1 || !strings.Contains(result.Problems[0], "does not match") {
-		t.Errorf("problems = %v, want one naming the mismatch", result.Problems)
+		t.Fatalf("problems = %v, want one naming the mismatch", result.Problems)
+	}
+
+	for _, hash := range []string{sha256Of(served), sha256Of(mangled)} {
+		if !strings.Contains(result.Problems[0], hash) {
+			t.Errorf("the mismatch should name %s:\n%s", hash, result.Problems[0])
+		}
 	}
 }
 
 func TestDiscardedDownloadLeavesNoPartFile(t *testing.T) {
 	applier, root := newInstall(t)
-	serveTo(t, applier, "something else entirely")
+	serveTo(t, applier, mangled)
 
 	if _, err := applier.Apply(context.Background(), planFor(sha256Of(served)), true); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -203,7 +213,7 @@ func TestRetryAfterAPartialBodyDoesNotConcatenate(t *testing.T) {
 		t.Fatalf("the first attempt was meant to fail, saw %d attempt(s)", attempts)
 	}
 
-	if got := read(t, root, servedPath); got != served {
+	if got := readServed(t, root); got != served {
 		t.Errorf("got %q, want %q", got, served)
 	}
 }
@@ -223,7 +233,7 @@ func TestDownloadLandsWhenNoHashWasAdvertised(t *testing.T) {
 		t.Fatalf("unexpected problems: %v", result.Problems)
 	}
 
-	if got := read(t, root, servedPath); got != served {
+	if got := readServed(t, root); got != served {
 		t.Errorf("got %q, want %q", got, served)
 	}
 }

@@ -59,8 +59,10 @@ linters:
   exclusions:
     rules:
       # Rewriting a game install from server-supplied paths is the job, so gosec's file and
-      # permission rules fire everywhere with nothing to fix.
-      - path: (internal/(apply|hashing|gameroot)|cmd)/
+      # permission rules fire everywhere with nothing to fix. `installed` writes its record into the
+      # same install with the same permissions the rest of it uses — tightening them there alone
+      # would make the file unreadable to whoever runs the game after a container wrote it.
+      - path: (internal/(apply|hashing|gameroot|installed)|cmd)/
         linters: [gosec]
 
       # Repeated fixture paths read better than named constants.
