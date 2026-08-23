@@ -46,9 +46,29 @@ public class SyncService
     /// <summary>Set once a dump write fails, so a read-only location is reported once, not per hash.</summary>
     private bool _dumpDisabled;
 
+    /// <summary>
+    ///     How long a cached entry may be served before it is recomputed regardless of whether the
+    ///     watcher said anything.
+    ///
+    ///     The watcher is the fast path, not the guarantee. It cannot see everything: a Docker bind
+    ///     mount from a Windows or macOS host does not propagate inotify at all, a large tree can
+    ///     exhaust the inotify watch limit, and a sync path created after startup was never watched.
+    ///     In any of those cases the cache would otherwise stay warm and wrong until the server was
+    ///     restarted, and clients would be told the server holds files it no longer does. A minute
+    ///     of staleness is the worst case instead.
+    /// </summary>
+    internal TimeSpan MaxCacheAge { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>The clock, so a test can age an entry without waiting for one.</summary>
+    internal Func<DateTime> UtcNow { get; set; } = () => DateTime.UtcNow;
+
     private sealed record ProfileHashCache(
         HashSet<string> CoveredPaths,
-        Dictionary<string, Dictionary<string, ModFile>> Result);
+        Dictionary<string, Dictionary<string, ModFile>> Result,
+        DateTime ComputedAt);
+
+    /// <summary>Past its age, an entry is treated as if it were not there at all.</summary>
+    private bool IsStale(ProfileHashCache entry) => UtcNow() - entry.ComputedAt >= MaxCacheAge;
 
     public SyncService(ILogger<SyncService> logger, ServerPathService paths)
     {
@@ -237,7 +257,10 @@ public class SyncService
 
             lock (_hashCache)
             {
-                if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? existing))
+                // A stale entry is not extended, only replaced: carrying its coverage forward would
+                // mean recomputing paths nobody asked for just because an expired entry mentioned
+                // them.
+                if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? existing) && !IsStale(existing))
                 {
                     covered = [.. requested, .. existing.CoveredPaths];
                     toCompute = profile.SyncPaths
@@ -251,7 +274,7 @@ public class SyncService
 
             lock (_hashCache)
             {
-                _hashCache[cacheKey] = new ProfileHashCache(covered, result);
+                _hashCache[cacheKey] = new ProfileHashCache(covered, result, UtcNow());
             }
 
             WriteHashDump(cacheKey, result, profile.Exclusions);
@@ -275,7 +298,9 @@ public class SyncService
     {
         lock (_hashCache)
         {
-            if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? entry) && requested.IsSubsetOf(entry.CoveredPaths))
+            if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? entry)
+                && !IsStale(entry)
+                && requested.IsSubsetOf(entry.CoveredPaths))
             {
                 result = Filter(entry.Result, requested);
                 return true;

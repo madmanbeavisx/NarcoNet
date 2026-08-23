@@ -46,13 +46,13 @@ public class FileWatcherService : IDisposable
     {
         _diagnosticsRoot = NormalizeDirectory(_syncService.DiagnosticsDirectory);
 
+        // Every path handed here is one the config layer decided to serve, so every one of them is
+        // watched. Filtering on Enabled again here meant an enforced-but-not-default path was served
+        // and never watched, so a change to it was invisible until the server restarted.
+        List<string> unwatched = [];
+
         foreach (SyncPath syncPath in syncPaths)
         {
-            if (!syncPath.Enabled)
-            {
-                continue;
-            }
-
             // Watchers are a filesystem concern, so they watch the on-disk path.
             string fullPath = _paths.ResolveFullPath(syncPath.Path);
 
@@ -66,7 +66,7 @@ public class FileWatcherService : IDisposable
 
                     if (parentDir == null || !Directory.Exists(parentDir))
                     {
-                        _logger.LogWarning("Parent directory for sync path '{Path}' does not exist, skipping watcher", syncPath.Path);
+                        unwatched.Add(syncPath.Path);
                         continue;
                     }
 
@@ -78,18 +78,32 @@ public class FileWatcherService : IDisposable
                 }
                 else
                 {
-                    _logger.LogWarning("Sync path '{Path}' does not exist, skipping watcher", syncPath.Path);
+                    // Nothing there yet. A sync path created later is never picked up, because
+                    // this runs once at startup — the cache's own expiry is what covers it.
+                    unwatched.Add(syncPath.Path);
                 }
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to create file watcher for '{Path}'", syncPath.Path);
+                unwatched.Add(syncPath.Path);
             }
         }
 
-        if (_watchers.Count > 0)
+        _logger.LogInformation(
+            "NarcoNet: watching {Watched} of {Total} sync path(s) for changes. Hashes are recomputed within " +
+            "{MaxAge:F0}s of a change either way, so a change is never missed outright — only noticed later.",
+            _watchers.Count, syncPaths.Count, _syncService.MaxCacheAge.TotalSeconds);
+
+        if (unwatched.Count > 0)
         {
-            _logger.LogInformation("File watchers started for {Count} sync paths", _watchers.Count);
+            // Named rather than counted: on a Docker bind mount from a Windows or macOS host the
+            // watchers are created and then simply never fire, and an admin wondering why a change
+            // took a minute to appear needs to be able to tell the two situations apart.
+            _logger.LogWarning(
+                "NarcoNet: no watcher for {Count} sync path(s), because nothing is there yet: {Paths}. " +
+                "Changes under them are picked up when the hash cache expires rather than immediately.",
+                unwatched.Count, string.Join(", ", unwatched));
         }
     }
 

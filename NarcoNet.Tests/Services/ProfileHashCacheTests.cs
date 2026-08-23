@@ -120,4 +120,69 @@ public class ProfileHashCacheTests : IDisposable
 
         Assert.Equal(2, afterChange["BepInEx/plugins"].Count);
     }
+
+    /// <summary>Move the service's clock forward without waiting for it.</summary>
+    private void Age(TimeSpan by)
+    {
+        DateTime now = DateTime.UtcNow + by;
+        _syncService.UtcNow = () => now;
+    }
+
+    /// <summary>
+    ///     The watcher is the fast path, not the guarantee — a bind mount that does not propagate
+    ///     inotify leaves it silent forever. Without an expiry the cache would serve the same answer
+    ///     until the server restarted.
+    /// </summary>
+    [Fact]
+    public async Task A_Cached_Entry_Past_Its_Age_Is_Recomputed_Without_Any_Invalidation()
+    {
+        ResolvedProfile profile = Profile(string.Empty, [Plugins]);
+
+        var before = await _syncService.HashModFilesAsync([Plugins], profile);
+        Assert.Equal(2, before["BepInEx/plugins"].Count);
+
+        // Deliberately no InvalidateHashCache: this is the change the watcher never saw.
+        File.WriteAllText(Path.Combine(_root, "BepInEx", "plugins", "added-later.dll"), "new");
+        Age(_syncService.MaxCacheAge);
+
+        var after = await _syncService.HashModFilesAsync([Plugins], profile);
+
+        Assert.Equal(3, after["BepInEx/plugins"].Count);
+    }
+
+    [Fact]
+    public async Task A_Cached_Entry_Within_Its_Age_Is_Still_Served()
+    {
+        ResolvedProfile profile = Profile(string.Empty, [Plugins]);
+
+        await _syncService.HashModFilesAsync([Plugins], profile);
+
+        File.WriteAllText(Path.Combine(_root, "BepInEx", "plugins", "added-later.dll"), "new");
+        Age(_syncService.MaxCacheAge - TimeSpan.FromSeconds(1));
+
+        var after = await _syncService.HashModFilesAsync([Plugins], profile);
+
+        Assert.Equal(2, after["BepInEx/plugins"].Count);
+    }
+
+    /// <summary>
+    ///     Expiry replaces an entry rather than extending it. Carrying a stale entry's coverage
+    ///     forward would recompute paths this client never asked for.
+    /// </summary>
+    [Fact]
+    public async Task Expiry_Narrows_The_Entry_To_What_Was_Asked_For()
+    {
+        ResolvedProfile profile = Profile(string.Empty, [Plugins, Patchers]);
+
+        await _syncService.HashModFilesAsync([Plugins, Patchers], profile);
+        Age(_syncService.MaxCacheAge);
+
+        var pluginsOnly = await _syncService.HashModFilesAsync([Plugins], profile);
+        Assert.Single(pluginsOnly);
+
+        // Patchers left the entry with the expiry, so asking for it again recomputes rather than
+        // being served an empty set.
+        var patchersAgain = await _syncService.HashModFilesAsync([Patchers], profile);
+        Assert.Single(patchersAgain["BepInEx/patchers"]);
+    }
 }
