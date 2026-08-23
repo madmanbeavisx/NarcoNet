@@ -31,16 +31,26 @@ type ModFile struct {
 
 // SyncPath One directory (or single file) the server keeps in sync with its clients.
 //
-// Examples: {"Enabled":true,"Enforced":false,"Name":"BepInEx/plugins","Path":"BepInEx/plugins","RestartRequired":true,"Silent":false}
+// Examples: {"Enabled":true,"Enforced":false,"Name":"BepInEx/plugins","Optional":false,"Path":"BepInEx/plugins","RestartRequired":true,"Retired":false,"Silent":false}
 type SyncPath struct {
 	// Enabled Whether this path syncs by default. A client may override it unless enforced.
+	//
+	// False makes it opt-in: advertised but not synced until the player asks for it. Such a
+	// path is still walked server-side so that its files are attributed to it rather than to
+	// an enclosing catch-all, which would otherwise serve them to everyone regardless.
 	Enabled bool `json:"Enabled"`
 
 	// Enforced When true the client cannot opt out, and local exclusions do not apply to it.
 	Enforced bool `json:"Enforced"`
 
-	// Name Display name. Defaults to the path. This is the key client settings are stored under.
+	// Name Display name. Defaults to the path. Shown in the client's menu; settings are stored under the path.
 	Name string `json:"Name"`
+
+	// Optional Whether the player gets a working choice for a path that is on by default. Enabled=false
+	// is already a choice, so this is for the opposite case: installed unless declined.
+	//
+	// Enforced wins over it — a path the server pins is never a choice.
+	Optional bool `json:"Optional"`
 
 	// Path Game-root-relative, forward slashes. May name a single file rather than a directory.
 	Path string `json:"Path"`
@@ -48,6 +58,18 @@ type SyncPath struct {
 	// RestartRequired When true the in-game client stages changes and asks for a restart. A client syncing
 	// before the game starts ignores it.
 	RestartRequired bool `json:"RestartRequired"`
+
+	// Retired The admin has removed this path, and it is advertised with an empty listing so clients
+	// uninstall what they were given. Not a choice, and not shown as one.
+	//
+	// It has to be said explicitly rather than inferred from the empty listing, because a path
+	// that is empty because the server is misconfigured looks exactly the same — and a client
+	// refuses that one rather than deleting everything under it. This is the difference
+	// between "the mod is gone" and "the server cannot find the mod".
+	//
+	// A client removes only files it recorded installing under the path; anything the player
+	// put there is left alone.
+	Retired bool `json:"Retired"`
 
 	// Silent When true, updates to this path apply without showing the update window.
 	Silent bool `json:"Silent"`

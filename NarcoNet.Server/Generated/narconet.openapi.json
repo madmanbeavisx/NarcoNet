@@ -410,12 +410,14 @@
           "Enabled",
           "Enforced",
           "Silent",
-          "RestartRequired"
+          "RestartRequired",
+          "Optional",
+          "Retired"
         ],
         "properties": {
           "Name": {
             "type": "string",
-            "description": "Display name. Defaults to the path. This is the key client settings are stored under."
+            "description": "Display name. Defaults to the path. Shown in the client's menu; settings are stored under the path."
           },
           "Path": {
             "type": "string",
@@ -423,7 +425,15 @@
           },
           "Enabled": {
             "type": "boolean",
-            "description": "Whether this path syncs by default. A client may override it unless enforced."
+            "description": "Whether this path syncs by default. A client may override it unless enforced.\n\nFalse makes it opt-in: advertised but not synced until the player asks for it. Such a\npath is still walked server-side so that its files are attributed to it rather than to\nan enclosing catch-all, which would otherwise serve them to everyone regardless.\n"
+          },
+          "Optional": {
+            "type": "boolean",
+            "description": "Whether the player gets a working choice for a path that is on by default. Enabled=false\nis already a choice, so this is for the opposite case: installed unless declined.\n\nEnforced wins over it — a path the server pins is never a choice.\n"
+          },
+          "Retired": {
+            "type": "boolean",
+            "description": "The admin has removed this path, and it is advertised with an empty listing so clients\nuninstall what they were given. Not a choice, and not shown as one.\n\nIt has to be said explicitly rather than inferred from the empty listing, because a path\nthat is empty because the server is misconfigured looks exactly the same — and a client\nrefuses that one rather than deleting everything under it. This is the difference\nbetween \"the mod is gone\" and \"the server cannot find the mod\".\n\nA client removes only files it recorded installing under the path; anything the player\nput there is left alone.\n"
           },
           "Enforced": {
             "type": "boolean",
@@ -445,7 +455,9 @@
             "Enabled": true,
             "Enforced": false,
             "Silent": false,
-            "RestartRequired": true
+            "RestartRequired": true,
+            "Optional": false,
+            "Retired": false
           }
         ]
       },

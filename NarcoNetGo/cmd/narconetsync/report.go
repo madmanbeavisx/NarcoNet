@@ -82,6 +82,26 @@ func (r *reporter) describePlan(plan syncplan.Plan, deleteRemoved bool) {
 		r.list(skipped)
 	}
 
+	for _, path := range plan.Paths {
+		if !path.Uninstalling {
+			continue
+		}
+
+		reason := "switched off here"
+		if path.SyncPath.Retired {
+			reason = "removed from the server"
+		}
+
+		r.detailf("uninstalling %q (%s): %d file(s) to remove", path.SyncPath.Path, reason, len(path.Removed))
+
+		// Named, not counted. "I removed the mod and there are still files there" is the obvious
+		// next question, and the answer is that NarcoNet did not put them there.
+		if len(path.Kept) > 0 {
+			r.detailf("%d file(s) under it are not ours and stay:", len(path.Kept))
+			r.list(path.Kept)
+		}
+	}
+
 	downloads := plan.DownloadPaths()
 	deletions := plan.Deletions(deleteRemoved)
 	directories := plan.Directories()

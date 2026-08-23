@@ -20,6 +20,26 @@ syncPaths:
     silent: false
     restartRequired: true
 
+  # Opt-out: synced by default, but the player may untick it. Unticking uninstalls what NarcoNet
+  # put there and nothing else — the installed-files record is what makes that distinction.
+  - name: "Opt-out mod"
+    path: BepInEx/plugins/OptOut
+    enabled: true
+    optional: true
+    enforced: false
+    silent: false
+    restartRequired: false
+
+  # Opt-in: advertised so a player can switch it on, and synced to nobody until one does. Its files
+  # sit inside the BepInEx/plugins catch-all above, so this also pins that they are attributed here
+  # rather than served to everyone by that path.
+  - name: "Opt-in mod"
+    path: BepInEx/plugins/OptIn
+    enabled: false
+    enforced: false
+    silent: false
+    restartRequired: false
+
   # Nothing exists here on the server, so every local file under it looks like a removal. The
   # full-wipe guard is what stops the client obeying that.
   - name: "Configs"

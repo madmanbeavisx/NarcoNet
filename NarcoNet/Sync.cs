@@ -60,10 +60,19 @@ public static class Sync
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
     }
 
+    /// <summary>
+    ///     Local files the server does not have, per sync path.
+    ///
+    ///     <paramref name="uninstall"/> names the paths being taken out rather than kept in step —
+    ///     unticked by the player, or retired by the server. Their removals come from the
+    ///     installed-files record instead of from the server's listing, which for these paths is
+    ///     empty or absent by design.
+    /// </summary>
     public static SyncPathFileList GetRemovedFiles(
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
-        SyncPathModFiles remoteModFiles
+        SyncPathModFiles remoteModFiles,
+        UninstallSet? uninstall = null
     )
     {
         return syncPaths
@@ -74,11 +83,32 @@ public static class Sync
                     return new KeyValuePair<string, List<string>>(syncPath.Path, []);
                 }
 
+                if (uninstall != null && uninstall.Covers(syncPath.Path))
+                {
+                    // Everything under the path looks removable once the server stops being asked
+                    // about it, and most of it may be the player's. Only what the record vouches
+                    // for is ours to delete.
+                    return new KeyValuePair<string, List<string>>(
+                        syncPath.Path,
+                        localPathFiles.Keys.Where(file => uninstall.Owns(syncPath.Path, file)).ToList());
+                }
+
                 IEnumerable<string> query = localPathFiles.Keys.Except(remoteModFiles[syncPath.Path].Keys, StringComparer.OrdinalIgnoreCase);
 
                 return new KeyValuePair<string, List<string>>(syncPath.Path, query.ToList());
             })
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
+    }
+
+    /// <summary>
+    ///     The sync paths being uninstalled this run, and the record that says which of their files
+    ///     are NarcoNet's to remove.
+    /// </summary>
+    public sealed class UninstallSet(HashSet<string> paths, Func<string, string, bool> owns)
+    {
+        public bool Covers(string syncPath) => paths.Contains(syncPath);
+
+        public bool Owns(string syncPath, string file) => owns(syncPath, file);
     }
 
     /// <summary>
@@ -93,7 +123,8 @@ public static class Sync
         List<SyncPath> syncPaths,
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathFileList removedFiles
+        SyncPathFileList removedFiles,
+        UninstallSet? uninstall = null
     )
     {
         var wipes = new Dictionary<string, int>();
@@ -101,6 +132,14 @@ public static class Sync
         foreach (SyncPath syncPath in syncPaths)
         {
             if (!removedFiles.TryGetValue(syncPath.Path, out List<string>? removals) || removals.Count == 0)
+            {
+                continue;
+            }
+
+            // A path being uninstalled is empty server-side on purpose, which is exactly what this
+            // guard exists to refuse — so it has to be told apart. The record already limited these
+            // removals to files NarcoNet installed, which is a stronger guarantee than the guard's.
+            if (uninstall != null && uninstall.Covers(syncPath.Path))
             {
                 continue;
             }
@@ -261,12 +300,13 @@ public static class Sync
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
         out SyncPathFileList removedFiles,
-        out SyncPathFileList createdDirectories
+        out SyncPathFileList createdDirectories,
+        UninstallSet? uninstall = null
     )
     {
         addedFiles = GetAddedFiles(syncPaths, localModFiles, remoteModFiles);
         updatedFiles = GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles);
-        removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles);
+        removedFiles = GetRemovedFiles(syncPaths, localModFiles, remoteModFiles, uninstall);
         createdDirectories = GetCreatedDirectories(basePath, syncPaths, localModFiles, remoteModFiles);
     }
 

@@ -143,10 +143,12 @@ public class ClientConfigService : IClientConfigService
         Dictionary<string, bool> carried =
             ToggleBinding.CarryOver(config, syncPaths, NarcoPlugin.Logger.LogInfo);
 
+        string gameRoot = Directory.GetCurrentDirectory();
+
         var syncPathToggles = syncPaths
             .Select(syncPath => new KeyValuePair<string, ConfigEntry<bool>>(
                 syncPath.Path,
-                ToggleBinding.Bind(config, syncPath, carried)))
+                ToggleBinding.Bind(config, syncPath, carried, ToggleBinding.InstalledLocally(gameRoot, syncPath))))
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
 
         // Assign all fields only after everything succeeds

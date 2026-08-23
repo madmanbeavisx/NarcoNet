@@ -107,8 +107,11 @@ public class ConfigServiceOwnFilesTests : IDisposable
     }
 
     [Fact]
-    public async Task Nothing_Is_Added_When_A_Disabled_Sync_Path_Is_All_That_Covers_It()
+    public async Task A_Disabled_Sync_Path_Covering_It_Is_Enough()
     {
+        // A disabled path used to be dropped before any client saw it, so nothing it covered could
+        // ever be pushed. It is advertised now so a player can switch it on, and the dump changes on
+        // every hash computation — one player ticking this would re-download it forever.
         List<string> exclusions = await LoadAsync("""
                                                   syncPaths:
                                                     - path: SPT_Runtime/user/mods
@@ -116,7 +119,7 @@ public class ConfigServiceOwnFilesTests : IDisposable
                                                   exclusions: []
                                                   """);
 
-        Assert.Empty(exclusions);
+        Assert.Contains(exclusions, e => e.Contains("NarcoNet-Server", StringComparison.Ordinal));
     }
 
     [Fact]

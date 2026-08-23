@@ -32,6 +32,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private static readonly string PendingManifestPath = Path.Combine(NarcoNetDir, "PendingUpdates.json");
     private static readonly string LocalHashesPath = Path.Combine(NarcoNetDir, "LocalHashes.json");
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
+    // Shared with the standalone client, which reads and writes the same file.
+    private static readonly string InstalledFilesPath = Path.Combine(NarcoNetDir, "InstalledFiles.json");
     public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(NarcoNetConstants.ProductName);
 
     // Services
@@ -50,6 +52,15 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private SyncPathModFiles _localModFiles = [];
     private SyncPathModFiles _remoteModFiles = [];
     private List<string> _localExclusions = [];
+
+    /// <summary>
+    ///     What NarcoNet installed here last time, which is the only thing that can tell one of the
+    ///     player's own mods from one NarcoNet put there. See <see cref="InstalledFiles"/>.
+    /// </summary>
+    private InstalledFiles _installed = new();
+
+    /// <summary>Sync paths being taken out this run: unticked by the player, or retired by the server.</summary>
+    private List<SyncPath> _uninstalling = [];
 
     /// <summary>
     ///     The server's exclusions for this session. Kept because a staged update records them, so it
@@ -121,11 +132,20 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _updatedFiles,
             _removedFiles,
             _createdDirectories,
-            _configService.EnabledSyncPaths,
+            ProcessedSyncPaths,
             _configService.DeleteRemovedFiles.Value
         );
 
     private List<SyncPath> EnabledSyncPaths => _configService.EnabledSyncPaths;
+
+    /// <summary>
+    ///     Everything this run's comparison spans: paths kept in step, plus paths on the way out.
+    ///
+    ///     A path being uninstalled contributes only removals, but it has to be in every list the
+    ///     apply phase walks or those removals are computed and then never carried out.
+    /// </summary>
+    private List<SyncPath> ProcessedSyncPaths =>
+        _uninstalling.Count == 0 ? EnabledSyncPaths : [.. EnabledSyncPaths, .. _uninstalling];
 
     private bool SilentMode =>
         _syncService.IsSilentMode(
@@ -133,7 +153,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _updatedFiles,
             _removedFiles,
             _createdDirectories,
-            _configService.EnabledSyncPaths,
+            ProcessedSyncPaths,
             _configService.DeleteRemovedFiles.Value,
             _configService.IsHeadless()
         );
@@ -144,12 +164,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _updatedFiles,
             _removedFiles,
             _createdDirectories,
-            _configService.EnabledSyncPaths,
+            ProcessedSyncPaths,
             _configService.DeleteRemovedFiles.Value
         );
 
     private List<string> Optional =>
-        _optional ??= EnabledSyncPaths
+        _optional ??= ProcessedSyncPaths
             .Where(syncPath => !syncPath.Enforced)
             .SelectMany(syncPath =>
                 _addedFiles[syncPath.Path]
@@ -163,7 +183,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             .ToList();
 
     private List<string> Required =>
-        _required ??= EnabledSyncPaths
+        _required ??= ProcessedSyncPaths
             .Where(syncPath => syncPath.Enforced)
             .SelectMany(syncPath =>
                 _addedFiles[syncPath.Path]
@@ -177,7 +197,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             .ToList();
 
     private List<string> NoRestart =>
-        _noRestart ??= EnabledSyncPaths
+        _noRestart ??= ProcessedSyncPaths
             .Where(syncPath => !syncPath.RestartRequired)
             .SelectMany(syncPath =>
                 _addedFiles[syncPath.Path]
@@ -265,6 +285,71 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
+    ///     Which sync paths are being taken out this run.
+    ///
+    ///     Two ways in. The server retired one, advertising it deliberately empty; or the player
+    ///     unticked one NarcoNet has synced before, so the server is no longer asked about it. A
+    ///     path NarcoNet has never synced is in neither list: there is nothing of ours under it, and
+    ///     a mod the player installed by hand is not ours to remove just because it is offered now.
+    /// </summary>
+    private List<SyncPath> ResolveUninstalling(List<SyncPath> syncPaths)
+    {
+        var enabled = new HashSet<string>(
+            EnabledSyncPaths.Select(sp => sp.Path), StringComparer.OrdinalIgnoreCase);
+
+        return syncPaths
+            .Where(sp => sp.Retired || (!enabled.Contains(sp.Path) && _installed.Knows(sp.Path)))
+            .ToList();
+    }
+
+    /// <summary>The uninstall set for this run, or null when nothing is being taken out.</summary>
+    private Sync.UninstallSet? UninstallSet()
+    {
+        if (_uninstalling.Count == 0)
+        {
+            return null;
+        }
+
+        return new Sync.UninstallSet(
+            new HashSet<string>(_uninstalling.Select(sp => sp.Path), StringComparer.OrdinalIgnoreCase),
+            _installed.Owns);
+    }
+
+    /// <summary>
+    ///     Bring the installed-files record in line with what this install now holds.
+    ///
+    ///     Called only once the sync has finished, so a run that failed partway leaves the previous
+    ///     record standing rather than claiming files it never installed.
+    /// </summary>
+    private void SaveInstalledRecord()
+    {
+        foreach (SyncPath syncPath in ProcessedSyncPaths)
+        {
+            bool uninstalled = _uninstalling.Any(sp =>
+                string.Equals(sp.Path, syncPath.Path, StringComparison.OrdinalIgnoreCase));
+
+            if (uninstalled)
+            {
+                // Only forget it once nothing of ours is left. A removal the deletion policy held
+                // back is still ours, and forgetting it would strand those files for good.
+                if (_configService.DeleteRemovedFiles.Value || syncPath.Enforced)
+                {
+                    _installed.Forget(syncPath.Path);
+                }
+
+                continue;
+            }
+
+            if (_remoteModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? files))
+            {
+                _installed.Set(syncPath.Path, files.Keys);
+            }
+        }
+
+        InstalledFiles.Save(InstalledFilesPath, _installed, Logger.LogWarning);
+    }
+
+    /// <summary>
     ///     Analyzes differences between local and remote files, then shows update UI or silently syncs
     /// </summary>
     private void AnalyzeModFiles(SyncPathModFiles localModFiles)
@@ -272,14 +357,22 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         _syncService.AnalyzeModFiles(
             localModFiles,
             _remoteModFiles,
-            EnabledSyncPaths,
+            ProcessedSyncPaths,
             out _addedFiles,
             out _updatedFiles,
             out _removedFiles,
-            out _createdDirectories
+            out _createdDirectories,
+            UninstallSet()
         );
 
-        if (UpdateCount <= 0) return;
+        if (UpdateCount <= 0)
+        {
+            // Nothing to do, but the record still has to be written. An install that upgraded to
+            // this version already in step would otherwise never get one, and every later untick
+            // would find nothing it was allowed to remove.
+            SaveInstalledRecord();
+            return;
+        }
         if (SilentMode)
         {
             Task.Run(() => SyncMods(_addedFiles, _updatedFiles, _createdDirectories, _removedFiles));
@@ -364,7 +457,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 directoriesToCreate,
                 effectiveRemovedFiles,
                 _remoteModFiles,
-                EnabledSyncPaths,
+                ProcessedSyncPaths,
                 _configService.DeleteRemovedFiles.Value,
                 PendingUpdatesDir,
                 progress,
@@ -376,6 +469,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             if (!_cts.IsCancellationRequested)
             {
+                // The downloads are done and the removals are either carried out or staged, so what
+                // the server offered is now what this install holds. A cancelled run deliberately
+                // skips this and keeps the previous record.
+                SaveInstalledRecord();
+
                 if (NoRestartMode)
                 {
                     // No restart-required files changed — updates were applied immediately.
@@ -445,12 +543,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     /// </summary>
     private PendingUpdateManifest BuildPendingManifest(SyncPathFileList effectiveRemovedFiles)
     {
-        List<string> directories = EnabledSyncPaths
+        List<string> directories = ProcessedSyncPaths
             .Where(sp => sp.RestartRequired)
             .SelectMany(sp => _createdDirectories.TryGetValue(sp.Path, out List<string>? dirs) ? dirs : [])
             .ToList();
 
-        List<string> removals = EnabledSyncPaths
+        List<string> removals = ProcessedSyncPaths
             .Where(sp => sp.RestartRequired && (_configService.DeleteRemovedFiles.Value || sp.Enforced))
             .SelectMany(sp => effectiveRemovedFiles.TryGetValue(sp.Path, out List<string>? files) ? files : [])
             .ToList();
@@ -1045,9 +1143,22 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             // Re-checked when removals are carried out, which can be a session after this comparison.
             _syncService.Exclusions = remoteExclusionRegex;
 
+            _installed = InstalledFiles.Load(InstalledFilesPath, Logger.LogWarning);
+            _uninstalling = ResolveUninstalling(syncPaths);
+
+            if (_uninstalling.Count > 0)
+            {
+                Logger.LogInfo(
+                    $"NarcoNet: uninstalling {_uninstalling.Count} sync path(s): "
+                    + string.Join(", ", _uninstalling.Select(sp => sp.Path)));
+            }
+
+            // The comparison spans both: paths kept in step, and paths on the way out.
+            List<SyncPath> processedSyncPaths = [.. EnabledSyncPaths, .. _uninstalling];
+
             Task<SyncPathModFiles> localModFilesTask = Sync.HashLocalFiles(
                 Directory.GetCurrentDirectory(),
-                EnabledSyncPaths,
+                processedSyncPaths,
                 remoteExclusionRegex,
                 localExclusionRegex
             );
@@ -1094,6 +1205,18 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
 
                 _remoteModFiles = remoteHashes;
+
+                // A path being uninstalled was never requested, so the server said nothing about
+                // it. An explicit empty listing is what the comparison expects; a missing key is
+                // what it throws on.
+                foreach (SyncPath syncPath in _uninstalling)
+                {
+                    if (!_remoteModFiles.ContainsKey(syncPath.Path))
+                    {
+                        _remoteModFiles[syncPath.Path] = new Dictionary<string, ModFile>(StringComparer.OrdinalIgnoreCase);
+                    }
+                }
+
                 WriteDiagDump("RemoteHashes_Raw.txt", _remoteModFiles, "Raw server response (before client-side filtering)");
                 FilterRemoteModFiles(remoteExclusionRegex, localExclusionRegex);
                 WriteDiagDump("RemoteHashes_Filtered.txt", _remoteModFiles, "After client-side FilterRemoteModFiles");

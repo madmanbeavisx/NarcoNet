@@ -24,6 +24,20 @@ public static class ToggleBinding
     /// <summary>The key a sync path's toggle is stored under.</summary>
     private static string KeyFor(SyncPath syncPath) => syncPath.Path.Replace("\\", "/");
 
+    /// <summary>
+    ///     Is this sync path already present on disk? Only consulted to seed an opt-in path's first
+    ///     default, so a mod the player installed by hand is not immediately offered for removal.
+    /// </summary>
+    public static bool InstalledLocally(string gameRoot, SyncPath syncPath)
+    {
+        if (!InstallPath.TryResolve(gameRoot, syncPath.Path, out string full))
+        {
+            return false;
+        }
+
+        return File.Exists(full) || (Directory.Exists(full) && Directory.EnumerateFileSystemEntries(full).Any());
+    }
+
     /// <summary>What that toggle used to be stored under.</summary>
     private static string LegacyKeyFor(SyncPath syncPath) => syncPath.Name.Replace("\\", "/");
 
@@ -126,34 +140,56 @@ public static class ToggleBinding
     ///     Bind one sync path's toggle.
     ///
     ///     Keyed by path, labelled with the admin's name: relabelling a mod changes what a player
-    ///     reads without touching what they chose. An enforced path is drawn as a line of text
-    ///     rather than a checkbox — a control that cannot be operated is worse than no control,
-    ///     because it invites a click that silently does nothing.
+    ///     reads without touching what they chose. A path the player has no say over is drawn as a
+    ///     line of text rather than a checkbox — a control that cannot be operated is worse than no
+    ///     control, because it invites a click that silently does nothing.
     /// </summary>
-    public static ConfigEntry<bool> Bind(ConfigFile config, SyncPath syncPath, Dictionary<string, bool> carried)
+    public static ConfigEntry<bool> Bind(
+        ConfigFile config, SyncPath syncPath, Dictionary<string, bool> carried, bool installedLocally)
     {
-        bool isChoice = !syncPath.Enforced;
-
         return config.Bind(
             Section,
             KeyFor(syncPath),
-            carried.TryGetValue(syncPath.Path, out bool value) ? value : syncPath.Enabled,
+            carried.TryGetValue(syncPath.Path, out bool value) ? value : DefaultFor(syncPath, installedLocally),
             new ConfigDescription(
-                $"Should the mod attempt to sync files from {KeyFor(syncPath)}",
+                DescriptionFor(syncPath),
                 null,
                 new ConfigurationManagerAttributes
                 {
                     DispName = syncPath.Name,
-                    ReadOnly = !isChoice,
-                    HideDefaultButton = !isChoice,
-                    CustomDrawer = isChoice ? null : EnforcedDrawer,
+                    ReadOnly = !syncPath.IsChoice,
+                    HideDefaultButton = !syncPath.IsChoice,
+                    CustomDrawer = syncPath.IsChoice ? null : PinnedDrawer,
                 }));
+    }
+
+    /// <summary>
+    ///     What the toggle starts at, the first time it is bound and never after.
+    ///
+    ///     An opt-in path the player already has is defaulted ON. The mod is installed either way,
+    ///     and starting it off would offer to remove something they never asked to lose — most
+    ///     likely a mod they installed by hand before the admin offered it.
+    /// </summary>
+    private static bool DefaultFor(SyncPath syncPath, bool installedLocally) =>
+        syncPath.Enabled || installedLocally;
+
+    private static string DescriptionFor(SyncPath syncPath)
+    {
+        if (!syncPath.IsChoice)
+        {
+            return $"Synced from {KeyFor(syncPath)}. The server pins this one; it is shown so you can see it.";
+        }
+
+        // Said plainly because the two halves are not symmetric: ticking installs, unticking only
+        // stops syncing. Nothing is deleted on the way out.
+        return $"Sync files from {KeyFor(syncPath)}. Untick to stop receiving them — files already "
+               + "installed are left where they are.";
     }
 
     /// <summary>
     ///     Drawn in place of the checkbox for a path the server pins. The mod's name is already in
     ///     the left-hand column, so repeating it here just reads as a stutter.
     /// </summary>
-    private static void EnforcedDrawer(ConfigEntryBase _) =>
+    private static void PinnedDrawer(ConfigEntryBase _) =>
         UnityEngine.GUILayout.Label("Enforced by the server — always synced.", UnityEngine.GUILayout.ExpandWidth(true));
 }

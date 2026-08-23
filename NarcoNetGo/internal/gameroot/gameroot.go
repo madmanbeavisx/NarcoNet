@@ -18,8 +18,13 @@ const (
 	PendingUpdateDir = "NarcoNet_Data/PendingUpdates"
 	PendingManifest  = "NarcoNet_Data/PendingUpdates.json"
 	LocalExclusions  = "NarcoNet_Data/Exclusions.json"
-	LauncherConfig   = "SPT_Runtime/user/Launcher/LauncherSettings.json"
-	GameExecutable   = "EscapeFromTarkov.exe"
+
+	// InstalledRecord is what the server held, per sync path, after the last successful sync. It is
+	// what licenses a removal for a path the server is no longer asked about — an unticked one, or
+	// one it has retired. Shared with the in-game client, which reads and writes the same file.
+	InstalledRecord = "NarcoNet_Data/InstalledFiles.json"
+	LauncherConfig  = "SPT_Runtime/user/Launcher/LauncherSettings.json"
+	GameExecutable  = "EscapeFromTarkov.exe"
 
 	// FikaHeadlessPlugin is what makes an install a raid host. A glob: the file is versioned.
 	FikaHeadlessPlugin = "BepInEx/plugins/Fika/Fika.Headless*"

@@ -37,6 +37,7 @@ var serverFiles = map[string]string{
 	"BepInEx/plugins/AlphaMod/data/nested.js": "nested",
 	"BepInEx/plugins/BetaMod.dll":             "beta v1",
 	"BepInEx/plugins/OptOut/Opt.dll":          "opt-out mod",
+	"BepInEx/plugins/OptIn/OptIn.dll":         "opt-in mod, nobody gets this by default",
 	"BepInEx/plugins/PlayerOnly/Client.dll":   "player-only mod",
 	"BepInEx/plugins/spt/SPT.Custom.dll":      "part of the install, not the mod list",
 	"BepInEx/plugins/noisy.log":               "should never sync",

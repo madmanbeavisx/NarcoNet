@@ -10,6 +10,7 @@ import (
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/fileset"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/installed"
 )
 
 // PathPlan is the work outstanding for one sync path.
@@ -41,6 +42,16 @@ type PathPlan struct {
 
 	// WipeRefused records that the guard dropped those removals.
 	WipeRefused bool
+
+	// Uninstalling marks a path being taken out rather than kept in step: the player unticked it,
+	// or the server retired it. Nothing is added or updated, and only files the installed-files
+	// record vouches for are removed.
+	Uninstalling bool
+
+	// Kept are files under an uninstalling path that the record does not vouch for, so they are the
+	// player's own and stay. Reported, because "I unticked it and some files are still there" needs
+	// an answer.
+	Kept []string
 }
 
 // Changes is how many actions this path contributes, after the caller's deletion policy.
@@ -166,6 +177,25 @@ type Options struct {
 
 	// Protected are game-root-relative paths never to touch, such as the running executable.
 	Protected map[string]struct{}
+
+	// Uninstalling are sync paths to take out rather than keep in step, keyed by path.
+	Uninstalling map[string]struct{}
+
+	// Installed vouches for which files NarcoNet put where. Consulted only for an uninstalling
+	// path, where "the server does not list it" stops meaning "it should go" — the server is not
+	// being asked about that path at all, so everything under it looks removable and most of it may
+	// be the player's.
+	Installed *installed.Record
+}
+
+func (o Options) isUninstalling(syncPath string) bool {
+	if o.Uninstalling == nil {
+		return false
+	}
+
+	_, uninstalling := o.Uninstalling[syncPath]
+
+	return uninstalling
 }
 
 func (o Options) isProtected(relativePath string) bool {
@@ -197,6 +227,10 @@ func buildPath(syncPath api.SyncPath, local, remote *fileset.ByPath, options Opt
 	}
 
 	plan := PathPlan{SyncPath: syncPath, Hashes: map[string]string{}}
+
+	if options.isUninstalling(syncPath.Path) {
+		return buildUninstall(plan, localFiles, options)
+	}
 
 	for _, entry := range remoteFiles.Entries() {
 		if entry.File.Directory {
@@ -237,6 +271,30 @@ func buildPath(syncPath api.SyncPath, local, remote *fileset.ByPath, options Opt
 	}
 
 	applyFullWipeGuard(&plan, localFiles, remoteFiles, options.AllowFullPathWipes)
+
+	return plan
+}
+
+// buildUninstall works out what to take out of a path that is being removed rather than kept in
+// step — unticked by the player, or retired by the server.
+//
+// The full-wipe guard does not apply here, and must not: an empty listing is exactly what this case
+// looks like, and the guard exists to refuse that when it means the server has lost its files. The
+// record is what tells the two apart, and it is also what keeps the player's own mods: a file
+// NarcoNet never installed is not NarcoNet's to delete, however it got there.
+func buildUninstall(plan PathPlan, localFiles *fileset.Set, options Options) PathPlan {
+	plan.Uninstalling = true
+
+	for _, entry := range localFiles.Entries() {
+		switch {
+		case options.isProtected(entry.Path):
+			plan.Skipped = append(plan.Skipped, entry.Path)
+		case options.Installed.Owns(plan.SyncPath.Path, entry.Path):
+			plan.Removed = append(plan.Removed, entry.Path)
+		default:
+			plan.Kept = append(plan.Kept, entry.Path)
+		}
+	}
 
 	return plan
 }

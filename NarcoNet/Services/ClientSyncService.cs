@@ -82,9 +82,11 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         List<SyncPath> enabledSyncPaths,
         SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles,
-        SyncPathFileList removedFiles)
+        SyncPathFileList removedFiles,
+        Sync.UninstallSet? uninstall)
     {
-        Dictionary<string, int> wipes = Sync.FindFullWipes(enabledSyncPaths, localModFiles, remoteModFiles, removedFiles);
+        Dictionary<string, int> wipes =
+            Sync.FindFullWipes(enabledSyncPaths, localModFiles, remoteModFiles, removedFiles, uninstall);
         if (wipes.Count == 0)
         {
             return;
@@ -119,7 +121,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
         out SyncPathFileList removedFiles,
-        out SyncPathFileList createdDirectories)
+        out SyncPathFileList createdDirectories,
+        Sync.UninstallSet? uninstall = null)
     {
 #if NARCONET_DEBUG_LOGGING
         logger.LogDebug($"AnalyzeModFiles: Comparing {localModFiles.Count} local sync paths with {remoteModFiles.Count} remote sync paths");
@@ -132,10 +135,11 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
             out addedFiles,
             out updatedFiles,
             out removedFiles,
-            out createdDirectories
+            out createdDirectories,
+            uninstall
         );
 
-        GuardAgainstFullWipes(enabledSyncPaths, localModFiles, remoteModFiles, removedFiles);
+        GuardAgainstFullWipes(enabledSyncPaths, localModFiles, remoteModFiles, removedFiles, uninstall);
 
         int addedCount = addedFiles.SelectMany(path => path.Value).Count();
         int updatedCount = updatedFiles.SelectMany(path => path.Value).Count();

@@ -49,12 +49,19 @@ type Hasher struct {
 	OnFile func(relativePath string)
 }
 
-// HashLocal hashes every file under the given sync paths.
+// HashLocal walks every sync path and hashes the active ones.
 //
 // A file covered by two overlapping paths is attributed to the first one, as in the C#. The server
-// orders paths longest-first, so the more specific wins.
+// orders paths longest-first, so the more specific wins — and this must be handed that same order,
+// or the two ends disagree about which path a file belongs to.
+//
+// isActive says which paths the caller actually wants back; nil means all of them. An inactive path
+// is still walked, and still claims its files. Skipping it outright would leave them unclaimed for
+// the catch-all above to pick up, and then a mod the player installed by hand under an opt-in path
+// looks like a file the catch-all holds and the server does not — which reads as a removal. The
+// server walks inactive paths for exactly this reason; the client has to agree with it.
 func (h *Hasher) HashLocal(
-	ctx context.Context, syncPaths []api.SyncPath, exclusions Exclusions,
+	ctx context.Context, syncPaths []api.SyncPath, exclusions Exclusions, isActive func(api.SyncPath) bool,
 ) (*fileset.ByPath, error) {
 	results := fileset.NewByPath()
 	seen := make(map[string]struct{})
@@ -76,6 +83,12 @@ func (h *Hasher) HashLocal(
 
 			seen[key] = struct{}{}
 			fresh = append(fresh, absolute)
+		}
+
+		// Claimed above, and that is all an inactive path is here for. Hashing is the expensive
+		// half and there is nobody to give the result to.
+		if isActive != nil && !isActive(syncPath) {
+			continue
 		}
 
 		files, err := h.hashAll(ctx, fresh)

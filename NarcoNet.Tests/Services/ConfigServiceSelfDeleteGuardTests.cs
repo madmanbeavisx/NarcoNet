@@ -139,8 +139,11 @@ public class ConfigServiceSelfDeleteGuardTests : IDisposable
     }
 
     [Fact]
-    public async Task A_Disabled_Sync_Path_Is_Not_A_Hazard()
+    public async Task A_Disabled_Sync_Path_Is_Still_A_Hazard()
     {
+        // It used not to be, because a disabled path was dropped before it reached any client. Now
+        // it is advertised so a player can switch it on — and the moment one does, a server holding
+        // no copy of the plugin is telling them to delete their NarcoNet.
         string syncPaths = """
                              - name: "Plugins"
                                path: BepInEx/plugins
@@ -149,7 +152,7 @@ public class ConfigServiceSelfDeleteGuardTests : IDisposable
 
         NarcoNetConfig config = await LoadAsync(Config("  - '**/*.log'", syncPaths));
 
-        Assert.False(Protects(config));
+        Assert.True(Protects(config));
     }
 
     [Fact]

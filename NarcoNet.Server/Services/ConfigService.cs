@@ -83,7 +83,12 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                                # Server-side mods
                                                - name: "(Optional) Server mods"
                                                  path: SPT_Runtime/user/mods
-                                                 enabled: false           # Set to true to sync this path
+                                                 # false = OPT-IN: offered to players, unticked, in the F12 menu. It is
+                                                 # still advertised, so a player can switch it on for themselves; set it
+                                                 # to true to sync it to everyone by default. To withhold a path from
+                                                 # players entirely, comment it out rather than disabling it.
+                                                 enabled: false
+                                                 optional: false          # If true, on by default but the player may untick it
                                                  enforced: false          # If true, client cannot opt out via local exclusions
                                                  silent: false            # If true, updates without showing UI
                                                  restartRequired: false   # If true, prompts client to restart after update
@@ -414,15 +419,20 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
 
-        var syncPaths = new List<SyncPath>();
+        WarnAboutContradictoryChoices(rawSyncPaths);
 
-        // Only add enabled or enforced sync paths
-        var filteredPaths = rawSyncPaths.Where(sp => sp.Enabled || sp.Enforced).ToList();
+        // Every configured path is served, including one that is off by default. Dropping those here
+        // is what made opt-in impossible: a client was never told the path existed, so it had nothing
+        // to switch on — and the walk never attributed the files to it, so an enclosing catch-all
+        // picked them up and served them to everyone anyway.
+        //
+        // A path the admin has deleted, advertised once more as empty so clients uninstall it.
+        // Joins the ordinary list and the sort: a retired path must still out-rank the catch-all
+        // that encloses it, or the catch-all claims its slot and nothing is ever retired.
+        List<SyncPath> tombstones = ResolveTombstones(modPath, rawSyncPaths);
 
-        syncPaths.AddRange(filteredPaths);
-
-        // Sort by path length descending
-        syncPaths = syncPaths.OrderByDescending(sp => sp.Path.Length).ToList();
+        // Sorted longest-first, so a more specific path claims its files before the catch-all above it.
+        var syncPaths = rawSyncPaths.Concat(tombstones).OrderByDescending(sp => sp.Path.Length).ToList();
 
         return new NarcoNetConfig
         {
@@ -432,6 +442,78 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             ToDiskPath = paths.ToDisk,
             SelfUpdatePath = ResolveSelfUpdatePath(exclusions),
         };
+    }
+
+    /// <summary>
+    ///     Read the served-paths record, work out what has been retired since, and write it back.
+    ///
+    ///     Every failure here returns no tombstones. That direction is deliberate: a missing or
+    ///     corrupt record must only ever cost a removal, never cause one. Losing the file degrades
+    ///     this to the behaviour NarcoNet had before retirement existed, which is a mod that lingers
+    ///     on clients — annoying, and nothing worse.
+    /// </summary>
+    private List<SyncPath> ResolveTombstones(string modPath, List<SyncPath> configured)
+    {
+        string recordPath = Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName, ServedPaths.FileName);
+
+        try
+        {
+            List<ServedPath> previous = [];
+            if (File.Exists(recordPath))
+            {
+                previous = JsonSerializer.Deserialize<List<ServedPath>>(File.ReadAllText(recordPath)) ?? [];
+            }
+
+            (List<SyncPath> tombstones, List<ServedPath> record) = ServedPaths.Resolve(
+                previous,
+                configured,
+                path => PathExists(paths.ResolveFullPath(path)),
+                DateTime.UtcNow);
+
+            Directory.CreateDirectory(Path.GetDirectoryName(recordPath)!);
+            File.WriteAllText(recordPath, JsonSerializer.Serialize(record, RecordOptions));
+            CreatedFileAccess.Apply(recordPath, logger);
+
+            if (tombstones.Count > 0)
+            {
+                logger.LogInformation(
+                    "NarcoNet: {Count} retired sync path(s) still advertised so clients can uninstall them: {Paths}. "
+                    + "They stop being advertised {Days} days after they were last configured.",
+                    tombstones.Count, string.Join(", ", tombstones.Select(sp => sp.Path)),
+                    ServedPaths.RetentionPeriod.TotalDays);
+            }
+
+            return tombstones;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            logger.LogWarning(
+                "NarcoNet: could not process {File} ({Reason}). A mod removed from the config will linger on "
+                + "clients until this works again — nothing will be deleted because of it.",
+                ServedPaths.FileName, e.Message);
+            return [];
+        }
+    }
+
+    private static bool PathExists(string fullPath) => File.Exists(fullPath) || Directory.Exists(fullPath);
+
+    /// <summary>Indented: an admin may want to read or clear this by hand.</summary>
+    private static readonly JsonSerializerOptions RecordOptions = new() { WriteIndented = true };
+
+    /// <summary>
+    ///     'optional' asks for a player-facing checkbox; 'enforced' says the player gets no say.
+    ///     Enforcement wins, so the checkbox never appears — say why rather than leaving the admin
+    ///     to wonder. Advisory: the pair is contradictory, not dangerous.
+    /// </summary>
+    private void WarnAboutContradictoryChoices(List<SyncPath> syncPaths)
+    {
+        foreach (SyncPath syncPath in syncPaths.Where(sp => sp.Optional && sp.Enforced))
+        {
+            logger.LogWarning(
+                "NarcoNet: sync path '{Name}' sets both 'optional' and 'enforced'. Enforced wins — it is shown "
+                + "in the client's menu as always-synced, with no checkbox.",
+                syncPath.Name);
+        }
     }
 
     /// <summary>
@@ -820,13 +902,25 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                         };
                     }
 
+                    var optionalValue = false;
+                    if (dict.TryGetValue("optional", out object? opt))
+                    {
+                        optionalValue = opt switch
+                        {
+                            bool b => b,
+                            string s2 => bool.Parse(s2),
+                            _ => false
+                        };
+                    }
+
                     return (new SyncPath(
                         Path: path!,
                         Name: dict.TryGetValue("name", out object? n) ? n.ToString() ?? path! : path!,
                         Enabled: enabledValue,
                         Enforced: enforcedValue,
                         Silent: silentValue,
-                        RestartRequired: restartValue
+                        RestartRequired: restartValue,
+                        Optional: optionalValue
                     ), ReadScopedExclusions(dict, path!));
                 }
             default:
@@ -940,7 +1034,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                                 Enabled: obj["enabled"]?.GetValue<bool>() ?? true,
                                 Enforced: obj["enforced"]?.GetValue<bool>() ?? false,
                                 Silent: obj["silent"]?.GetValue<bool>() ?? false,
-                                RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true
+                                RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true,
+                                Optional: obj["optional"]?.GetValue<bool>() ?? false
                             ));
 
                             foreach (JsonNode? exclusion in obj["exclusions"]?.AsArray() ?? [])
@@ -1098,7 +1193,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         Dictionary<string, ProfileOverride> profiles)
     {
         // Nothing to protect against unless a sync path actually covers the folder.
-        if (!syncPaths.Any(sp => (sp.Enabled || sp.Enforced) && Covers(sp.Path, PluginDirPath)))
+        if (!syncPaths.Any(sp => Covers(sp.Path, PluginDirPath)))
         {
             return;
         }
@@ -1157,7 +1252,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         // Exclusions are config values, so they are written the way the config writes them.
         string modDir = paths.ToCanonical(PathHelper.ToUnixPath(relative)).TrimEnd('/');
 
-        if (!syncPaths.Any(sp => (sp.Enabled || sp.Enforced) && Covers(sp.Path, modDir)))
+        if (!syncPaths.Any(sp => Covers(sp.Path, modDir)))
         {
             return;
         }

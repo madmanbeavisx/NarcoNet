@@ -36,7 +36,8 @@ public interface IClientSyncService
         out SyncPathFileList addedFiles,
         out SyncPathFileList updatedFiles,
         out SyncPathFileList removedFiles,
-        out SyncPathFileList createdDirectories);
+        out SyncPathFileList createdDirectories,
+        Sync.UninstallSet? uninstall = null);
 
     /// <summary>
     ///     Downloads and synchronizes modified files.

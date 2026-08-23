@@ -252,7 +252,6 @@ public class SyncService
 
             // Compute the union of what is already cached and what was asked for, so a client with a
             // different set of enabled paths extends the entry instead of invalidating it.
-            List<SyncPath> toCompute = syncPaths;
             HashSet<string> covered = requested;
 
             lock (_hashCache)
@@ -263,14 +262,14 @@ public class SyncService
                 if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? existing) && !IsStale(existing))
                 {
                     covered = [.. requested, .. existing.CoveredPaths];
-                    toCompute = profile.SyncPaths
-                        .Where(sp => covered.Contains(PathHelper.ToUnixPath(sp.Path)))
-                        .ToList();
                 }
             }
 
-            Dictionary<string, Dictionary<string, ModFile>> result =
-                await ComputeHashesAsync(toCompute, profile.CompiledExclusions, cancellationToken);
+            Dictionary<string, Dictionary<string, ModFile>> result = await ComputeHashesAsync(
+                profile.SyncPaths,
+                sp => covered.Contains(PathHelper.ToUnixPath(sp.Path)),
+                profile.CompiledExclusions,
+                cancellationToken);
 
             lock (_hashCache)
             {
@@ -326,8 +325,21 @@ public class SyncService
         return filtered;
     }
 
+    /// <summary>
+    ///     Walk every sync path, hash and return only the active ones.
+    ///
+    ///     The distinction matters because of ownership. A file is attributed to the first — and so,
+    ///     given the longest-first ordering, the most specific — sync path that claims it. Skipping
+    ///     an inactive path entirely would leave its files unclaimed, and the catch-all above it
+    ///     would pick them up and serve them to everyone. That is precisely what an opt-in path must
+    ///     not do: the whole point is that its files reach nobody until they are asked for.
+    ///
+    ///     So an inactive path is walked and claims its files, and is then neither hashed nor
+    ///     returned. Walking is cheap; hashing is the expensive half and is skipped.
+    /// </summary>
     private async Task<Dictionary<string, Dictionary<string, ModFile>>> ComputeHashesAsync(
         List<SyncPath> syncPaths,
+        Func<SyncPath, bool> isActive,
         List<Regex> exclusions,
         CancellationToken cancellationToken)
     {
@@ -342,11 +354,38 @@ public class SyncService
 
         foreach (SyncPath syncPath in syncPaths)
         {
+            // A retired path is advertised precisely so it can be empty — that empty listing is the
+            // instruction to uninstall. Walking it would log "does not exist" for something whose
+            // absence is the point, and there is nothing there to find.
+            if (syncPath.Retired)
+            {
+                if (isActive(syncPath))
+                {
+                    result[PathHelper.ToUnixPath(syncPath.Path)] = [];
+                }
+
+                continue;
+            }
+
             string fullPath = _paths.ResolveFullPath(syncPath.Path);
             List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, exclusions);
 #if NARCONET_DEBUG_LOGGING
             _logger.LogDebug($"  {syncPath.Path}: Found {files.Count} files");
 #endif
+            bool active = isActive(syncPath);
+
+            if (!active)
+            {
+                // Claim and move on. Sequential rather than parallel: there is no I/O left to
+                // overlap once the walk itself is done.
+                foreach (string file in files)
+                {
+                    processedFiles.TryAdd(_paths.ToCanonical(Path.GetRelativePath(baseDir, file)), 0);
+                }
+
+                continue;
+            }
+
             ConcurrentDictionary<string, ModFile> filesResult = new();
 
             // Process files in parallel

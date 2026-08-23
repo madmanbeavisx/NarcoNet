@@ -311,17 +311,42 @@ components:
     SyncPath:
       type: object
       description: One directory (or single file) the server keeps in sync with its clients.
-      required: [Name, Path, Enabled, Enforced, Silent, RestartRequired]
+      required: [Name, Path, Enabled, Enforced, Silent, RestartRequired, Optional, Retired]
       properties:
         Name:
           type: string
-          description: Display name. Defaults to the path. This is the key client settings are stored under.
+          description: Display name. Defaults to the path. Shown in the client's menu; settings are stored under the path.
         Path:
           type: string
           description: Game-root-relative, forward slashes. May name a single file rather than a directory.
         Enabled:
           type: boolean
-          description: Whether this path syncs by default. A client may override it unless enforced.
+          description: |
+            Whether this path syncs by default. A client may override it unless enforced.
+
+            False makes it opt-in: advertised but not synced until the player asks for it. Such a
+            path is still walked server-side so that its files are attributed to it rather than to
+            an enclosing catch-all, which would otherwise serve them to everyone regardless.
+        Optional:
+          type: boolean
+          description: |
+            Whether the player gets a working choice for a path that is on by default. Enabled=false
+            is already a choice, so this is for the opposite case: installed unless declined.
+
+            Enforced wins over it — a path the server pins is never a choice.
+        Retired:
+          type: boolean
+          description: |
+            The admin has removed this path, and it is advertised with an empty listing so clients
+            uninstall what they were given. Not a choice, and not shown as one.
+
+            It has to be said explicitly rather than inferred from the empty listing, because a path
+            that is empty because the server is misconfigured looks exactly the same — and a client
+            refuses that one rather than deleting everything under it. This is the difference
+            between "the mod is gone" and "the server cannot find the mod".
+
+            A client removes only files it recorded installing under the path; anything the player
+            put there is left alone.
         Enforced:
           type: boolean
           description: When true the client cannot opt out, and local exclusions do not apply to it.
@@ -340,6 +365,8 @@ components:
           Enforced: false
           Silent: false
           RestartRequired: true
+          Optional: false
+          Retired: false
 
     ModFile:
       type: object

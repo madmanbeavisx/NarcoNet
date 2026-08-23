@@ -15,6 +15,7 @@ import (
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/glob"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/hashing"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/installed"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/syncplan"
 )
 
@@ -134,6 +135,14 @@ func run(ctx context.Context, options Options) error {
 	}
 
 	enabled := enabledPaths(syncPaths, settings)
+
+	if skipped := optInNotTaken(syncPaths, enabled); len(skipped) > 0 {
+		out.warnf(
+			"%d opt-in sync path(s) are not switched on here, so they will not sync: %s. "+
+				"On a raid host, add them to its profile on the server — there is no F12 menu to tick.",
+			len(skipped), strings.Join(skipped, ", "))
+	}
+
 	if len(enabled) == 0 {
 		out.heading("Nothing to sync: every sync path is switched off.")
 		return nil
@@ -164,14 +173,47 @@ func run(ctx context.Context, options Options) error {
 		out.detailf("cleared %d leftover %s file(s)", swept, gameroot.OldExtension)
 	}
 
+	// What NarcoNet put here last time. It is the only thing that can tell one of the player's own
+	// mods from one NarcoNet installed, which is the question every uninstall turns on.
+	recordPath := install.Path(gameroot.InstalledRecord)
+
+	record, err := installed.Load(recordPath)
+	if err != nil {
+		// Empty vouches for nothing, so nothing gets removed on its say-so. Losing it costs a
+		// cleanup; misreading it would cost the player their files.
+		out.warnf("%v — nothing will be uninstalled this run", err)
+	}
+
+	uninstalling := pathsToUninstall(syncPaths, enabled, record)
+	if len(uninstalling) > 0 {
+		out.detailf("%d sync path(s) to uninstall: %s", len(uninstalling), strings.Join(pathStrings(uninstalling), ", "))
+	}
+
+	// The comparison spans both: paths kept in step, and paths on the way out.
+	covered := pathSet(append(append([]api.SyncPath{}, enabled...), uninstalling...))
+
 	hasher := &hashing.Hasher{GameRoot: install.Root, Concurrency: options.Concurrency}
 
-	local, err := hasher.HashLocal(ctx, enabled, exclusions)
+	// Every advertised path is walked, in the order the server sent them, so that ownership is
+	// decided the same way at both ends. Only the covered ones come back.
+	local, err := hasher.HashLocal(ctx, syncPaths, exclusions, func(syncPath api.SyncPath) bool {
+		_, active := covered[syncPath.Path]
+
+		return active
+	})
 	if err != nil {
 		return fmt.Errorf("hashing the install: %w", err)
 	}
 
-	out.detailf("hashed %d local file(s) across %d sync path(s)", local.Total(), len(enabled))
+	out.detailf("hashed %d local file(s) across %d sync path(s)", local.Total(), len(covered))
+
+	// Preserves the server's longest-first order, which is what decides ownership.
+	compared := make([]api.SyncPath, 0, len(covered))
+	for _, syncPath := range syncPaths {
+		if _, active := covered[syncPath.Path]; active {
+			compared = append(compared, syncPath)
+		}
+	}
 
 	remoteHashes, err := narconet.Hashes(ctx, pathStrings(enabled))
 	if err != nil {
@@ -181,10 +223,12 @@ func run(ctx context.Context, options Options) error {
 	remote := filterRemote(fileset.FromRemote(remoteHashes), enabled, exclusions)
 	out.detailf("the server lists %d file(s)", remote.Total())
 
-	plan := syncplan.Build(enabled, local, remote, syncplan.Options{
+	plan := syncplan.Build(compared, local, remote, syncplan.Options{
 		GameRoot:           install.Root,
 		AllowFullPathWipes: allowWipes,
 		Protected:          protected,
+		Uninstalling:       pathSet(uninstalling),
+		Installed:          record,
 	})
 
 	out.describePlan(plan, deleteRemoved)
@@ -208,7 +252,83 @@ func run(ctx context.Context, options Options) error {
 
 	out.describeResult(result)
 
+	// Written only once the work is done, so a run that failed partway leaves the previous record
+	// standing rather than claiming files it never installed.
+	updateInstalledRecord(record, plan, remote, deleteRemoved)
+	if err := installed.Save(recordPath, record); err != nil {
+		out.warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
+	}
+
 	return nil
+}
+
+// pathsToUninstall lists the sync paths whose files should come out rather than be kept in step.
+//
+// Two ways in. The player unticked a path NarcoNet has synced before, so it is no longer asked
+// about; or the server retired one, advertising it deliberately empty. A path NarcoNet has never
+// synced is in neither list — there is nothing of ours under it, and a mod the player installed by
+// hand is not ours to remove just because the admin never offered it.
+func pathsToUninstall(syncPaths, enabled []api.SyncPath, record *installed.Record) []api.SyncPath {
+	active := pathSet(enabled)
+
+	var uninstalling []api.SyncPath
+
+	for _, syncPath := range syncPaths {
+		_, isActive := active[syncPath.Path]
+
+		switch {
+		case syncPath.Retired:
+			uninstalling = append(uninstalling, syncPath)
+		case !isActive && record.Knows(syncPath.Path):
+			uninstalling = append(uninstalling, syncPath)
+		}
+	}
+
+	return uninstalling
+}
+
+// updateInstalledRecord brings the record in line with what the install now holds.
+func updateInstalledRecord(
+	record *installed.Record, plan syncplan.Plan, remote *fileset.ByPath, deleteRemoved bool,
+) {
+	for _, path := range plan.Paths {
+		if path.Uninstalling {
+			// Only forget a path once nothing of ours is left under it. A removal the deletion
+			// policy held back is still ours, and forgetting it would strand those files forever.
+			if deleteRemoved || path.SyncPath.Enforced {
+				record.Forget(path.SyncPath.Path)
+			}
+
+			continue
+		}
+
+		// A refused wipe means the listing was not believable, so it must not become the record.
+		if path.WipeRefused {
+			continue
+		}
+
+		files, listed := remote.Get(path.SyncPath.Path)
+		if !listed {
+			continue
+		}
+
+		names := make([]string, 0, files.Len())
+		for _, entry := range files.Entries() {
+			names = append(names, entry.Path)
+		}
+
+		record.Set(path.SyncPath.Path, names)
+	}
+}
+
+// pathSet keys sync paths for membership tests.
+func pathSet(syncPaths []api.SyncPath) map[string]struct{} {
+	set := make(map[string]struct{}, len(syncPaths))
+	for _, syncPath := range syncPaths {
+		set[syncPath.Path] = struct{}{}
+	}
+
+	return set
 }
 
 // resolveOwner works out who created files should belong to.
@@ -281,6 +401,28 @@ func enabledPaths(syncPaths []api.SyncPath, settings gameroot.ClientSettings) []
 	}
 
 	return enabled
+}
+
+// optInNotTaken lists paths the server offers but does not switch on, which nobody here has switched
+// on either. A headless has no F12 menu, so on one of those this is every opt-in path the admin
+// configured — worth naming, because otherwise the mod simply never appears and nothing says why.
+func optInNotTaken(syncPaths, enabled []api.SyncPath) []string {
+	taken := make(map[string]struct{}, len(enabled))
+	for _, syncPath := range enabled {
+		taken[syncPath.Path] = struct{}{}
+	}
+
+	var skipped []string
+
+	for _, syncPath := range syncPaths {
+		if _, ok := taken[syncPath.Path]; ok || syncPath.Enabled {
+			continue
+		}
+
+		skipped = append(skipped, syncPath.Path)
+	}
+
+	return skipped
 }
 
 // validateSyncPaths refuses a list holding a path that is not inside the install. The in-game client

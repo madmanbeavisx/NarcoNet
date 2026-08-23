@@ -238,6 +238,8 @@ public class NarcoNetHttpListener(
                 syncPath.Name,
                 PathHelper.ToUnixPath(syncPath.Path),
                 syncPath.Enabled,
+                syncPath.Optional,
+                syncPath.Retired,
                 syncPath.Enforced,
                 syncPath.Silent,
                 syncPath.RestartRequired))

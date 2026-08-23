@@ -35,18 +35,17 @@ func TestTooOldForServer(t *testing.T) {
 		tooOld  bool
 		why     string
 	}{
-		{"1.1.0", true, "below the floor"},
-		{"0.9.9", true, "well below the floor"},
-		{"1.1", true, "a two-part version below the floor"},
-		{"1.2.0", false, "exactly the floor"},
-		{"1.2", false, "the floor written with two parts is the same release, not an older one"},
-		{"1.2.0.0", false, "a four-part spelling of the floor is the same release"},
-		{"1.2.1", false, "above the floor"},
-		{"1.4.4", false, "current"},
+		{"1.4.4", true, "below the floor"},
+		{"1.2.0", true, "well below the floor"},
+		{"1.4", true, "a two-part version below the floor"},
+		{"1.5.0", false, "exactly the floor"},
+		{"1.5", false, "the floor written with two parts is the same release, not an older one"},
+		{"1.5.0.0", false, "a four-part spelling of the floor is the same release"},
+		{"1.5.1", false, "above the floor"},
 		{"2.0.0", false, "a future major"},
 		{"", false, "a client that says nothing is not evidence of being old"},
 		{"not-a-version", false, "unparseable is not evidence either"},
-		{"1.2.0-rc1", false, "a pre-release suffix says nothing about ordering here"},
+		{"1.5.0-rc1", false, "a pre-release suffix says nothing about ordering here"},
 	}
 
 	for _, testCase := range cases {

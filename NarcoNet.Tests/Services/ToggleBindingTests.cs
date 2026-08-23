@@ -58,7 +58,7 @@ public class ToggleBindingTests : IDisposable
         SyncPath renamed = Named("BepInEx/plugins/HollywoodGraphics", "Optional: Eye candy");
 
         Dictionary<string, bool> carried = ToggleBinding.CarryOver(config, [renamed], _reported.Add);
-        ConfigEntry<bool> entry = ToggleBinding.Bind(config, renamed, carried);
+        ConfigEntry<bool> entry = ToggleBinding.Bind(config, renamed, carried, installedLocally: false);
 
         Assert.Empty(carried);
         Assert.True(entry.Value);
@@ -73,7 +73,7 @@ public class ToggleBindingTests : IDisposable
         SyncPath path = Named("BepInEx/plugins/HollywoodGraphics", "Optional: Eye candy");
 
         Dictionary<string, bool> carried = ToggleBinding.CarryOver(config, [path], _reported.Add);
-        ConfigEntry<bool> entry = ToggleBinding.Bind(config, path, carried);
+        ConfigEntry<bool> entry = ToggleBinding.Bind(config, path, carried, installedLocally: false);
 
         Assert.False(entry.Value);
         Assert.Contains(_reported, message => message.Contains("was kept", StringComparison.Ordinal));
@@ -85,7 +85,7 @@ public class ToggleBindingTests : IDisposable
         ConfigFile config = NewConfig();
         SyncPath path = Named("BepInEx/plugins/HollywoodGraphics", "Optional: Eye candy");
 
-        ToggleBinding.Bind(config, path, []);
+        ToggleBinding.Bind(config, path, [], installedLocally: false);
 
         Assert.True(config.TryGetEntry(
             new ConfigDefinition("Synced Paths", "BepInEx/plugins/HollywoodGraphics"),
@@ -98,14 +98,14 @@ public class ToggleBindingTests : IDisposable
         // The point of the whole change: once stored by path, the label can move freely.
         ConfigFile first = NewConfig();
         SyncPath before = Named("BepInEx/plugins/HollywoodGraphics", "Optional: Eye candy");
-        ToggleBinding.Bind(first, before, []).Value = false;
+        ToggleBinding.Bind(first, before, [], installedLocally: false).Value = false;
         first.Save();
 
         ConfigFile second = NewConfig();
         SyncPath after = Named("BepInEx/plugins/HollywoodGraphics", "Totally different label");
 
         Dictionary<string, bool> carried = ToggleBinding.CarryOver(second, [after], _reported.Add);
-        ConfigEntry<bool> entry = ToggleBinding.Bind(second, after, carried);
+        ConfigEntry<bool> entry = ToggleBinding.Bind(second, after, carried, installedLocally: false);
 
         Assert.False(entry.Value);
     }
@@ -126,7 +126,7 @@ public class ToggleBindingTests : IDisposable
         Dictionary<string, bool> carried = ToggleBinding.CarryOver(config, [path], _reported.Add);
 
         Assert.Empty(carried);
-        Assert.True(ToggleBinding.Bind(config, path, carried).Value);
+        Assert.True(ToggleBinding.Bind(config, path, carried, installedLocally: false).Value);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class ToggleBindingTests : IDisposable
         SyncPath path = new(Path: "BepInEx/plugins");
 
         Assert.Empty(ToggleBinding.CarryOver(config, [path], _reported.Add));
-        Assert.False(ToggleBinding.Bind(config, path, []).Value);
+        Assert.False(ToggleBinding.Bind(config, path, [], installedLocally: false).Value);
     }
 
     [Fact]

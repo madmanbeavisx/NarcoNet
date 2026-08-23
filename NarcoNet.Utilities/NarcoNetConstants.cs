@@ -30,14 +30,20 @@ public static class NarcoNetConstants
     ///     The oldest client this server will hand its full configuration to.
     ///
     ///     Bumped only when what a client <em>does</em> with the response changes — not for every
-    ///     release. 1.2.0 introduced sync profiles: a client older than that cannot tell the server
-    ///     it is a Fika headless, so it is served the player mod set and ends up unable to host
-    ///     raids. That is the kind of break this exists for.
+    ///     release. Two breaks so far:
+    ///
+    ///     1.2.0 introduced sync profiles. A client older than that cannot tell the server it is a
+    ///     Fika headless, so it is served the player mod set and ends up unable to host raids.
+    ///
+    ///     1.5.0 introduced opt-in sync paths. Before it, a client took every path the server
+    ///     advertised as one it should sync; now a path can be advertised precisely so that it is
+    ///     <em>not</em> synced until asked for. An older client reads that as an ordinary path and
+    ///     installs the mod the admin was offering rather than imposing — quietly, on everyone.
     ///
     ///     Anything below is served NarcoNet's own plugin folder and nothing else, so its only
     ///     available move is to update itself and restart. See NarcoNetHttpListener.
     /// </summary>
-    public const string MinimumCompatibleClient = "1.2.0";
+    public const string MinimumCompatibleClient = "1.5.0";
 
     /// <summary>
     ///     Marks a file the client renamed because it could not be replaced in place — it was still
