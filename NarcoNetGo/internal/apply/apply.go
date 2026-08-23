@@ -6,13 +6,18 @@ package apply
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -30,6 +35,10 @@ type Applier struct {
 
 	// Concurrency bounds simultaneous downloads.
 	Concurrency int
+
+	// RetryDelay is the step in the backoff between download attempts: the nth retry waits n times
+	// this. Zero picks a default. Tests set it negative to retry without waiting.
+	RetryDelay time.Duration
 
 	// Protected are game-root-relative paths never to write or delete, folded with fileset.Key.
 	Protected map[string]struct{}
@@ -124,7 +133,7 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 	return result, nil
 }
 
-func (a *Applier) download(ctx context.Context, files []string, result *Result) error {
+func (a *Applier) download(ctx context.Context, files []syncplan.Download, result *Result) error {
 	if len(files) == 0 {
 		return nil
 	}
@@ -136,7 +145,7 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 
 	for _, file := range files {
 		group.Go(func() error {
-			if a.isProtected(file) || a.excluded(file) {
+			if a.isProtected(file.Path) || a.excluded(file.Path) {
 				return nil
 			}
 
@@ -146,7 +155,7 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 				}
 
 				mutex.Lock()
-				result.Problems = append(result.Problems, fmt.Sprintf("downloading %s: %v", file, err))
+				result.Problems = append(result.Problems, fmt.Sprintf("downloading %s: %v", file.Path, err))
 				mutex.Unlock()
 
 				return nil
@@ -157,7 +166,7 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 			done := result.Downloaded
 			mutex.Unlock()
 
-			a.report("downloaded", file, done, len(files))
+			a.report("downloaded", file.Path, done, len(files))
 
 			return nil
 		})
@@ -166,9 +175,16 @@ func (a *Applier) download(ctx context.Context, files []string, result *Result) 
 	return group.Wait()
 }
 
-// downloadOne writes to a temporary file beside the destination, then renames it into place.
-func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
-	destination, err := a.Install.SafePath(relativePath)
+// downloadAttempts is how many times one file is fetched before it is called a failure.
+const downloadAttempts = 5
+
+// downloadOne fetches one file, retrying a failed or mangled transfer.
+//
+// The retry lives here rather than in the client because every attempt needs a scratch file of its
+// own: retrying into a writer that already holds a partial body appends to it, and two half
+// downloads stuck together is not something a hash check should have to be the last line against.
+func (a *Applier) downloadOne(ctx context.Context, file syncplan.Download) error {
+	destination, err := a.Install.SafePath(file.Path)
 	if err != nil {
 		return err
 	}
@@ -177,6 +193,41 @@ func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 		return err
 	}
 
+	var lastErr error
+
+	for attempt := 1; attempt <= downloadAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
+		if wait := time.Duration(attempt-1) * a.retryDelay(); attempt > 1 && wait > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(wait):
+			}
+		}
+
+		err := a.downloadAttempt(ctx, file, destination)
+		if err == nil {
+			return nil
+		}
+
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+
+		lastErr = err
+	}
+
+	return fmt.Errorf("downloading %s after %d attempts: %w", file.Path, downloadAttempts, lastErr)
+}
+
+// downloadAttempt is one try, from an empty scratch file beside the destination.
+//
+// What arrived is checked against the hash the server advertised before the rename, so a body
+// mangled in transit is discarded rather than installed: the install keeps the copy it already had.
+func (a *Applier) downloadAttempt(ctx context.Context, file syncplan.Download, destination string) error {
 	temporary, err := os.CreateTemp(filepath.Dir(destination), "*"+gameroot.PartExtension)
 	if err != nil {
 		return err
@@ -185,17 +236,26 @@ func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 	// Handed over before the rename, so the file is never briefly visible under the wrong owner.
 	a.own(temporary.Name())
 
-	cleanup := func() {
+	discard := func(cause error) error {
 		_ = temporary.Close()
 		_ = os.Remove(temporary.Name())
+
+		return cause
 	}
 
-	if err := a.Client.Download(ctx, relativePath, temporary, nil); err != nil {
-		cleanup()
-		return err
+	// The body is written and hashed in one pass, so verifying costs no extra read.
+	digest := sha256.New()
+
+	if err := a.Client.DownloadOnce(ctx, file.Path, io.MultiWriter(temporary, digest), nil); err != nil {
+		return discard(err)
 	}
 
 	if err := temporary.Close(); err != nil {
+		_ = os.Remove(temporary.Name())
+		return err
+	}
+
+	if err := verifyDownload(file, digest); err != nil {
 		_ = os.Remove(temporary.Name())
 		return err
 	}
@@ -206,6 +266,26 @@ func (a *Applier) downloadOne(ctx context.Context, relativePath string) error {
 	}
 
 	return nil
+}
+
+// verifyDownload compares what arrived with what was advertised.
+//
+// An empty advertised hash is not a failure: the contract defines it as "the server could not read
+// this file", so there is nothing to compare against and refusing would make the file impossible to
+// download at all.
+func verifyDownload(file syncplan.Download, digest hash.Hash) error {
+	if file.Hash == "" {
+		return nil
+	}
+
+	actual := hex.EncodeToString(digest.Sum(nil))
+	if strings.EqualFold(actual, file.Hash) {
+		return nil
+	}
+
+	return fmt.Errorf(
+		"%s does not match what the server advertised (expected %s, got %s); discarded rather than installed",
+		file.Path, file.Hash, actual)
 }
 
 // remove carries out one removal, and reports whether it went ahead.
@@ -270,6 +350,14 @@ func (a *Applier) report(action, path string, done, total int) {
 	if a.OnProgress != nil {
 		a.OnProgress(Progress{Action: action, Path: path, Done: done, Total: total})
 	}
+}
+
+func (a *Applier) retryDelay() time.Duration {
+	if a.RetryDelay == 0 {
+		return time.Second
+	}
+
+	return a.RetryDelay
 }
 
 func (a *Applier) concurrency() int {

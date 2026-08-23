@@ -22,6 +22,10 @@ type PathPlan struct {
 	// Updated are files both hold, with different contents.
 	Updated []string
 
+	// Hashes is what the server advertised, keyed by the paths in Added and Updated, so a finished
+	// download can be checked against what it was offered as.
+	Hashes map[string]string
+
 	// Removed are files the client holds and the server does not.
 	Removed []string
 
@@ -69,15 +73,42 @@ func (p Plan) Changes(deleteRemoved bool) int {
 	return total
 }
 
+// Download is one file to fetch, with the hash the server offered it under.
+type Download struct {
+	Path string
+
+	// Hash is what the finished download must come to. Empty when the server advertised none,
+	// which the contract defines as "the server could not read this file" — there is nothing to
+	// check against, and treating it as a mismatch would make the file undownloadable for good.
+	Hash string
+}
+
 // Downloads are every file to fetch, across every path.
-func (p Plan) Downloads() []string {
-	var files []string
+func (p Plan) Downloads() []Download {
+	var files []Download
 	for _, path := range p.Paths {
-		files = append(files, path.Added...)
-		files = append(files, path.Updated...)
+		for _, file := range path.Added {
+			files = append(files, Download{Path: file, Hash: path.Hashes[file]})
+		}
+
+		for _, file := range path.Updated {
+			files = append(files, Download{Path: file, Hash: path.Hashes[file]})
+		}
 	}
 
 	return files
+}
+
+// DownloadPaths are the paths alone, for reporting.
+func (p Plan) DownloadPaths() []string {
+	downloads := p.Downloads()
+
+	paths := make([]string, 0, len(downloads))
+	for _, download := range downloads {
+		paths = append(paths, download.Path)
+	}
+
+	return paths
 }
 
 // Deletions are every file to remove. An enforced path deletes whatever the policy says.
@@ -165,7 +196,7 @@ func buildPath(syncPath api.SyncPath, local, remote *fileset.ByPath, options Opt
 		remoteFiles = fileset.New()
 	}
 
-	plan := PathPlan{SyncPath: syncPath}
+	plan := PathPlan{SyncPath: syncPath, Hashes: map[string]string{}}
 
 	for _, entry := range remoteFiles.Entries() {
 		if entry.File.Directory {
@@ -185,8 +216,10 @@ func buildPath(syncPath api.SyncPath, local, remote *fileset.ByPath, options Opt
 			plan.Skipped = append(plan.Skipped, entry.Path)
 		case !held:
 			plan.Added = append(plan.Added, entry.Path)
+			plan.Hashes[entry.Path] = entry.File.Hash
 		default:
 			plan.Updated = append(plan.Updated, entry.Path)
+			plan.Hashes[entry.Path] = entry.File.Hash
 		}
 	}
 

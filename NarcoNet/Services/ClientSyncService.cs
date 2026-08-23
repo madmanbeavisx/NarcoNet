@@ -59,6 +59,22 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
     }
 
     /// <summary>
+    ///     The hash the server offered this file under, or empty when it did not offer one.
+    ///
+    ///     Empty is not a failure: the contract says an empty hash means the server could not read
+    ///     the file, and treating that as a mismatch would make it impossible to download for good.
+    /// </summary>
+    private static string ExpectedHash(SyncPathModFiles remoteModFiles, string syncPath, string file)
+    {
+        if (!remoteModFiles.TryGetValue(syncPath, out Dictionary<string, ModFile>? files))
+        {
+            return string.Empty;
+        }
+
+        return files.TryGetValue(file, out ModFile? modFile) ? modFile.Hash : string.Empty;
+    }
+
+    /// <summary>
     ///     Drop removals for sync paths the server advertised as completely empty, so a server-side
     ///     misconfiguration cannot wipe the client. See <see cref="Sync.FindFullWipes"/>.
     /// </summary>
@@ -138,6 +154,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
         SyncPathFileList filesToUpdate,
         SyncPathFileList directoriesToCreate,
         SyncPathFileList filesToRemove,
+        SyncPathModFiles remoteModFiles,
         List<SyncPath> enabledSyncPaths,
         bool deleteRemovedFiles,
         string pendingUpdatesDir,
@@ -321,6 +338,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             byteProgress.Report((Interlocked.Read(ref bytesDownloaded), Interlocked.Read(ref bytesTotal)));
                         });
 
+                        string expectedHash = ExpectedHash(remoteModFiles, syncPath.Path, file);
+
                         if (syncPath.RestartRequired)
                         {
                             // For restart-required files, download to PendingUpdates
@@ -329,7 +348,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                                 pendingUpdatesDir,
                                 limiter,
                                 cancellationToken,
-                                fileByteProgress
+                                fileByteProgress,
+                                expectedHash
                             );
                         }
 
@@ -339,7 +359,8 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                             Directory.GetCurrentDirectory(),
                             limiter,
                             cancellationToken,
-                            fileByteProgress
+                            fileByteProgress,
+                            expectedHash
                         );
                     })
                     : []

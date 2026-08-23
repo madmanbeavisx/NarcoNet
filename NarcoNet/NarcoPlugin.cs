@@ -363,6 +363,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 filesToUpdate,
                 directoriesToCreate,
                 effectiveRemovedFiles,
+                _remoteModFiles,
                 EnabledSyncPaths,
                 _configService.DeleteRemovedFiles.Value,
                 PendingUpdatesDir,

@@ -74,4 +74,68 @@ public class FileHashTests : IDisposable
 
         Assert.Equal(hash1, hash2);
     }
+
+    [Fact]
+    public async Task Verify_MatchingHash_Accepts()
+    {
+        string file = Path.Combine(_tempDir, "AnyMod.dll");
+        await File.WriteAllTextAsync(file, "the real contents");
+        string expected = await FileHash.HashFile(file);
+
+        (bool matches, string actual) = await FileHash.Verify(file, expected);
+
+        Assert.True(matches);
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public async Task Verify_DifferentContents_Rejects()
+    {
+        string file = Path.Combine(_tempDir, "AnyMod.dll");
+        await File.WriteAllTextAsync(file, "something else entirely");
+
+        (bool matches, string actual) = await FileHash.Verify(
+            file, "0000000000000000000000000000000000000000000000000000000000000000");
+
+        Assert.False(matches);
+        Assert.NotEmpty(actual);
+    }
+
+    [Fact]
+    public async Task Verify_UppercaseHash_StillMatches()
+    {
+        // The wire format is lowercase, but a hash that differs only in case is the same hash and
+        // rejecting it would discard a perfectly good download.
+        string file = Path.Combine(_tempDir, "AnyMod.dll");
+        await File.WriteAllTextAsync(file, "the real contents");
+        string expected = (await FileHash.HashFile(file)).ToUpperInvariant();
+
+        (bool matches, _) = await FileHash.Verify(file, expected);
+
+        Assert.True(matches);
+    }
+
+    /// <summary>
+    ///     An empty hash means the server could not read the file. Treating it as a mismatch would
+    ///     make the file impossible to download at all.
+    /// </summary>
+    [Fact]
+    public async Task Verify_NoAdvertisedHash_Accepts()
+    {
+        string file = Path.Combine(_tempDir, "AnyMod.dll");
+        await File.WriteAllTextAsync(file, "whatever arrived");
+
+        (bool matches, string actual) = await FileHash.Verify(file, "");
+
+        Assert.True(matches);
+        Assert.Empty(actual);
+    }
+
+    [Fact]
+    public async Task Verify_NoAdvertisedHash_DoesNotEvenReadTheFile()
+    {
+        (bool matches, _) = await FileHash.Verify(Path.Combine(_tempDir, "not-there.dll"), "");
+
+        Assert.True(matches);
+    }
 }

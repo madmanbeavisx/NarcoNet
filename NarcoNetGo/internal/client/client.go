@@ -26,10 +26,7 @@ const (
 	uncompressedHeader   = "X-Uncompressed-Length"
 )
 
-const (
-	downloadAttempts = 5
-	requestTimeout   = 3 * time.Minute
-)
+const requestTimeout = 3 * time.Minute
 
 // Options configure a Client.
 type Options struct {
@@ -140,41 +137,14 @@ func (c *Client) Hashes(ctx context.Context, paths []string) (map[string]map[str
 	return hashes, err
 }
 
-// Download streams one file into dest, retrying a failed transfer.
+// DownloadOnce streams one file into dest. One attempt, no retry.
+//
+// The caller owns the retry, because a retry has to start from an empty destination and only the
+// caller knows how to produce one. Retrying in here wrote each attempt into the same writer, so a
+// transfer that failed halfway and then succeeded left the two bodies stuck together.
 //
 // onBytes, when set, is called with the running total and the expected size, -1 until known.
-func (c *Client) Download(ctx context.Context, relativePath string, dest io.Writer, onBytes func(done, total int64)) error {
-	var lastErr error
-
-	for attempt := 1; attempt <= downloadAttempts; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-
-		if attempt > 1 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Duration(attempt-1) * time.Second):
-			}
-		}
-
-		err := c.downloadOnce(ctx, relativePath, dest, onBytes)
-		if err == nil {
-			return nil
-		}
-
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return err
-		}
-
-		lastErr = err
-	}
-
-	return fmt.Errorf("downloading %s after %d attempts: %w", relativePath, downloadAttempts, lastErr)
-}
-
-func (c *Client) downloadOnce(ctx context.Context, relativePath string, dest io.Writer, onBytes func(done, total int64)) error {
+func (c *Client) DownloadOnce(ctx context.Context, relativePath string, dest io.Writer, onBytes func(done, total int64)) error {
 	response, err := c.api.FetchFile(ctx, relativePath, &api.FetchFileParams{})
 	if err != nil {
 		return err

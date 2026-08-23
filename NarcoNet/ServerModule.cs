@@ -89,7 +89,15 @@ public class ServerModule
             : string.Empty;
     }
 
-    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null)
+    /// <summary>
+    ///     Fetch one file and put it in place.
+    ///
+    ///     <paramref name="expectedHash"/> is the hash the server advertised it under, checked
+    ///     against what actually arrived before the file is installed. Empty skips the check — per
+    ///     the contract that means the server could not read the file, so there is nothing to
+    ///     compare against.
+    /// </summary>
+    internal async Task DownloadFile(string file, string path, SemaphoreSlim limiter, CancellationToken cancellationToken, IProgress<(long bytesDownloaded, long totalBytes)>? byteProgress = null, string expectedHash = "")
     {
         if (cancellationToken.IsCancellationRequested)
         {
@@ -176,8 +184,10 @@ public class ServerModule
                         NarcoPlugin.Logger.LogInfo($"Downloaded: {file} ({bytesDownloaded} bytes)");
                     }
 
-                    // The stream closed above, so the body is on disk in full. Only now does the
-                    // destination change.
+                    // The stream closed above, so the body is on disk in full.
+                    await VerifyOrThrow(download.PartPath, file, expectedHash);
+
+                    // Only now does the destination change.
                     download.Commit();
 
                     return;
@@ -222,6 +232,30 @@ public class ServerModule
         {
             limiter.Release();
         }
+    }
+
+    /// <summary>
+    ///     Check what arrived against what was advertised, and throw if they differ.
+    ///
+    ///     Thrown rather than returned so it lands in the retry loop: a body mangled in transit is
+    ///     exactly the case a retry fixes, and each attempt writes to a part file of its own. The
+    ///     part file is discarded either way, so a run of bad attempts leaves nothing behind and the
+    ///     install keeps the copy it already had.
+    ///
+    ///     Hashed from disk rather than accumulated during the read loop: what matters is the
+    ///     contents of the file about to be installed, and re-reading it also catches a short write.
+    /// </summary>
+    private static async Task VerifyOrThrow(string partPath, string file, string expectedHash)
+    {
+        (bool matches, string actual) = await FileHash.Verify(partPath, expectedHash);
+        if (matches)
+        {
+            return;
+        }
+
+        throw new IOException(
+            $"'{file}' does not match what the server advertised (expected {expectedHash}, got {actual}). " +
+            "The download was discarded rather than installed.");
     }
 
     internal async Task<string> GetNarcoNetVersion()

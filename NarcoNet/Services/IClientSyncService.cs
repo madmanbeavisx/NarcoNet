@@ -39,13 +39,17 @@ public interface IClientSyncService
         out SyncPathFileList createdDirectories);
 
     /// <summary>
-    ///     Downloads and synchronizes modified files
+    ///     Downloads and synchronizes modified files.
+    ///
+    ///     <paramref name="remoteModFiles"/> is what the server advertised, so a finished download
+    ///     can be checked against the hash it was offered under before it is put in place.
     /// </summary>
     Task SyncModsAsync(
         SyncPathFileList filesToAdd,
         SyncPathFileList filesToUpdate,
         SyncPathFileList directoriesToCreate,
         SyncPathFileList filesToRemove,
+        SyncPathModFiles remoteModFiles,
         List<SyncPath> enabledSyncPaths,
         bool deleteRemovedFiles,
         string pendingUpdatesDir,

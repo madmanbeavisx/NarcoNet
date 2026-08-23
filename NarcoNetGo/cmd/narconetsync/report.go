@@ -82,7 +82,7 @@ func (r *reporter) describePlan(plan syncplan.Plan, deleteRemoved bool) {
 		r.list(skipped)
 	}
 
-	downloads := plan.Downloads()
+	downloads := plan.DownloadPaths()
 	deletions := plan.Deletions(deleteRemoved)
 	directories := plan.Directories()
 

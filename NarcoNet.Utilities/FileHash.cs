@@ -19,4 +19,25 @@ public static class FileHash
         byte[] hash = sha256.ComputeHash(data);
         return BitConverter.ToString(hash).Replace("-", "").ToLower();
     }
+
+    /// <summary>
+    ///     Does the file on disk match the hash it was advertised under?
+    ///
+    ///     An empty <paramref name="expectedHash"/> passes. The contract defines it as "the server
+    ///     could not read this file", so there is nothing to compare against — and treating it as a
+    ///     mismatch would make the file impossible to download at all, forever. It looks like a
+    ///     missing check and is not one.
+    /// </summary>
+    /// <returns>Whether it matched, and what the file actually hashes to (empty when unchecked).</returns>
+    public static async Task<(bool Matches, string Actual)> Verify(string filename, string expectedHash)
+    {
+        if (string.IsNullOrEmpty(expectedHash))
+        {
+            return (true, string.Empty);
+        }
+
+        string actual = await HashFile(filename);
+
+        return (string.Equals(actual, expectedHash, StringComparison.OrdinalIgnoreCase), actual);
+    }
 }
