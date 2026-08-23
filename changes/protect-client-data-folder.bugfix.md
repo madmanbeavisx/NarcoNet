@@ -1,1 +1,0 @@
-A server syncing a path that covers `NarcoNet_Data` no longer deletes the client's own state there — its record of what it installed, staged updates, and the player's exclusion list. The folder is off-limits at both ends, and the server says so at startup if a sync path reaches it.

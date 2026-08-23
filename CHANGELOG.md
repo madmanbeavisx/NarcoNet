@@ -2,6 +2,62 @@
 
 <!-- towncrier release notes start -->
 
+## [1.5.0] - 2026-08-23
+
+### Features
+
+- A sync path with `enabled: false` is now offered to players as an unticked
+  entry in the F12 menu instead of being withheld entirely, so an admin can make
+  a mod available without imposing it.
+  Its files stay attributed to it rather than being picked up by an enclosing
+  path, so nobody receives them until they ask.
+  Comment a path out to withhold it completely.
+
+  New per-path `optional: true` for the opposite case: synced by default,
+  but the player may untick it.
+
+  Unticking a path stops it syncing; files already installed are left alone.
+- Unticking a sync path now uninstalls it. Only files NarcoNet installed are
+  removed — anything you put there yourself stays, and a path NarcoNet never
+  synced is left untouched.
+
+  A mod deleted from the server config and from disk is now uninstalled
+  from clients as they connect, for 30 days after it was last served.
+  Previously it stayed on every client that already had it.
+
+  NarcoNet records what it installed in `NarcoNet_Data/InstalledFiles.json`.
+  Deleting it means a later uninstall leaves those files in place; it never
+  causes a deletion.
+- A client older than 1.2.0 is served the NarcoNet plugin and nothing else, so it updates itself and restarts
+
+  A server holding no copy of the plugin, or excluding it, keeps serving such clients normally and says why, rather than leaving them unable to sync or update.
+
+
+### Bug Fixes
+
+- An interrupted download no longer leaves a truncated file in the game folder — the in-game client now writes beside the destination and renames over it once the file is complete, as the standalone client already did.
+- A file the server names in its hash listing is now refused if it resolves outside the game folder, instead of being written or deleted wherever it pointed.
+
+  The standalone client now also refuses a sync path list that leaves the install, which the in-game client already did.
+- Exclusion patterns naming a folder with punctuation in it now work.
+
+  A pattern written with backslashes (`BepInEx\plugins`) is now rejected with a message saying so.
+- Hashes are recomputed at least once a minute even if the file watcher never reports a change, so a server on a Docker bind mount no longer serves the same stale file list until it is restarted.
+
+  An enforced sync path that is not enabled by default is now watched for changes like any other.
+- A server syncing a path that covers `NarcoNet_Data` no longer deletes the client's own state there — its record of what it installed, staged updates, and the player's exclusion list. The folder is off-limits at both ends, and the server says so at startup if a sync path reaches it.
+- Renaming a sync path in the server config no longer resets that toggle for every player — F12 choices are stored under the path now, and an existing choice is carried across on the next start.
+
+  An enforced sync path is drawn in the F12 menu as a line of text with no checkbox (no choice).
+- A downloaded file is now checked against the hash the server advertised before it is installed, and retried instead of applied if it does not match.
+
+  The standalone client no longer produces a corrupt file when a download fails partway and is retried.
+
+
+### Improvements
+
+- Hashing reads a file in chunks instead of loading all of it into memory, so a mod bundle over 2 GB no longer fails outright and the server's memory use no longer scales with the size of the files it is hashing.
+
 ## [1.4.4] - 2026-08-22
 
 ### Features

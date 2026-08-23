@@ -1,1 +1,0 @@
-Hashing reads a file in chunks instead of loading all of it into memory, so a mod bundle over 2 GB no longer fails outright and the server's memory use no longer scales with the size of the files it is hashing.

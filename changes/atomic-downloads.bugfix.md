@@ -1,1 +1,0 @@
-An interrupted download no longer leaves a truncated file in the game folder — the in-game client now writes beside the destination and renames over it once the file is complete, as the standalone client already did.
