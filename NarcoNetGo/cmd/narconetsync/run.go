@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
@@ -100,7 +101,20 @@ func run(ctx context.Context, options Options) error {
 		return err
 	}
 
-	if serverVersion != version {
+	// Below the server's minimum it serves the NarcoNet plugin folder and nothing else, so this run
+	// updates the in-game plugin and syncs no mods. Worth saying outright, because otherwise it
+	// looks like the server lost its whole mod list.
+	//
+	// This binary cannot replace itself — it protects its own executable, and the in-game client is
+	// what swaps it out — so unlike the plugin it does not become current by running. Say what to do
+	// about it rather than letting it gate every run from here on.
+	if tooOldForServer(version) {
+		out.warnf(
+			"this client is %s, older than the %s the server expects: it is being served the NarcoNet "+
+				"plugin only, so no mods will sync. Start the game once to let the in-game client replace "+
+				"%s, or update it by hand.",
+			version, minimumCompatibleClient, filepath.Base(selfExecutable()))
+	} else if serverVersion != version {
 		out.warnf("the server runs NarcoNet %s and this client is %s", serverVersion, version)
 	}
 

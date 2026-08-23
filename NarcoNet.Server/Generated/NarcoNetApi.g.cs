@@ -84,7 +84,16 @@ public static class NarcoNetHeaders
     public const string Profile = "narconet-profile";
 
     /// <summary>
-    ///     The client&apos;s own mod version. Advisory; the server does not gate on it.
+    ///     The client&apos;s own mod version.
+    ///
+    ///     A client older than the server&apos;s minimum understands less about what it is being sent than
+    ///     the server assumes, and acting on it can be destructive — a client from before sync profiles
+    ///     existed cannot say it is a headless, so it takes the full player mod set and stops being able
+    ///     to host raids. Such a client is served only NarcoNet&apos;s own plugin files, so the one thing it
+    ///     can do is update itself and come back current.
+    ///
+    ///     Absent or unparseable is treated as compatible. Withholding everything from a client we
+    ///     cannot place would strand it, and stranding is worse than the risk.
     /// </summary>
     public const string ClientVersion = "narconet-version";
 
@@ -196,6 +205,10 @@ public abstract class NarcoNetApiBase : IHttpListener
     ///
     ///     Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
     ///     ordered longest-first so a more specific path wins.
+    ///
+    ///     A client below the server&apos;s minimum version receives only NarcoNet&apos;s own plugin folder, so
+    ///     that it updates itself and restarts rather than acting on a configuration it may read
+    ///     differently. See the narconet-version header.
     /// </summary>
     /// <param name="profile">The profile resolved for this request.</param>
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>

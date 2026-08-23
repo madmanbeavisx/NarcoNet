@@ -164,7 +164,7 @@
           "sync"
         ],
         "summary": "Paths this client should keep in sync",
-        "description": "Resolved for the requesting profile. Paths are game-root-relative with forward slashes,\nordered longest-first so a more specific path wins.\n",
+        "description": "Resolved for the requesting profile. Paths are game-root-relative with forward slashes,\nordered longest-first so a more specific path wins.\n\nA client below the server's minimum version receives only NarcoNet's own plugin folder, so\nthat it updates itself and restarts rather than acting on a configuration it may read\ndifferently. See the narconet-version header.\n",
         "responses": {
           "200": {
             "description": "The sync paths for this client.",
@@ -394,7 +394,7 @@
         "name": "narconet-version",
         "in": "header",
         "required": false,
-        "description": "The client's own mod version. Advisory; the server does not gate on it.",
+        "description": "The client's own mod version.\n\nA client older than the server's minimum understands less about what it is being sent than\nthe server assumes, and acting on it can be destructive — a client from before sync profiles\nexisted cannot say it is a headless, so it takes the full player mod set and stops being able\nto host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it\ncan do is update itself and come back current.\n\nAbsent or unparseable is treated as compatible. Withholding everything from a client we\ncannot place would strand it, and stranding is worse than the risk.\n",
         "schema": {
           "type": "string"
         }

@@ -27,6 +27,19 @@ public static class NarcoNetConstants
     public const string LegacyClientPluginGuid = PluginGuid + ".client";
 
     /// <summary>
+    ///     The oldest client this server will hand its full configuration to.
+    ///
+    ///     Bumped only when what a client <em>does</em> with the response changes — not for every
+    ///     release. 1.2.0 introduced sync profiles: a client older than that cannot tell the server
+    ///     it is a Fika headless, so it is served the player mod set and ends up unable to host
+    ///     raids. That is the kind of break this exists for.
+    ///
+    ///     Anything below is served NarcoNet's own plugin folder and nothing else, so its only
+    ///     available move is to update itself and restart. See NarcoNetHttpListener.
+    /// </summary>
+    public const string MinimumCompatibleClient = "1.2.0";
+
+    /// <summary>
     ///     Marks a file the client renamed because it could not be replaced in place — it was still
     ///     mapped by the running process. Swept on the next start, once it is not.
     /// </summary>

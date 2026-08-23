@@ -430,7 +430,51 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             Exclusions = exclusions,
             Profiles = profiles,
             ToDiskPath = paths.ToDisk,
+            SelfUpdatePath = ResolveSelfUpdatePath(exclusions),
         };
+    }
+
+    /// <summary>
+    ///     The sync path an out-of-date client is served so it can replace itself, or null when this
+    ///     server is in no position to offer one.
+    ///
+    ///     Both refusals matter. Without a copy of the plugin there is nothing to send; with an
+    ///     exclusion covering it the walk returns nothing and the client is handed an empty folder,
+    ///     which reads as "delete your NarcoNet". Either way the answer is not to gate at all —
+    ///     an old client that syncs is better than one that cannot sync and cannot update.
+    ///
+    ///     Enforced and silent: the client must not be able to opt out of the one thing that gets it
+    ///     current again, and there is nothing to prompt about when it is the only path on offer.
+    /// </summary>
+    private SyncPath? ResolveSelfUpdatePath(List<string> exclusions)
+    {
+        if (!ServerHoldsThePlugin())
+        {
+            logger.LogWarning(
+                "NarcoNet: this server holds no copy of the client plugin at '{PluginDir}', so a client too old "
+                + "for this configuration cannot be updated from here and is served the full configuration "
+                + "instead. Host a copy there to have out-of-date clients update themselves.",
+                PluginDirPath);
+            return null;
+        }
+
+        if (ExcludesThePlugin(exclusions))
+        {
+            logger.LogWarning(
+                "NarcoNet: '{PluginDir}' is excluded, so a client too old for this configuration cannot be "
+                + "updated from here and is served the full configuration instead. Drop the exclusion to have "
+                + "out-of-date clients update themselves.",
+                PluginDirPath);
+            return null;
+        }
+
+        return new SyncPath(
+            Path: PluginDirPath,
+            Name: "NarcoNet client plugin",
+            Enabled: true,
+            Enforced: true,
+            Silent: true,
+            RestartRequired: true);
     }
 
     /// <summary>

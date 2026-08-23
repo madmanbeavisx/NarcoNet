@@ -65,7 +65,16 @@ type GetExclusionsParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -75,7 +84,16 @@ type FetchFileParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -89,7 +107,16 @@ type GetHashesParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -99,7 +126,16 @@ type GetOpenApiDocumentParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -109,7 +145,16 @@ type GetProfilesParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -119,7 +164,16 @@ type GetSyncPathsParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -129,7 +183,16 @@ type GetVersionParams struct {
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
-	// NarconetVersion The client's own mod version. Advisory; the server does not gate on it.
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
@@ -259,6 +322,10 @@ type ClientInterface interface {
 	// Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
 	// ordered longest-first so a more specific path wins.
 	//
+	// A client below the server's minimum version receives only NarcoNet's own plugin folder, so
+	// that it updates itself and restarts rather than acting on a configuration it may read
+	// differently. See the narconet-version header.
+	//
 	// Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 	GetSyncPaths(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -372,6 +439,10 @@ func (c *Client) GetProfiles(ctx context.Context, params *GetProfilesParams, req
 //
 // Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
 // ordered longest-first so a more specific path wins.
+//
+// A client below the server's minimum version receives only NarcoNet's own plugin folder, so
+// that it updates itself and restarts rather than acting on a configuration it may read
+// differently. See the narconet-version header.
 //
 // Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 func (c *Client) GetSyncPaths(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -915,6 +986,10 @@ type ClientWithResponsesInterface interface {
 	// Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
 	// ordered longest-first so a more specific path wins.
 	//
+	// A client below the server's minimum version receives only NarcoNet's own plugin folder, so
+	// that it updates itself and restarts rather than acting on a configuration it may read
+	// differently. See the narconet-version header.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
@@ -1352,6 +1427,10 @@ func (c *ClientWithResponses) GetProfilesWithResponse(ctx context.Context, param
 //
 // Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
 // ordered longest-first so a more specific path wins.
+//
+// A client below the server's minimum version receives only NarcoNet's own plugin folder, so
+// that it updates itself and restarts rather than acting on a configuration it may read
+// differently. See the narconet-version header.
 //
 // Returns a wrapper object for the known response body format(s).
 //

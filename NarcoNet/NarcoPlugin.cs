@@ -868,10 +868,22 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
             Logger.LogInfo($"NarcoNet plugin loaded");
             Logger.LogDebug($"Server version: {version}");
-            if (version != Info.Metadata.Version.ToString())
+
+            string own = Info.Metadata.Version.ToString();
+
+            // Below the server's minimum, it serves this plugin's own folder and nothing else, so
+            // this run installs the update and asks for a restart. Said plainly here because
+            // otherwise it looks like the server lost every mod it had.
+            if (ClientCompatibility.IsTooOld(own))
             {
                 Logger.LogWarning(
-                    $"Version mismatch: Server is running {version}, client is running {Info.Metadata.Version}");
+                    $"NarcoNet {own} is older than the {NarcoNetConstants.MinimumCompatibleClient} the server "
+                    + "expects. This start updates NarcoNet itself and nothing else; mods sync on the next one.");
+            }
+            else if (version != own)
+            {
+                Logger.LogWarning(
+                    $"Version mismatch: Server is running {version}, client is running {own}");
             }
         }
         catch (Exception e)

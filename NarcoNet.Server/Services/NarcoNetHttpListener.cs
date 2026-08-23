@@ -44,6 +44,69 @@ public class NarcoNetHttpListener(
     /// <summary>Profiles already logged once, so a busy server does not repeat itself per request.</summary>
     private readonly HashSet<string> _announcedProfiles = new(ProfileResolver.NameComparer);
 
+    /// <summary>Client versions already reported as out of date, so one stale client says it once.</summary>
+    private readonly HashSet<string> _announcedOldClients = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     What this client may be shown.
+    ///
+    ///     A client below <see cref="NarcoNetConstants.MinimumCompatibleClient"/> reads the response
+    ///     differently than the server means it — one from before profiles cannot say it is a Fika
+    ///     headless, so it takes the player mod set and stops being able to host raids. It is served
+    ///     NarcoNet's own plugin folder and nothing else, so the only move available to it is to
+    ///     update itself and restart, after which it comes back speaking the current rules.
+    ///
+    ///     Applied to sync paths, hashes and fetch alike. Narrowing only what is advertised would
+    ///     leave the old client able to download anything it still remembered from a previous run.
+    /// </summary>
+    private ResolvedProfile GateOutOfDateClient(HttpContext context, ResolvedProfile profile)
+    {
+        if (_config!.SelfUpdatePath is not { } selfUpdate)
+        {
+            // Nothing to update the client with, so gating would only strand it. ConfigService has
+            // already said why at startup.
+            return profile;
+        }
+
+        string reported = context.Request.Headers.TryGetValue(NarcoNetHeaders.ClientVersion, out StringValues raw)
+            ? raw.ToString()
+            : string.Empty;
+
+        if (!ClientCompatibility.IsTooOld(reported))
+        {
+            return profile;
+        }
+
+        AnnounceOldClient(reported);
+
+        // Exclusions are carried over untouched: they still have to keep the walk out of whatever
+        // the admin excluded inside the plugin folder. The cache key is the profile's, unchanged —
+        // entries are per sync path and filtered to what was asked for, so a gated client and a
+        // current one on the same profile share safely.
+        return profile with { SyncPaths = [selfUpdate] };
+    }
+
+    private void AnnounceOldClient(string reported)
+    {
+        bool firstTime;
+        lock (_announcedOldClients)
+        {
+            firstTime = _announcedOldClients.Add(reported);
+        }
+
+        if (!firstTime)
+        {
+            return;
+        }
+
+        logger.LogWarning(
+            "NarcoNet: a client reports version '{Reported}', older than the {Minimum} this server needs. "
+            + "Serving it the NarcoNet plugin and nothing else so it updates itself and restarts; it will sync "
+            + "mods on its next start.",
+            string.IsNullOrWhiteSpace(reported) ? "unknown" : reported,
+            NarcoNetConstants.MinimumCompatibleClient);
+    }
+
     public void Initialize(NarcoNetConfig config, string modVersion)
     {
         logger.LogDebug("HttpListener.Initialize() called with version {Version}", modVersion);
@@ -86,6 +149,12 @@ public class NarcoNetHttpListener(
 
         ResolvedProfile profile = ProfileResolver.Resolve(
             requested, _config!.SyncPaths, _config.Exclusions, _config.Profiles, paths.ToDisk);
+
+        // Narrowed here rather than per endpoint, because this is the one place that both sees the
+        // request and decides what the client may have — and every endpoint reads SyncPaths off the
+        // resolved profile, fetch included. Narrowing only the advertised list would leave an old
+        // client able to download anything it remembered from a previous run.
+        profile = GateOutOfDateClient(context, profile);
 
         bool firstTime;
         lock (_announcedProfiles)
