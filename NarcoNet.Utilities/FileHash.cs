@@ -4,21 +4,41 @@ namespace NarcoNet.Utilities;
 
 public static class FileHash
 {
+    /// <summary>
+    ///     Read size, also the FileStream buffer. Same 80 KB the download loop uses.
+    /// </summary>
+    private const int BufferSize = 81920;
+
+    /// <summary>
+    ///     Lowercase hex SHA-256 of the whole file.
+    ///
+    ///     Streamed rather than read into one array. The whole file used to be loaded at once, which
+    ///     meant a mod bundle over 2 GB threw <see cref="OverflowException"/> on the allocation
+    ///     alone, and the server — which hashes with <c>Parallel.ForEachAsync</c> — held one full
+    ///     copy per core while it worked. It also assumed a single read returns the whole file,
+    ///     which nothing guarantees.
+    /// </summary>
     public static async Task<string> HashFile(string filename)
     {
-        byte[] data;
-        using (FileStream fs = new(filename, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using IncrementalHash hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        byte[] buffer = new byte[BufferSize];
+
+        // useAsync: the reads are genuinely asynchronous rather than a thread-pool thread parked on
+        // a blocking call, which matters when a few hundred files are hashed at once.
+        using (FileStream stream = new(filename, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true))
         {
-            data = new byte[fs.Length];
-            int bytesRead = await fs.ReadAsync(data, 0, data.Length);
-            if (bytesRead < data.Length)
-                throw new IOException("Could not read enough data");
+            int read;
+            while ((read = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+            {
+                hasher.AppendData(buffer, 0, read);
+            }
         }
 
-        using SHA256 sha256 = SHA256.Create();
-        byte[] hash = sha256.ComputeHash(data);
-        return BitConverter.ToString(hash).Replace("-", "").ToLower();
+        return ToHex(hasher.GetHashAndReset());
     }
+
+    private static string ToHex(byte[] hash) =>
+        BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
 
     /// <summary>
     ///     Does the file on disk match the hash it was advertised under?

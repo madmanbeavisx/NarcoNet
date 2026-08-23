@@ -138,4 +138,67 @@ public class FileHashTests : IDisposable
 
         Assert.True(matches);
     }
+
+    /// <summary>
+    ///     Pins the output against a value computed elsewhere. Streaming the file changed how the
+    ///     digest is fed, and the one thing that must not change is what comes out: every install
+    ///     already holds hashes recorded by the previous implementation.
+    /// </summary>
+    [Theory]
+    [InlineData("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")]
+    [InlineData("Hello, World!", "dffd6021bb2bd5b0af676290809ec3a53191dd81c7f70a4b28688a362182986f")]
+    [InlineData("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")]
+    public async Task HashFile_MatchesKnownDigest(string contents, string expected)
+    {
+        string file = Path.Combine(_tempDir, "known.bin");
+        await File.WriteAllBytesAsync(file, System.Text.Encoding.UTF8.GetBytes(contents));
+
+        Assert.Equal(expected, await FileHash.HashFile(file));
+    }
+
+    /// <summary>
+    ///     Bigger than one read, so the loop runs more than once. The previous implementation
+    ///     assumed a single read returned the whole file.
+    /// </summary>
+    [Theory]
+    [InlineData(81919)]
+    [InlineData(81920)]
+    [InlineData(81921)]
+    [InlineData(300000)]
+    public async Task HashFile_SpanningSeveralReads_MatchesTheSameContentInOneGo(int size)
+    {
+        byte[] contents = new byte[size];
+        for (int i = 0; i < size; i++)
+            contents[i] = (byte)(i % 251);
+
+        string file = Path.Combine(_tempDir, $"large_{size}.bin");
+        await File.WriteAllBytesAsync(file, contents);
+
+        using var sha256 = System.Security.Cryptography.SHA256.Create();
+        string expected = BitConverter.ToString(sha256.ComputeHash(contents))
+            .Replace("-", string.Empty).ToLowerInvariant();
+
+        Assert.Equal(expected, await FileHash.HashFile(file));
+    }
+
+    [Fact]
+    public async Task HashFile_EmptyFile_HashesRatherThanThrowing()
+    {
+        string file = Path.Combine(_tempDir, "empty.bin");
+        await File.WriteAllBytesAsync(file, []);
+
+        Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", await FileHash.HashFile(file));
+    }
+
+    [Fact]
+    public async Task HashFile_DoesNotLockOtherReaders()
+    {
+        // The server hashes files a running game may also have open.
+        string file = Path.Combine(_tempDir, "shared.bin");
+        await File.WriteAllTextAsync(file, "contents");
+
+        using FileStream reader = new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+        Assert.NotEmpty(await FileHash.HashFile(file));
+    }
 }
