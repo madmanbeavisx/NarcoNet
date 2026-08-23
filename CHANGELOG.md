@@ -2,6 +2,17 @@
 
 <!-- towncrier release notes start -->
 
+## [1.5.2] - 2026-08-23
+
+### Bug Fixes
+
+- `--chown` / `NARCONET_CHOWN` now covers `NarcoNet_Data/InstalledFiles.json` and the folder holding it. A syncer running as root left that one file root-owned and, because it is rewritten in place, it stayed that way — unmanageable from the host.
+
+
+### Improvements
+
+- A container that already runs as the user named in `PUID`/`PGID` no longer attempts to hand files over to itself, and one that runs as someone else without being root now says so once at startup instead of failing on every file.
+
 ## [1.5.1] - 2026-08-23
 
 ### Features
