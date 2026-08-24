@@ -4,6 +4,12 @@
 * text=auto
 
 ###############################################################################
+# Embedded verbatim into NarcoNet.Server.dll, so 'text=auto' would make the
+# shipped bytes depend on the build host. ConfigResourceTests enforces this.
+###############################################################################
+NarcoNet.Server/Config/** text eol=lf
+
+###############################################################################
 # Set default behavior for command prompt diff.
 #
 # This is need for earlier builds of msysgit that does not have it on by

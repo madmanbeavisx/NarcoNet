@@ -1,0 +1,121 @@
+# Exclusions prevent specific files/patterns from being synced
+#
+# Glob Pattern Examples:
+#   **/*.log           - All .log files in any subdirectory
+#   **/cache           - All 'cache' folders anywhere
+#   **/node_modules    - All 'node_modules' folders (recursive)
+#   SPT_Runtime/user/mods/*/logs - 'logs' folder in any immediate subdirectory
+#   **/*.{js,map}      - All .js and .map files anywhere
+#   mod-name/**        - Everything inside 'mod-name' folder
+#
+# Special Characters:
+#   *    - Matches any characters except /
+#   **   - Matches any characters including / (recursive)
+#   ?    - Matches exactly one character
+#   [abc] - Matches any character in brackets
+#   {a,b} - Matches any pattern in braces
+#
+# All paths are relative to the game root folder
+exclusions:
+  # SPT Core (never sync)
+  - BepInEx/plugins/spt
+  - BepInEx/patchers/spt-prepatch.dll
+  # NarcoNet's own plugin. Excluded, so clients update it
+  # themselves. Comment out to push updates from the server —
+  # that needs a copy here, and without one NarcoNet puts the
+  # exclusion back so clients never lose what they sync with.
+  - BepInEx/plugins/MadManBeavis-NarcoNet
+
+  # sain auto generates those files and modifies them
+  - BepInEx/plugins/SAIN/BotTypes.json
+  - BepInEx/plugins/SAIN/EditorDefaults.json
+  - BepInEx/plugins/SAIN/Presets/ConfigSettings.json
+  - BepInEx/plugins/SAIN/Default Bot Config Values/Santa Claus.json
+
+  # Fika Headless
+  - BepInEx/plugins/Fika/Fika.Headless*
+  - BepInEx/plugins/Fika/LICENSE-HEADLESS*
+
+  # Common client mod data folders
+  - BepInEx/plugins/DrakiaXYZ-QuestTracker/config/*
+  - BepInEx/plugins/DanW-SPTQuestingBots/log
+  - BepInEx/plugins/kmyuhkyuk-EFTApi/cache
+
+  # Common server mod data folders
+  - SPT_Runtime/user/mods/SPT-Realism/ProfileBackups
+  - SPT_Runtime/user/mods/fika-server/types
+  - SPT_Runtime/user/mods/fika-server/cache
+  - SPT_Runtime/user/mods/zzDrakiaXYZ-LiveFleaPrices/config
+  - SPT_Runtime/user/mods/ExpandedTaskText/src/**/cache.json
+  - SPT_Runtime/user/mods/leaves-loot_fuckery/output
+  - SPT_Runtime/user/mods/zz_guiltyman-addmissingquestweaponrequirements/log.log
+  - SPT_Runtime/user/mods/zz_guiltyman-addmissingquestweaponrequirements/user/logs
+  - SPT_Runtime/user/mods/acidphantasm-progressivebotsystem/logs
+
+  # Admin/Dev exclusions (use .nosync marker files)
+  - "**/*.nosync"              # Any file ending in .nosync
+  - "**/*.nosync.txt"          # Any .nosync.txt file
+
+  # Development files (recursive patterns)
+  - SPT_Runtime/user/mods/**/.git          # All .git folders in server mods
+  - SPT_Runtime/user/mods/**/node_modules  # All node_modules folders
+  - SPT_Runtime/user/mods/**/*.js          # All JavaScript files (recursive)
+  - SPT_Runtime/user/mods/**/*.js.map      # All source maps (recursive)
+  - SPT_Runtime/user/mods/**/*.ts          # All TypeScript source files
+  - "**/src/**/*.ts"               # All TS files in any 'src' folder
+
+  # Log files (pattern matching)
+  - "**/*.log"                 # All .log files anywhere
+  - "**/logs/**"               # All files in any 'logs' folder
+  - "**/log/**"                # All files in any 'log' folder
+
+  # Cache and temporary files
+  - "**/cache/**"              # All files in any 'cache' folder
+  - "**/temp/**"               # All files in any 'temp' folder
+  - "**/*.tmp"                 # All temporary files
+  - "**/*.cache"               # All cache files
+
+  # Windows metadata
+  - "**/*:Zone.Identifier"     # Windows download zone markers
+
+# ═══════════════════════════════════════════════════════════════════════
+# GLOB PATTERN QUICK REFERENCE
+# ═══════════════════════════════════════════════════════════════════════
+#
+# Pattern Matching Wildcards:
+#   *        Matches any characters EXCEPT / (single directory level)
+#   **       Matches any characters INCLUDING / (multiple directory levels)
+#   ?        Matches exactly ONE character
+#   [abc]    Matches any character in brackets: a, b, or c
+#   [a-z]    Matches any character in range: a through z
+#   {a,b}    Matches either pattern: a OR b
+#
+# Real-World Examples:
+#
+#   *.dll                        # Only .dll files in root (not subdirectories)
+#   **/*.dll                     # All .dll files recursively in any subdirectory
+#   SPT_Runtime/user/mods/*/config.json  # config.json in immediate subdirectories only
+#   SPT_Runtime/user/mods/**/config.json # config.json in any nested subdirectory
+#   **/{logs,cache}              # Any folder named 'logs' OR 'cache' anywhere
+#   **/*.{log,txt}               # All .log OR .txt files anywhere
+#   mod-??.dll                   # Matches: mod-01.dll, mod-ab.dll (2 chars)
+#   config-[0-9].json            # Matches: config-0.json through config-9.json
+#   !important.dll               # Negation - INCLUDE this file (override exclusion)
+#
+# Common Use Cases:
+#
+#   Exclude all logs:             - "**/*.log"
+#   Exclude specific mod:         - "SPT_Runtime/user/mods/problem-mod/**"
+#   Exclude all node_modules:     - "**/node_modules/**"
+#   Exclude TypeScript sources:   - "**/*.ts"
+#   Exclude development folders:  - "**/{.git,node_modules,src}/**"
+#   Exclude backup files:         - "**/*.{bak,backup,old}"
+#   Exclude cache anywhere:       - "**/cache/**"
+#
+# Pro Tips:
+#   - Use quotes around patterns with special chars: "**/*.{js,ts}"
+#   - All paths are relative to the game root folder
+#   - Test patterns carefully - they match anywhere in the path
+#   - More specific patterns = better performance
+#   - Order doesn't matter - all patterns are checked
+# ═══════════════════════════════════════════════════════════════════════

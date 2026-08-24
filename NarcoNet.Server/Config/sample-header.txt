@@ -1,0 +1,13 @@
+# ─────────────────────────────────────────────────────────────────────────
+#  NarcoNet — SAMPLE CONFIG.  This file is a reference, not your settings.
+#
+#  NarcoNet never reads this file. Editing it does nothing, and it is
+#  rewritten from scratch every time the server starts.
+#
+#  It is the complete, documented set of options for the version you have
+#  installed. Your real settings are in config.yaml next to it, which is
+#  never overwritten — so options added in a later NarcoNet release would
+#  otherwise be invisible to you. Compare the two after an update to see
+#  what is new, and copy across anything you want.
+# ─────────────────────────────────────────────────────────────────────────
+
