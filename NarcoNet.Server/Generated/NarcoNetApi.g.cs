@@ -316,38 +316,74 @@ public abstract class NarcoNetApiBase : IHttpListener
             {
                 case NarcoNetRoutes.GetOpenApiDocument:
                 {
-                    await GetOpenApiDocumentAsync(context, profile, requestToken);
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await GetOpenApiDocumentAsync(context, profile, requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 
                 case NarcoNetRoutes.GetVersion:
                 {
-                    await WriteJsonAsync(context, await GetVersionAsync(profile, requestToken), requestToken);
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetVersionAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 
                 case NarcoNetRoutes.GetProfiles:
                 {
-                    await WriteJsonAsync(context, await GetProfilesAsync(profile, requestToken), requestToken);
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetProfilesAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 
                 case NarcoNetRoutes.GetSyncPaths:
                 {
-                    await WriteJsonAsync(context, await GetSyncPathsAsync(profile, requestToken), requestToken);
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetSyncPathsAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 
                 case NarcoNetRoutes.GetExclusions:
                 {
-                    await WriteJsonAsync(context, await GetExclusionsAsync(profile, requestToken), requestToken);
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetExclusionsAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 
                 case NarcoNetRoutes.GetHashes:
                 {
-                    IReadOnlyList<string> path = ReadQueryValues(context, "path");
-                    await WriteJsonAsync(context, await GetHashesAsync(profile, path, requestToken), requestToken);
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        IReadOnlyList<string> path = ReadQueryValues(context, "path");
+                        await WriteJsonAsync(context, await GetHashesAsync(profile, path, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 
@@ -357,7 +393,13 @@ public abstract class NarcoNetApiBase : IHttpListener
 
             if (requestPath.StartsWith(NarcoNetRoutes.FetchFile, StringComparison.Ordinal))
             {
-                await FetchFileAsync(context, profile, requestToken);
+                if (HttpMethods.IsGet(context.Request.Method))
+                {
+                    await FetchFileAsync(context, profile, requestToken);
+                    return;
+                }
+
+                await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                 return;
             }
 
@@ -411,6 +453,21 @@ public abstract class NarcoNetApiBase : IHttpListener
         }
 
         return values;
+    }
+
+    /// <summary>
+    ///     The route exists, the verb does not. Carries the Allow header a 405 is required to,
+    ///     so a client is told what the route does answer to rather than guessing.
+    /// </summary>
+    private static async Task WriteMethodNotAllowedAsync(
+        HttpContext context, string allowed, CancellationToken cancellationToken)
+    {
+        context.Response.StatusCode = 405;
+        context.Response.Headers["Allow"] = allowed;
+        context.Response.ContentType = "text/plain";
+        await context.Response.WriteAsync(
+            $"NarcoNet: {context.Request.Method} is not allowed here; this route answers to {allowed}",
+            cancellationToken);
     }
 
     /// <summary>

@@ -109,13 +109,14 @@ internal static class SpecReader
                     continue;
                 }
 
-                if (verb != "get")
+                if (verb is not ("get" or "post"))
                 {
                     throw new NotSupportedException(
-                        $"paths.{path}.{verb}: the generator only emits GET operations.");
+                        $"paths.{path}.{verb}: the generator only emits GET and POST operations.");
                 }
 
-                operations.Add(ReadOperation(path, AsMap(method.Value, $"paths.{path}.get"), componentSchemas));
+                operations.Add(
+                    ReadOperation(path, verb, AsMap(method.Value, $"paths.{path}.{verb}"), componentSchemas));
             }
         }
 
@@ -123,10 +124,10 @@ internal static class SpecReader
     }
 
     private static OperationModel ReadOperation(
-        string path, IDictionary<object, object> operation, IDictionary<object, object> componentSchemas)
+        string path, string verb, IDictionary<object, object> operation, IDictionary<object, object> componentSchemas)
     {
         string operationId = Str(Get(operation, "operationId"))
-                             ?? throw new NotSupportedException($"paths.{path}.get: every operation needs an operationId.");
+                             ?? throw new NotSupportedException($"paths.{path}.{verb}: every operation needs an operationId.");
 
         bool raw = Flag(Get(operation, RawExtension));
 
@@ -138,16 +139,26 @@ internal static class SpecReader
         if (isPrefixRoute && !raw)
         {
             throw new NotSupportedException(
-                $"paths.{path}.get: a templated path must be marked {RawExtension}, because the generator " +
+                $"paths.{path}.{verb}: a templated path must be marked {RawExtension}, because the generator " +
                 "does not parse path parameters.");
+        }
+
+        // A body is the implementation's to read, off the HttpContext a raw operation already gets.
+        // Nothing here parses requestBody, so a typed POST would silently ignore what it was sent.
+        if (verb == "post" && !raw)
+        {
+            throw new NotSupportedException(
+                $"paths.{path}.post: a POST must be marked {RawExtension}, because the generator does not " +
+                "read request bodies.");
         }
 
         (ResultKind kind, string? schemaType) = raw
             ? (ResultKind.Raw, null)
-            : ReadResultShape(path, operation, componentSchemas);
+            : ReadResultShape(path, verb, operation, componentSchemas);
 
         return new OperationModel(
             operationId,
+            verb,
             path,
             routeValue,
             isPrefixRoute,
@@ -155,14 +166,14 @@ internal static class SpecReader
             Str(Get(operation, "description")),
             kind,
             schemaType,
-            ReadQueryParameters(path, operation));
+            ReadQueryParameters(path, verb, operation));
     }
 
     private static (ResultKind Kind, string? SchemaType) ReadResultShape(
-        string path, IDictionary<object, object> operation, IDictionary<object, object> componentSchemas)
+        string path, string verb, IDictionary<object, object> operation, IDictionary<object, object> componentSchemas)
     {
-        string where = $"paths.{path}.get.responses.200";
-        IDictionary<object, object> responses = AsMap(Get(operation, "responses"), $"paths.{path}.get.responses");
+        string where = $"paths.{path}.{verb}.responses.200";
+        IDictionary<object, object> responses = AsMap(Get(operation, "responses"), $"paths.{path}.{verb}.responses");
         IDictionary<object, object> success = AsMap(Get(responses, "200"), where);
         IDictionary<object, object> content = AsMap(Get(success, "content"), $"{where}.content");
         IDictionary<object, object> json = AsMap(Get(content, "application/json"), $"{where}.content.application/json");
@@ -228,13 +239,14 @@ internal static class SpecReader
         return name + "Dto";
     }
 
-    private static List<QueryParameterModel> ReadQueryParameters(string path, IDictionary<object, object> operation)
+    private static List<QueryParameterModel> ReadQueryParameters(
+        string path, string verb, IDictionary<object, object> operation)
     {
         var parameters = new List<QueryParameterModel>();
 
         foreach (object entry in OptionalSeq(Get(operation, "parameters")))
         {
-            IDictionary<object, object> parameter = AsMap(entry, $"paths.{path}.get.parameters[]");
+            IDictionary<object, object> parameter = AsMap(entry, $"paths.{path}.{verb}.parameters[]");
 
             // Shared header parameters come in by reference and are read from the context directly,
             // not passed to the operation method.
@@ -244,9 +256,9 @@ internal static class SpecReader
             }
 
             string name = Str(Get(parameter, "name"))
-                          ?? throw new NotSupportedException($"paths.{path}.get: a query parameter has no name.");
+                          ?? throw new NotSupportedException($"paths.{path}.{verb}: a query parameter has no name.");
 
-            IDictionary<object, object> schema = AsMap(Get(parameter, "schema"), $"paths.{path}.get.parameters.{name}.schema");
+            IDictionary<object, object> schema = AsMap(Get(parameter, "schema"), $"paths.{path}.{verb}.parameters.{name}.schema");
             bool isArray = Str(Get(schema, "type")) == "array";
 
             parameters.Add(new QueryParameterModel(name, isArray, Str(Get(parameter, "description"))));

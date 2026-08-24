@@ -177,6 +177,7 @@ internal static class CSharpEmitter
             EmitReadQueryValues(output);
         }
 
+        EmitWriteMethodNotAllowed(output);
         EmitWriteError(output);
 
         output.AppendLine("}");
@@ -267,12 +268,11 @@ internal static class CSharpEmitter
         output.AppendLine("            switch (requestPath)");
         output.AppendLine("            {");
 
-        foreach (OperationModel operation in spec.Operations.Where(operation => !operation.IsPrefixRoute))
+        foreach (IGrouping<string, OperationModel> route in RoutesOf(spec, prefixRoutes: false))
         {
-            output.AppendLine($"                case {RoutesClass}.{operation.RouteConstant}:");
+            output.AppendLine($"                case {RoutesClass}.{route.First().RouteConstant}:");
             output.AppendLine("                {");
-            EmitInvocation(output, operation, indent: "                    ");
-            output.AppendLine("                    return;");
+            EmitVerbDispatch(output, route, indent: "                    ");
             output.AppendLine("                }");
             output.AppendLine();
         }
@@ -281,14 +281,13 @@ internal static class CSharpEmitter
         output.AppendLine("                    break;");
         output.AppendLine("            }");
 
-        foreach (OperationModel operation in spec.Operations.Where(operation => operation.IsPrefixRoute))
+        foreach (IGrouping<string, OperationModel> route in RoutesOf(spec, prefixRoutes: true))
         {
             output.AppendLine();
             output.AppendLine(
-                $"            if (requestPath.StartsWith({RoutesClass}.{operation.RouteConstant}, StringComparison.Ordinal))");
+                $"            if (requestPath.StartsWith({RoutesClass}.{route.First().RouteConstant}, StringComparison.Ordinal))");
             output.AppendLine("            {");
-            EmitInvocation(output, operation, indent: "                ");
-            output.AppendLine("                return;");
+            EmitVerbDispatch(output, route, indent: "                ");
             output.AppendLine("            }");
         }
 
@@ -306,6 +305,39 @@ internal static class CSharpEmitter
         output.AppendLine("            await WriteErrorAsync(context, exception);");
         output.AppendLine("        }");
         output.AppendLine("    }").AppendLine();
+    }
+
+    /// <summary>
+    ///     Operations grouped by the route they answer on, so a path carrying more than one verb
+    ///     produces one branch rather than two case labels with the same value.
+    /// </summary>
+    private static IEnumerable<IGrouping<string, OperationModel>> RoutesOf(ApiSpec spec, bool prefixRoutes) =>
+        spec.Operations
+            .Where(operation => operation.IsPrefixRoute == prefixRoutes)
+            .GroupBy(operation => operation.RouteValue, StringComparer.Ordinal);
+
+    /// <summary>
+    ///     Pick the operation by verb, or say which verbs the route does answer to. Falling through
+    ///     to the 404 instead would tell a client the route does not exist, which is a different
+    ///     problem with a different fix.
+    /// </summary>
+    private static void EmitVerbDispatch(StringBuilder output, IEnumerable<OperationModel> route, string indent)
+    {
+        List<OperationModel> operations = [.. route];
+
+        foreach (OperationModel operation in operations)
+        {
+            output.AppendLine($"{indent}if ({operation.MethodPredicate}(context.Request.Method))");
+            output.AppendLine($"{indent}{{");
+            EmitInvocation(output, operation, indent + "    ");
+            output.AppendLine($"{indent}    return;");
+            output.AppendLine($"{indent}}}");
+            output.AppendLine();
+        }
+
+        string allowed = string.Join(", ", operations.Select(operation => operation.WireVerb));
+        output.AppendLine($"{indent}await WriteMethodNotAllowedAsync(context, \"{allowed}\", requestToken);");
+        output.AppendLine($"{indent}return;");
     }
 
     private static void EmitInvocation(StringBuilder output, OperationModel operation, string indent)
@@ -386,6 +418,25 @@ internal static class CSharpEmitter
         output.AppendLine("        }");
         output.AppendLine();
         output.AppendLine("        return values;");
+        output.AppendLine("    }").AppendLine();
+    }
+
+    private static void EmitWriteMethodNotAllowed(StringBuilder output)
+    {
+        EmitDoc(output, 1,
+            "The route exists, the verb does not. Carries the Allow header a 405 is required to,\n" +
+            "so a client is told what the route does answer to rather than guessing.");
+        output.AppendLine("    private static async Task WriteMethodNotAllowedAsync(");
+        output.AppendLine("        HttpContext context, string allowed, CancellationToken cancellationToken)");
+        output.AppendLine("    {");
+        output.AppendLine("        context.Response.StatusCode = 405;");
+        output.AppendLine("        context.Response.Headers[\"Allow\"] = allowed;");
+        output.AppendLine("        context.Response.ContentType = \"text/plain\";");
+        output.AppendLine(
+            "        await context.Response.WriteAsync(");
+        output.AppendLine(
+            "            $\"NarcoNet: {context.Request.Method} is not allowed here; this route answers to {allowed}\",");
+        output.AppendLine("            cancellationToken);");
         output.AppendLine("    }").AppendLine();
     }
 

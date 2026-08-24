@@ -53,10 +53,15 @@ public class OpenApiContractTests
     }
 
     private static async Task<(HttpContext Context, string Body)> CallAsync(
-        NarcoNetHttpListener listener, string path, string? query = null, string? profile = null)
+        NarcoNetHttpListener listener, string path, string? query = null, string? profile = null,
+        string? method = null)
     {
         var context = new DefaultHttpContext();
         context.Request.Path = path;
+
+        // DefaultHttpContext leaves the method empty, which no real client does and which the
+        // dispatcher now answers with a 405.
+        context.Request.Method = method ?? HttpMethods.Get;
 
         if (query != null)
         {
@@ -75,6 +80,34 @@ public class OpenApiContractTests
 
         return (context, System.Text.Encoding.UTF8.GetString(body.ToArray()));
     }
+
+    /// <summary>
+    ///     A route that exists but not for this verb answers 405, not 404 and not the GET handler.
+    ///     Reading it as "no such route" would send an admin looking for a missing endpoint.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(EveryRoute))]
+    public async Task A_Verb_The_Route_Does_Not_Answer_To_Is_Refused(string route)
+    {
+        (HttpContext context, string body) =
+            await CallAsync(NewListener(), route, method: HttpMethods.Post);
+
+        Assert.Equal(405, context.Response.StatusCode);
+        Assert.Equal("GET", context.Response.Headers["Allow"]);
+        Assert.Contains("GET", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_Unknown_Route_Is_Still_A_404()
+    {
+        // The 405 must not have swallowed the case it sits next to.
+        (HttpContext context, string _) =
+            await CallAsync(NewListener(), "/narconet/no-such-thing", method: HttpMethods.Post);
+
+        Assert.Equal(404, context.Response.StatusCode);
+    }
+
+    public static TheoryData<string> EveryRoute => [.. RouteConstants()];
 
     /// <summary>The document as the running server hands it out, not as it sits in the repo.</summary>
     private static async Task<JsonElement> ServedDocumentAsync()
@@ -287,6 +320,8 @@ public class OpenApiContractTests
     {
         var context = new DefaultHttpContext();
         context.Request.Path = path;
+        context.Request.Method = HttpMethods.Get;
+
         return context;
     }
 

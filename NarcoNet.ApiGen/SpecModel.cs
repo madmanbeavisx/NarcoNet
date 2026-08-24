@@ -48,6 +48,7 @@ internal enum ResultKind
 
 internal sealed record OperationModel(
     string OperationId,
+    string Verb,
     string Path,
     string RouteValue,
     bool IsPrefixRoute,
@@ -58,6 +59,17 @@ internal sealed record OperationModel(
     IReadOnlyList<QueryParameterModel> QueryParameters)
 {
     public string RouteConstant => Naming.ToPascalCase(OperationId);
+
+    /// <summary>As it appears on the wire and in an Allow header.</summary>
+    public string WireVerb => Verb.ToUpperInvariant();
+
+    /// <summary>The <c>HttpMethods</c> predicate the dispatcher tests this operation's verb with.</summary>
+    public string MethodPredicate => Verb switch
+    {
+        "get" => "HttpMethods.IsGet",
+        "post" => "HttpMethods.IsPost",
+        _ => throw new InvalidOperationException($"Unhandled verb {Verb}"),
+    };
 
     public string MethodName => Naming.ToPascalCase(OperationId) + "Async";
 
