@@ -25,6 +25,14 @@
 # used, so "docker logs" shows whether your headless got this one. You can
 # also check with:  curl -k https://<server>:6969/narconet/profiles
 
+# FILES YOU DO NOT WANT TO EXCLUDE FROM THE HEADLESS BECAUSE THEY
+# ARE NEEDED...
+# DO NOT EXCLUDE THOSE or the mods will not work as you expect under
+# Fika coop raids
+# - BepInEx/plugins/SamSWAT.TimeWeatherChanger
+# - BepInEx/plugins/SamSWAT.TimeWeatherChanger.Fika
+# - BepinEx/plugins/Tyfon.UIFixes*
+
 profiles:
   headless:
     exclusions:
@@ -35,53 +43,56 @@ profiles:
         # 'Delete Removed Files' is ON by default — so without an
         # exclusion they are removed and the headless can no longer host
         # raids.
-        #
-        # They are also in the shared exclusions above, which is what
-        # protects a headless today. Repeated here so the headless stays
-        # safe if you ever trim that shared list (they look Fika-specific,
-        # and a non-Fika server is tempted to drop them). Duplicates are
-        # collapsed, so this costs nothing.
         - BepInEx/plugins/Fika/Fika.Headless*
         - BepInEx/plugins/Fika/LICENSE-HEADLESS*
-
-        # FILES YOU DO NOT WANT TO EXCLUDE FROM THE HEADLESS BECAUSE THEY
-        # ARE NEEDED...
-        # DO NOT EXCLUDE THOSE or the mod will not work with Fika
-        # - BepInEx/plugins/SamSWAT.TimeWeatherChanger
-        # - BepInEx/plugins/SamSWAT.TimeWeatherChanger.Fika
-
-        # ── Examples ─────────────────────────────────────────────────────
-        # Client-side mods a dedicated raid host has no use for: UI, HUD,
-        # visual and quality-of-life plugins. This list comes from a real
-        # server and is only a starting point — trim it, or add to it, to
-        # match the mods you actually run.
-        #
-        # Check these against your own BepInEx/plugins from time to time.
-        # Mod authors rename folders — DynamicMaps became
-        # 'mpstark-dynamicmaps' — and an entry naming a folder that no
-        # longer exists silently excludes nothing, which is how a client
-        # plugin ends up on a headless. Case does not matter; the name does.
-        - BepInEx/plugins/AirFilterQOLClientMod.dll
-        - BepInEx/plugins/AllQuestsCheckmarks/
+        # ── Excluded ─────────────────────────────────────────────────────
+        # Now this is a list of all the files that should not be distributed
+        # to the headless, or it risks to fail...
+        # This list is a curated starting point of mod names for SPT 4.1.3
+        # It is in now way complete but shows the intent
+        - BepInEx/plugins/CaliberUnderName.dll
+        - BepInEx/plugins/Tyfon.HideoutInProgress.dll
+        - BepinEx/plugins/SAIN/EditorDefaults.json
+        # Borkel RNVG are UI only, not on headless
+        - BepInEx/plugins/BorkelRNVG
+        - BepInEx/plugins/acidphantasm-simpleworkoutqte
+        - BepInEx/plugins/AmandsSense
+        - BepInEx/plugins/Terkoiz.Skipper
+        - BepInEx/plugins/7Bpencil.BrighterInteriors.dll
+        # ATM all flir namespaces plugins should be excluded from headless
+        - BepInEx/plugins/flir.*
+        # GTFO is UI, no need on headless
+        - BepInEx/plugins/dvize.GTFO
+        # this is redundant but explicit is good sometimes
+        - BepInEx/plugins/flir.IncreaseLookDirection/
+        # AmandSense is UI... No need
         - BepInEx/plugins/AmandsSense/
+        # Dynamic Maps is not needed on headless
+        - BepInEx/plugins/mpstark-dynamicmaps
+        - SPT_Runtime/user/mods/mpstark-dynamicmaps   # only matters if you sync server mods
+        - BepInEx/plugins/CaliberUnderName.dll
         - BepInEx/plugins/BorkelRNVG/
         - BepInEx/plugins/BringBackConcussion.dll
-        - BepInEx/plugins/CaliberUnderName.dll
+        - BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll
+        # A great mod, but not on headless
+        - BepInEx/plugins/HandsAreNotBusy.dll
+        # Changed into a dir in 4.1
+        - BepInEx/plugins/Terkoiz.Skipper/
+
+
+        # ── Examples ─────────────────────────────────────────────────────
+        # This list is a remnant from 3.11 and 4.0 days
+        # I do not guarantee those names are still matching something
+        - BepInEx/plugins/AirFilterQOLClientMod.dll
+        - BepInEx/plugins/AllQuestsCheckmarks/
         - BepInEx/plugins/CloudSix/
         - BepInEx/plugins/com.swiftxp.spt.showmethemoney/
         - BepInEx/plugins/com.swiftxp.spt.showmethemoney.quicksell/
         - BepInEx/plugins/ContinuousHealing.dll
         - BepInEx/plugins/Deminvincibility.dll
-        - BepInEx/plugins/DrakiaXYZ-GildedKeyStorage-Client.dll
-        - BepInEx/plugins/mpstark-dynamicmaps
-        - SPT_Runtime/user/mods/mpstark-dynamicmaps   # only matters if you sync server mods
-        - BepInEx/plugins/flir.*
-        - BepInEx/plugins/dvize.GTFO
-        - BepInEx/plugins/flir.IncreaseLookDirection/
         - BepInEx/plugins/FOVFix.dll
         - BepInEx/plugins/Gaylatea-UseLooseLoot.dll
         - BepInEx/plugins/HallOfFameImprovements.dll
-        - BepInEx/plugins/HandsAreNotBusy.dll
         - BepInEx/plugins/headshotdarkness/
         - BepInEx/plugins/HealingAutoCancel.dll
         - BepInEx/plugins/HollywoodFX/
@@ -100,8 +111,6 @@ profiles:
         - BepInEx/plugins/IcyClawz.MunitionsExpert.dll
         - BepInEx/plugins/Kaeno-TraderScrolling.dll
         - BepInEx/Plugins/NerfBotGrenades.dll
-        - BepInEx/plugins/Terkoiz.Skipper.dll
         - BepInEx/plugins/ChouUn.Iof.dll
         - BepInEx/plugins/acidphantasm-stattrack/
         - BepInEx/plugins/InteractableExfilsAPI/
-

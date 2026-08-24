@@ -264,7 +264,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// Add the profiles section to a config written before profiles existed.
     ///
     /// Without this, the headless profile that protects a dedicated raid host would only ever reach
-    /// brand new servers — every existing one would keep sending its headless the full client mod
+    /// brand-new servers — every existing one would keep sending its headless the full client mod
     /// set until somebody read a changelog.
     ///
     /// Appended as text rather than edited as a YAML tree: a round-trip through the serialiser
