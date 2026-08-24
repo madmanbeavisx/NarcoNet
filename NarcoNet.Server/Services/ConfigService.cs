@@ -108,8 +108,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         await WriteSampleConfigAsync(modPath);
         await AddProfilesSectionIfAbsentAsync(configPath);
 
-        (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
-            await LoadConfigFileAsync(configPath);
+        (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles,
+            bool strictPaths) = await LoadConfigFileAsync(configPath);
 
         // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
         MigrateOldFormatPaths(ref rawSyncPaths, ref exclusions);
@@ -140,6 +140,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             SyncPaths = syncPaths,
             Exclusions = exclusions,
             Profiles = profiles,
+            StrictPaths = strictPaths,
             ToDiskPath = paths.ToDisk,
             SelfUpdatePath = ResolveSelfUpdatePath(exclusions),
         };
@@ -381,7 +382,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>
     /// Load config file based on extension
     /// </summary>
-    private async Task<(List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles)>
+    private async Task<(List<SyncPath> syncPaths, List<string> exclusions,
+        Dictionary<string, ProfileOverride> profiles, bool strictPaths)>
         LoadConfigFileAsync(string configPath)
     {
         string extension = Path.GetExtension(configPath).ToLowerInvariant();
@@ -389,7 +391,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         return extension switch
         {
-            ".yaml" or ".yml" => LoadYamlConfig(configText),
+            ".yaml" or ".yml" => ParseYamlConfig(configText),
             ".json" or ".jsonc" => LoadJsonConfig(configText),
             _ => throw new NotSupportedException($"Unsupported config format: {extension}")
         };
@@ -399,6 +401,19 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// Load YAML configuration
     /// </summary>
     internal (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>) LoadYamlConfig(string yamlContent)
+    {
+        (List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles, _) =
+            ParseYamlConfig(yamlContent);
+
+        return (syncPaths, exclusions, profiles);
+    }
+
+    /// <summary>
+    ///     The full YAML parse. <see cref="LoadYamlConfig"/> is the same thing without the one flag
+    ///     that is not a sync list, which is all most callers want.
+    /// </summary>
+    private (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>, bool) ParseYamlConfig(
+        string yamlContent)
     {
         IDeserializer deserializer = new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
@@ -433,7 +448,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         List<string> allExclusions = config.Exclusions ?? [];
         AppendExclusions(allExclusions, scoped);
 
-        return (syncPaths, allExclusions, ParseYamlProfiles(config.Profiles));
+        return (syncPaths, allExclusions, ParseYamlProfiles(config.Profiles), config.StrictPaths);
     }
 
     /// <summary>
@@ -697,7 +712,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>
     /// Load JSON configuration
     /// </summary>
-    private (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>) LoadJsonConfig(string jsonContent)
+    private (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>, bool) LoadJsonConfig(
+        string jsonContent)
     {
         JsonNode? jsonNode = JsonNode.Parse(jsonContent);
         JsonArray? syncPathsNode = jsonNode?["syncPaths"]?.AsArray();
@@ -765,7 +781,11 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         AppendExclusions(exclusions, scoped);
 
         // Profiles are YAML-only for now; a JSON config simply has none.
-        return (rawSyncPaths, exclusions, new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer));
+        return (
+            rawSyncPaths,
+            exclusions,
+            new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer),
+            jsonNode?["strictPaths"]?.GetValue<bool>() ?? false);
     }
 
     /// <summary>
@@ -1341,6 +1361,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         public List<object>? SyncPaths { get; set; }
         public List<string>? Exclusions { get; set; }
         public Dictionary<object, object>? Profiles { get; set; }
+        public bool StrictPaths { get; set; }
         // ReSharper restore UnusedAutoPropertyAccessor.Local
     }
 }

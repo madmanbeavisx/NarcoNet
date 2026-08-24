@@ -166,8 +166,24 @@ func FromRemote(remote map[string]map[string]api.ModFile) *ByPath {
 
 	for syncPath, files := range remote {
 		set := NewWithCapacity(len(files))
-		for path, file := range files {
-			set.Add(path, file)
+
+		// Two paths differing only in case fold to one entry, so which survives must not depend on
+		// map order: Go randomises it, and Add replaces, so the winner would be re-rolled every run
+		// and the loser re-download on the next one. First by ordinal order, matching what a current
+		// server serves. A current server sends one spelling; an older one may still send both.
+		paths := make([]string, 0, len(files))
+		for path := range files {
+			paths = append(paths, path)
+		}
+
+		sort.Strings(paths)
+
+		for _, path := range paths {
+			if set.Has(path) {
+				continue
+			}
+
+			set.Add(path, files[path])
 		}
 
 		result.Set(syncPath, set)

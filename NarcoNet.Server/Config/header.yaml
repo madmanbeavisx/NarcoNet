@@ -33,6 +33,22 @@
 #   "SPT_Runtime/user/mods"     -> C:\SPT\SPT_Runtime\user\mods
 #   "BepInEx/config"            -> C:\SPT\BepInEx\config
 
+# ═══════════════════════════════════════════════════════════════════════
+# strictPaths — only does anything on a Linux server
+# ═══════════════════════════════════════════════════════════════════════
+#
+# A Linux filesystem can hold BepInEx/plugins/SAIN/x.json and
+# BepInEx/plugins/sain/x.json at once. No client can: Windows will not
+# keep both in one directory, and NarcoNet compares paths without regard
+# to case everywhere. Usually two mods whose zips spelled a folder
+# differently — on Windows the second extracts into the first.
+#
+# Left false, NarcoNet serves the first by alphabetical order and logs a
+# warning naming both, so you can see what clients get and delete the
+# rest. Set true to refuse to sync until you have cleaned it up.
+#
+# strictPaths: false
+
 syncPaths:
   # Client-side mods (in game root)
   - BepInEx/plugins

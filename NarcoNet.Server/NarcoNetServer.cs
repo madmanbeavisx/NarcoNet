@@ -80,6 +80,8 @@ public class NarcoNetServer(
             syncService.DiagnosticsDirectory =
                 Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName);
 
+            syncService.StrictPaths = config.StrictPaths;
+
             LogConfiguredProfiles(config);
 
             // Start watching for runtime file changes (invalidates hash cache on disk changes)

@@ -13,6 +13,12 @@ public record NarcoNetConfig
     public required List<string> Exclusions { get; init; }
 
     /// <summary>
+    ///     Refuse to sync while two files on the server differ only in case, instead of serving one
+    ///     and warning about the rest. Only reachable on a case-sensitive server filesystem.
+    /// </summary>
+    public bool StrictPaths { get; init; }
+
+    /// <summary>
     ///     Named profiles, keyed case-insensitively. Empty when the config defines none, in which
     ///     case every client resolves to the base lists above.
     /// </summary>

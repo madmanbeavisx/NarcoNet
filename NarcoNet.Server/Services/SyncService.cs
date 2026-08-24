@@ -47,6 +47,16 @@ public class SyncService
     private bool _dumpDisabled;
 
     /// <summary>
+    ///     Refuse to serve anything while two paths differ only in case, rather than serving the
+    ///     first by ordinal order and warning. Off by default: one stray file would otherwise stop
+    ///     every client syncing every mod.
+    /// </summary>
+    internal bool StrictPaths { get; set; }
+
+    /// <summary>Collisions already logged, so a warning is not repeated every time the cache expires.</summary>
+    private readonly HashSet<string> _announcedCollisions = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     ///     How long a cached entry may be served before it is recomputed regardless of whether the
     ///     watcher said anything.
     ///
@@ -344,7 +354,12 @@ public class SyncService
         CancellationToken cancellationToken)
     {
         Dictionary<string, Dictionary<string, ModFile>> result = new();
-        ConcurrentDictionary<string, byte> processedFiles = new();
+
+        // Folded path -> the spelling that claimed it. Case-insensitive and shared across every sync
+        // path, so a file a more specific path already claimed is not served twice and a collision is
+        // caught wherever it falls.
+        Dictionary<string, string> claimed = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, CaseCollision> collisions = new(StringComparer.OrdinalIgnoreCase);
         DateTime startTime = DateTime.UtcNow;
 
         string baseDir = _paths.GameRoot;
@@ -374,43 +389,145 @@ public class SyncService
 #endif
             bool active = isActive(syncPath);
 
+            List<(string Disk, string Unix)> mine = Claim(files, baseDir, syncPath, active, claimed, collisions);
+
+            // An inactive path still claims, so an enclosing catch-all does not serve its files. It
+            // has nothing to hash, and a collision under it reaches no client, so neither happens.
             if (!active)
             {
-                // Claim and move on. Sequential rather than parallel: there is no I/O left to
-                // overlap once the walk itself is done.
-                foreach (string file in files)
-                {
-                    processedFiles.TryAdd(_paths.ToCanonical(Path.GetRelativePath(baseDir, file)), 0);
-                }
-
                 continue;
             }
 
             ConcurrentDictionary<string, ModFile> filesResult = new();
 
             // Process files in parallel
-            await Parallel.ForEachAsync(files, cancellationToken, async (file, ct) =>
+            await Parallel.ForEachAsync(mine, cancellationToken, async (candidate, ct) =>
             {
-                // Absolute -> gameroot-relative, then on-disk -> canonical. This is the wire edge:
-                // everything downstream of here is the spelling clients receive, which is why an
-                // aliased server directory ('spt') is served as 'SPT_Runtime'.
-                string unixPath = _paths.ToCanonical(Path.GetRelativePath(baseDir, file));
-                if (processedFiles.TryAdd(unixPath, 0))
-                {
-                    ModFile modFile = await BuildModFileAsync(file, ct);
-                    filesResult[unixPath] = modFile;
-                }
+                filesResult[candidate.Unix] = await BuildModFileAsync(candidate.Disk, ct);
             });
 
             // Use the original syncPath.Path as dictionary key to match client expectations
             result[PathHelper.ToUnixPath(syncPath.Path)] = new Dictionary<string, ModFile>(filesResult);
         }
 
+        ReportCollisions(collisions.Values);
+
         double elapsed = (DateTime.UtcNow - startTime).TotalMilliseconds;
-        _logger.LogDebug("Hashed {Count} files in {Elapsed:F0}ms", processedFiles.Count, elapsed);
+        _logger.LogDebug("Hashed {Count} files in {Elapsed:F0}ms", claimed.Count, elapsed);
 
         return result;
     }
+
+    /// <summary>
+    ///     Two files whose gameroot-relative paths differ only in case. Only a case-sensitive server
+    ///     filesystem can hold them, and no client can: Windows will not keep both in one directory,
+    ///     and the client folds every path it handles regardless of its own OS.
+    /// </summary>
+    private sealed record CaseCollision(string SyncPath, string Winner)
+    {
+        public List<string> Ignored { get; } = [];
+    }
+
+    /// <summary>
+    ///     Work out which files this sync path actually serves, and record any that differ from an
+    ///     already-claimed file only in case.
+    ///
+    ///     Canonical paths are resolved here rather than inside the parallel hash: sorting them
+    ///     ordinally is both the tie-break between colliding spellings and what keeps the claim
+    ///     order independent of the order the directory walk happened to return.
+    /// </summary>
+    private List<(string Disk, string Unix)> Claim(
+        List<string> files,
+        string baseDir,
+        SyncPath syncPath,
+        bool active,
+        Dictionary<string, string> claimed,
+        Dictionary<string, CaseCollision> collisions)
+    {
+        // Absolute -> gameroot-relative, then on-disk -> canonical. This is the wire edge: everything
+        // downstream is the spelling clients receive, which is why an aliased server directory
+        // ('spt') is served as 'SPT_Runtime'.
+        List<(string Disk, string Unix)> candidates = files
+            .Select(file => (Disk: file, Unix: _paths.ToCanonical(Path.GetRelativePath(baseDir, file))))
+            .OrderBy(candidate => candidate.Unix, StringComparer.Ordinal)
+            .ToList();
+
+        List<(string Disk, string Unix)> mine = [];
+
+        foreach ((string disk, string unix) in candidates)
+        {
+            if (claimed.TryGetValue(unix, out string? owner))
+            {
+                // Same spelling means an enclosing sync path already served it, which is ordinary.
+                // A different one means two files on disk that the client will see as one.
+                if (active && !owner.Equals(unix, StringComparison.Ordinal))
+                {
+                    if (!collisions.TryGetValue(owner, out CaseCollision? collision))
+                    {
+                        collision = new CaseCollision(syncPath.Path, owner);
+                        collisions[owner] = collision;
+                    }
+
+                    collision.Ignored.Add(unix);
+                }
+
+                continue;
+            }
+
+            claimed[unix] = unix;
+            mine.Add((disk, unix));
+        }
+
+        return mine;
+    }
+
+    /// <summary>
+    ///     Name both spellings and which one clients get, so an admin can tell what is being served
+    ///     from what is dead weight on the server.
+    ///
+    ///     Warned about once per collision per run rather than per hash: the cache expires on a timer,
+    ///     so repeating it would fill the log with something that has not changed. Under
+    ///     <see cref="StrictPaths"/> nothing is served at all — the admin has said they would rather
+    ///     have no sync than a partial one.
+    /// </summary>
+    private void ReportCollisions(ICollection<CaseCollision> collisions)
+    {
+        if (collisions.Count == 0)
+        {
+            return;
+        }
+
+        if (StrictPaths)
+        {
+            throw new InvalidOperationException(
+                $"NarcoNet: {collisions.Count} path(s) on this server differ only in case, and "
+                + "strictPaths is on, so nothing is served. "
+                + string.Join(" ", collisions.Select(Describe))
+                + " Remove or rename the ignored copies, or set strictPaths: false to serve the "
+                + "first of each by ordinal order.");
+        }
+
+        foreach (CaseCollision collision in collisions)
+        {
+            if (!_announcedCollisions.Add(collision.Winner))
+            {
+                continue;
+            }
+
+            _logger.LogWarning(
+                "NarcoNet: {Detail} No client can hold both — Windows will not keep them in one "
+                + "directory, and NarcoNet compares paths case-insensitively everywhere. Serving it "
+                + "under sync path '{SyncPath}'; the ignored copies reach no client and can be "
+                + "removed from the server. Set strictPaths: true to refuse to sync instead.",
+                Describe(collision),
+                collision.SyncPath);
+        }
+    }
+
+    private static string Describe(CaseCollision collision) =>
+        $"'{collision.Winner}' is served, and differs only in case from "
+        + string.Join(", ", collision.Ignored.Select(path => $"'{path}'"))
+        + ".";
 
     /// <summary>
     ///     Write a diagnostic dump of all hashed files to NarcoNet_KnownFiles.txt
