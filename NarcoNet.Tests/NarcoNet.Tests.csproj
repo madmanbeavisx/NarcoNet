@@ -36,6 +36,10 @@
         <ProjectReference Include="..\NarcoNet\NarcoNet.csproj"/>
         <ProjectReference Include="..\NarcoNet.Server\NarcoNet.Server.csproj"/>
         <ProjectReference Include="..\NarcoNet.Utilities\NarcoNet.Utilities.csproj"/>
+
+        <!-- The generator is a build-time tool, but its output is the server's dispatcher: what it
+             emits for a spec shape nothing in openapi/narconet.yaml uses yet is otherwise untested. -->
+        <ProjectReference Include="..\NarcoNet.ApiGen\NarcoNet.ApiGen.csproj"/>
     </ItemGroup>
 
     <ItemGroup>

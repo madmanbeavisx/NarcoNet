@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <!-- Build-time tool only: reads openapi/narconet.yaml and writes the server's generated
-         dispatcher. Never shipped, never referenced by another project. -->
+         dispatcher. Never shipped; referenced only by NarcoNet.Tests, which drives it directly. -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <TargetFramework>net10.0</TargetFramework>
@@ -25,6 +25,10 @@
         <!-- Same version NarcoNet.Server already depends on, so the generator introduces no new
              third-party dependency into the tree. -->
         <PackageReference Include="YamlDotNet" Version="16.2.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="NarcoNet.Tests" />
     </ItemGroup>
 
 </Project>
