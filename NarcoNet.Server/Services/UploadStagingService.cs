@@ -14,8 +14,8 @@ namespace NarcoNet.Server.Services;
 /// <summary>What an upload attempt came to. Status is the one the client is answered with.</summary>
 internal sealed record UploadOutcome(int Status, string Message, StagedArchive? Staged = null);
 
-/// <summary>An archive on disk, checked by nothing yet.</summary>
-internal sealed record StagedArchive(string Id, string Name, string Path, long Bytes);
+/// <summary>An archive on disk that has passed every check, and what it would do.</summary>
+internal sealed record StagedArchive(string Id, string Name, string Path, long Bytes, ArchivePlan Plan);
 
 /// <summary>
 ///     Takes an uploaded archive off the wire and puts it somewhere safe, and nothing else. What is
@@ -149,11 +149,13 @@ public class UploadStagingService(ILogger<UploadStagingService> logger)
                     $"NarcoNet: the upload went past this server's {Bytes(cap!.Value)} limit and was stopped.");
             }
 
-            logger.LogInformation(
-                "NarcoNet: staged '{Name}' ({Size}) as {Id}. Nothing has been installed.",
-                name, Bytes(written), id);
+            UploadOutcome inspected = Inspect(id, name, archive, written);
+            if (inspected.Staged == null)
+            {
+                Discard(directory);
+            }
 
-            return new UploadOutcome(202, "staged", new StagedArchive(id, name, archive, written));
+            return inspected;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -170,6 +172,53 @@ public class UploadStagingService(ILogger<UploadStagingService> logger)
             throw;
         }
     }
+
+    /// <summary>
+    ///     Open what arrived and decide whether it may go anywhere near the game root.
+    ///
+    ///     Everything is judged from the entry listing, so an archive is refused without a byte of it
+    ///     being written outside staging. A refusal names the entry that caused it: an admin whose mod
+    ///     is rejected needs to know which file to look at.
+    /// </summary>
+    private UploadOutcome Inspect(string id, string name, string archivePath, long bytes)
+    {
+        IReadOnlyList<ArchiveEntry> entries;
+
+        try
+        {
+            entries = ArchiveReader.List(archivePath);
+        }
+        catch (Exception e) when (e is InvalidDataException or NotSupportedException or IndexOutOfRangeException
+                                      or ArgumentException or EndOfStreamException)
+        {
+            // A parser fed a stranger's file. Whatever it disliked, the answer is the same.
+            logger.LogWarning("NarcoNet: '{Name}' could not be read as an archive ({Reason}).", name, e.Message);
+
+            return new UploadOutcome(400, $"NarcoNet: '{name}' is not a readable archive ({e.Message}).");
+        }
+
+        string? refusal = ArchiveInspection.Inspect(entries, ModFolderRelative, Exists, out ArchivePlan? plan);
+
+        if (refusal != null || plan == null)
+        {
+            logger.LogWarning("NarcoNet: refused '{Name}' — {Reason}", name, refusal);
+
+            return new UploadOutcome(422, $"NarcoNet: '{name}' was refused — {refusal}");
+        }
+
+        logger.LogInformation(
+            "NarcoNet: staged '{Name}' ({Size}) as {Id} — {Count} file(s) under {Roots}. "
+            + "Nothing has been installed.",
+            name, Bytes(bytes), id, plan.Files.Count, string.Join(", ", plan.Roots));
+
+        return new UploadOutcome(202, "staged", new StagedArchive(id, name, archivePath, bytes, plan));
+    }
+
+    /// <summary>Where NarcoNet itself lives, game-root-relative, so an archive cannot overwrite it.</summary>
+    internal string ModFolderRelative { get; set; } = string.Empty;
+
+    /// <summary>Whether a game-root-relative path is already there, which decides add from replace.</summary>
+    internal Func<string, bool> Exists { get; set; } = _ => false;
 
     /// <summary>
     ///     Streamed, never buffered: this may be gigabytes. Returns -1 when the body ran past the cap,

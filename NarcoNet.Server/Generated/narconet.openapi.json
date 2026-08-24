@@ -496,7 +496,7 @@
         },
         "responses": {
           "202": {
-            "description": "Staged. Accepted for checking, not installed — nothing has been written into the game\nroot at this point.\n",
+            "description": "Staged and checked, not installed. Nothing has been written into the game root; this is\nthe plan for the admin to agree to.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -504,7 +504,11 @@
                   "required": [
                     "Id",
                     "Name",
-                    "Bytes"
+                    "Bytes",
+                    "RestartRequired",
+                    "Roots",
+                    "UnservedRoots",
+                    "Files"
                   ],
                   "properties": {
                     "Id": {
@@ -518,7 +522,51 @@
                     "Bytes": {
                       "type": "integer",
                       "format": "int64",
-                      "description": "What actually arrived, which is what later steps work on."
+                      "description": "What actually arrived."
+                    },
+                    "RestartRequired": {
+                      "type": "boolean",
+                      "description": "True when the archive writes a server mod. SPT has already loaded the ones it\nis running, so replacing them takes effect on the next server start.\n"
+                    },
+                    "Roots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The allowed roots this archive writes under."
+                    },
+                    "UnservedRoots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Roots no enabled sync path covers. Files there install correctly and reach no\nclient, which looks exactly like a failed upload — so it is said plainly rather\nthan left to be discovered. NarcoNet does not edit config.yaml to fix it.\n"
+                    },
+                    "Files": {
+                      "type": "array",
+                      "description": "Every file the archive would write.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "Path",
+                          "Size",
+                          "Replaces"
+                        ],
+                        "properties": {
+                          "Path": {
+                            "type": "string",
+                            "description": "Game-root-relative, forward slashes."
+                          },
+                          "Size": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "Replaces": {
+                            "type": "boolean",
+                            "description": "Whether a file is already there."
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -539,6 +587,9 @@
           },
           "413": {
             "description": "Larger than the configured cap, or than the free space to stage it."
+          },
+          "422": {
+            "description": "Readable, but refused. The body names the entry that caused it — a path climbing out of\nthe game root, a symbolic link, something outside the allowed roots, two entries\ndiffering only in case, or a compression ratio no mod file has.\n"
           }
         }
       }

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Services;
+using NarcoNet.Server.Utilities;
 using NarcoNet.Utilities;
 
 using SPTarkov.DI.Annotations;
@@ -93,6 +94,12 @@ public class NarcoNetServer(
                 modPath,
                 NarcoNetConstants.ServerDataDirectoryName,
                 UploadStagingService.StagingDirectoryName);
+
+            // So an archive cannot overwrite NarcoNet itself, and so the plan can say which files
+            // it replaces rather than only which it writes.
+            uploadStaging.ModFolderRelative =
+                PathHelper.ToUnixPath(Path.GetRelativePath(serverPaths.GameRoot, modPath)).TrimEnd('/');
+            uploadStaging.Exists = relative => File.Exists(serverPaths.ResolveFullPath(relative));
 
             // Nothing can be in flight while the server is starting, so anything here is debris.
             uploadStaging.SweepAbandoned();

@@ -371,13 +371,13 @@ paths:
       responses:
         '202':
           description: |
-            Staged. Accepted for checking, not installed — nothing has been written into the game
-            root at this point.
+            Staged and checked, not installed. Nothing has been written into the game root; this is
+            the plan for the admin to agree to.
           content:
             application/json:
               schema:
                 type: object
-                required: [Id, Name, Bytes]
+                required: [Id, Name, Bytes, RestartRequired, Roots, UnservedRoots, Files]
                 properties:
                   Id:
                     type: string
@@ -388,7 +388,41 @@ paths:
                   Bytes:
                     type: integer
                     format: int64
-                    description: What actually arrived, which is what later steps work on.
+                    description: What actually arrived.
+                  RestartRequired:
+                    type: boolean
+                    description: |
+                      True when the archive writes a server mod. SPT has already loaded the ones it
+                      is running, so replacing them takes effect on the next server start.
+                  Roots:
+                    type: array
+                    items:
+                      type: string
+                    description: The allowed roots this archive writes under.
+                  UnservedRoots:
+                    type: array
+                    items:
+                      type: string
+                    description: |
+                      Roots no enabled sync path covers. Files there install correctly and reach no
+                      client, which looks exactly like a failed upload — so it is said plainly rather
+                      than left to be discovered. NarcoNet does not edit config.yaml to fix it.
+                  Files:
+                    type: array
+                    description: Every file the archive would write.
+                    items:
+                      type: object
+                      required: [Path, Size, Replaces]
+                      properties:
+                        Path:
+                          type: string
+                          description: Game-root-relative, forward slashes.
+                        Size:
+                          type: integer
+                          format: int64
+                        Replaces:
+                          type: boolean
+                          description: Whether a file is already there.
         '400':
           description: The name is missing, or is not a bare file name.
         '401':
@@ -399,6 +433,11 @@ paths:
           description: Another upload is in flight.
         '413':
           description: Larger than the configured cap, or than the free space to stage it.
+        '422':
+          description: |
+            Readable, but refused. The body names the entry that caused it — a path climbing out of
+            the game root, a symbolic link, something outside the allowed roots, two entries
+            differing only in case, or a compression ratio no mod file has.
 
 components:
 

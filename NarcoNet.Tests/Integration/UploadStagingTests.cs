@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 
@@ -109,6 +110,43 @@ public class UploadStagingTests : IDisposable
         return (context.Response.StatusCode, Encoding.UTF8.GetString(body.ToArray()), limit);
     }
 
+    /// <summary>A real zip, because inspection opens what arrives rather than trusting the name.</summary>
+    private static byte[] Zip(params string[] paths)
+    {
+        using var buffer = new MemoryStream();
+
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (string path in paths)
+            {
+                using StreamWriter writer = new(archive.CreateEntry(path).Open());
+                writer.Write("content of " + path);
+            }
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static byte[] ModZip() => Zip("BepInEx/plugins/SomeMod/SomeMod.dll");
+
+    /// <summary>Committed rather than generated: 7z cannot be written by anything in this tree.</summary>
+    private static byte[] SevenZipSample()
+    {
+        string root = AppContext.BaseDirectory;
+        for (int up = 0; up < 8 && root.Length > 0; up++)
+        {
+            string candidate = Path.Combine(root, "testdata", "upload-sample.7z");
+            if (File.Exists(candidate))
+            {
+                return File.ReadAllBytes(candidate);
+            }
+
+            root = Path.GetDirectoryName(root) ?? string.Empty;
+        }
+
+        throw new FileNotFoundException("testdata/upload-sample.7z was not found above the test output.");
+    }
+
     private string[] StagedDirectories() =>
         Directory.Exists(StagingRoot) ? Directory.GetDirectories(StagingRoot) : [];
 
@@ -116,7 +154,7 @@ public class UploadStagingTests : IDisposable
     public async Task An_Archive_Is_Written_To_Staging_Whole()
     {
         (NarcoNetHttpListener listener, string key) = Build();
-        byte[] payload = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
+        byte[] payload = ModZip();
 
         (int status, string body, BodySizeFeature _) = await PostAsync(listener, key, "mod.zip", payload);
 
@@ -137,7 +175,7 @@ public class UploadStagingTests : IDisposable
         // it was still arriving.
         (NarcoNetHttpListener listener, string key) = Build();
 
-        await PostAsync(listener, key, "mod.zip", [1, 2, 3]);
+        await PostAsync(listener, key, "mod.zip", ModZip());
 
         string staged = Assert.Single(StagedDirectories());
         Assert.StartsWith(
@@ -152,7 +190,7 @@ public class UploadStagingTests : IDisposable
         // Kestrel's default would cut a mod archive off at 30 MB, and SPT never raises it.
         (NarcoNetHttpListener listener, string key) = Build();
 
-        (int _, string _, BodySizeFeature limit) = await PostAsync(listener, key, "mod.zip", [1, 2, 3]);
+        (int _, string _, BodySizeFeature limit) = await PostAsync(listener, key, "mod.zip", ModZip());
 
         Assert.Null(limit.MaxRequestBodySize);
     }
@@ -162,7 +200,7 @@ public class UploadStagingTests : IDisposable
     {
         (NarcoNetHttpListener listener, string _) = Build();
 
-        (int status, string _, BodySizeFeature limit) = await PostAsync(listener, "wrong", "mod.zip", [1, 2, 3]);
+        (int status, string _, BodySizeFeature limit) = await PostAsync(listener, "wrong", "mod.zip", ModZip());
 
         Assert.Equal(401, status);
         Assert.Empty(StagedDirectories());
@@ -184,7 +222,7 @@ public class UploadStagingTests : IDisposable
         // It arrives from a client and is used to build a path.
         (NarcoNetHttpListener listener, string key) = Build();
 
-        (int status, string _, BodySizeFeature _) = await PostAsync(listener, key, name, [1, 2, 3]);
+        (int status, string _, BodySizeFeature _) = await PostAsync(listener, key, name, ModZip());
 
         Assert.Equal(400, status);
         Assert.Empty(StagedDirectories());
@@ -192,15 +230,79 @@ public class UploadStagingTests : IDisposable
 
     [Theory]
     [InlineData("mod.zip")]
-    [InlineData("mod.7z")]
     [InlineData("Mod.ZIP")]
-    public async Task Both_Archive_Kinds_Are_Accepted(string name)
+    public async Task A_Zip_Is_Accepted_However_Its_Extension_Is_Spelled(string name)
     {
         (NarcoNetHttpListener listener, string key) = Build();
 
-        (int status, string _, BodySizeFeature _) = await PostAsync(listener, key, name, [1, 2, 3]);
+        (int status, string _, BodySizeFeature _) = await PostAsync(listener, key, name, ModZip());
 
         Assert.Equal(202, status);
+    }
+
+    [Fact]
+    public async Task A_7z_Is_Read_As_Well_As_A_Zip()
+    {
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int status, string body, BodySizeFeature _) =
+            await PostAsync(listener, key, "mod.7z", SevenZipSample());
+
+        Assert.Equal(202, status);
+
+        // The fixture holds two files under one folder; the folder entries are not files.
+        JsonElement plan = JsonDocument.Parse(body).RootElement;
+        Assert.Equal(2, plan.GetProperty("Files").GetArrayLength());
+        Assert.Equal(["BepInEx/plugins"], plan.GetProperty("Roots").EnumerateArray().Select(r => r.GetString()).ToList());
+    }
+
+    [Fact]
+    public async Task Something_That_Is_Not_An_Archive_Is_Refused()
+    {
+        // The name says zip; the bytes do not.
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int status, string _, BodySizeFeature _) =
+            await PostAsync(listener, key, "mod.zip", [1, 2, 3, 4, 5]);
+
+        Assert.Equal(400, status);
+        Assert.Empty(StagedDirectories());
+    }
+
+    [Fact]
+    public async Task An_Archive_That_Climbs_Out_Of_The_Game_Root_Is_Refused_And_Discarded()
+    {
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int status, string body, BodySizeFeature _) = await PostAsync(
+            listener, key, "evil.zip", Zip("BepInEx/plugins/../../../etc/cron.d/pwn"));
+
+        Assert.Equal(422, status);
+        Assert.Contains("evil.zip", body, StringComparison.Ordinal);
+
+        // Refused means gone: a rejected archive does not sit in staging waiting to be applied.
+        Assert.Empty(StagedDirectories());
+    }
+
+    [Fact]
+    public async Task The_Plan_Says_What_Would_Be_Written_And_Whether_It_Is_Served()
+    {
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int _, string body, BodySizeFeature _) = await PostAsync(
+            listener, key, "servermod.zip", Zip("SPT_Runtime/user/mods/SomeMod/package.json"));
+
+        JsonElement plan = JsonDocument.Parse(body).RootElement;
+
+        // A server mod: SPT has already loaded the ones it runs.
+        Assert.True(plan.GetProperty("RestartRequired").GetBoolean());
+
+        // And this listener has no sync paths, so nothing it writes would reach a client.
+        Assert.Equal(1, plan.GetProperty("UnservedRoots").GetArrayLength());
+
+        JsonElement file = plan.GetProperty("Files")[0];
+        Assert.Equal("SPT_Runtime/user/mods/SomeMod/package.json", file.GetProperty("Path").GetString());
+        Assert.False(file.GetProperty("Replaces").GetBoolean());
     }
 
     [Fact]
@@ -210,7 +312,7 @@ public class UploadStagingTests : IDisposable
         (NarcoNetHttpListener listener, string key) = Build(maxArchiveSizeMb: 1);
 
         (int status, string body, BodySizeFeature limit) =
-            await PostAsync(listener, key, "mod.zip", [1, 2, 3], declaredLength: 5L * 1024 * 1024);
+            await PostAsync(listener, key, "mod.zip", ModZip(), declaredLength: 5L * 1024 * 1024);
 
         Assert.Equal(413, status);
         Assert.Contains("limit", body, StringComparison.Ordinal);
@@ -240,7 +342,7 @@ public class UploadStagingTests : IDisposable
         (NarcoNetHttpListener listener, string key) = Build(maxArchiveSizeMb: 1);
 
         await PostAsync(listener, key, "mod.zip", new byte[3 * 1024 * 1024], declaredLength: 1024);
-        (int status, string _, BodySizeFeature _) = await PostAsync(listener, key, "good.zip", [1, 2, 3]);
+        (int status, string _, BodySizeFeature _) = await PostAsync(listener, key, "good.zip", ModZip());
 
         // The next upload works, and only its own directory is there.
         Assert.Equal(202, status);
@@ -269,8 +371,8 @@ public class UploadStagingTests : IDisposable
     {
         (NarcoNetHttpListener listener, string key) = Build();
 
-        (int _, string first, BodySizeFeature _) = await PostAsync(listener, key, "mod.zip", [1]);
-        (int _, string second, BodySizeFeature _) = await PostAsync(listener, key, "mod.zip", [2]);
+        (int _, string first, BodySizeFeature _) = await PostAsync(listener, key, "mod.zip", ModZip());
+        (int _, string second, BodySizeFeature _) = await PostAsync(listener, key, "mod.zip", ModZip());
 
         Assert.NotEqual(
             JsonDocument.Parse(first).RootElement.GetProperty("Id").GetString(),

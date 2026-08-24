@@ -1639,27 +1639,71 @@ type UploadArchiveResponse struct {
 	HTTPResponse *http.Response
 	// JSON202 the response for an HTTP 202 `application/json` response
 	JSON202 *struct {
-		// Bytes What actually arrived, which is what later steps work on.
+		// Bytes What actually arrived.
 		Bytes int64 `json:"Bytes"`
+
+		// Files Every file the archive would write.
+		Files []struct {
+			// Path Game-root-relative, forward slashes.
+			Path string `json:"Path"`
+
+			// Replaces Whether a file is already there.
+			Replaces bool  `json:"Replaces"`
+			Size     int64 `json:"Size"`
+		} `json:"Files"`
 
 		// Id Names the staged archive in the steps that follow.
 		Id string `json:"Id"`
 
 		// Name The name as sent.
 		Name string `json:"Name"`
+
+		// RestartRequired True when the archive writes a server mod. SPT has already loaded the ones it
+		// is running, so replacing them takes effect on the next server start.
+		RestartRequired bool `json:"RestartRequired"`
+
+		// Roots The allowed roots this archive writes under.
+		Roots []string `json:"Roots"`
+
+		// UnservedRoots Roots no enabled sync path covers. Files there install correctly and reach no
+		// client, which looks exactly like a failed upload — so it is said plainly rather
+		// than left to be discovered. NarcoNet does not edit config.yaml to fix it.
+		UnservedRoots []string `json:"UnservedRoots"`
 	}
 }
 
 // GetJSON202 returns the response for an HTTP 202 `application/json` response
 func (r UploadArchiveResponse) GetJSON202() *struct {
-	// Bytes What actually arrived, which is what later steps work on.
+	// Bytes What actually arrived.
 	Bytes int64 `json:"Bytes"`
+
+	// Files Every file the archive would write.
+	Files []struct {
+		// Path Game-root-relative, forward slashes.
+		Path string `json:"Path"`
+
+		// Replaces Whether a file is already there.
+		Replaces bool  `json:"Replaces"`
+		Size     int64 `json:"Size"`
+	} `json:"Files"`
 
 	// Id Names the staged archive in the steps that follow.
 	Id string `json:"Id"`
 
 	// Name The name as sent.
 	Name string `json:"Name"`
+
+	// RestartRequired True when the archive writes a server mod. SPT has already loaded the ones it
+	// is running, so replacing them takes effect on the next server start.
+	RestartRequired bool `json:"RestartRequired"`
+
+	// Roots The allowed roots this archive writes under.
+	Roots []string `json:"Roots"`
+
+	// UnservedRoots Roots no enabled sync path covers. Files there install correctly and reach no
+	// client, which looks exactly like a failed upload — so it is said plainly rather
+	// than left to be discovered. NarcoNet does not edit config.yaml to fix it.
+	UnservedRoots []string `json:"UnservedRoots"`
 } {
 	return r.JSON202
 }
@@ -2241,14 +2285,36 @@ func ParseUploadArchiveResponse(rsp *http.Response) (*UploadArchiveResponse, err
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
 		var dest struct {
-			// Bytes What actually arrived, which is what later steps work on.
+			// Bytes What actually arrived.
 			Bytes int64 `json:"Bytes"`
+
+			// Files Every file the archive would write.
+			Files []struct {
+				// Path Game-root-relative, forward slashes.
+				Path string `json:"Path"`
+
+				// Replaces Whether a file is already there.
+				Replaces bool  `json:"Replaces"`
+				Size     int64 `json:"Size"`
+			} `json:"Files"`
 
 			// Id Names the staged archive in the steps that follow.
 			Id string `json:"Id"`
 
 			// Name The name as sent.
 			Name string `json:"Name"`
+
+			// RestartRequired True when the archive writes a server mod. SPT has already loaded the ones it
+			// is running, so replacing them takes effect on the next server start.
+			RestartRequired bool `json:"RestartRequired"`
+
+			// Roots The allowed roots this archive writes under.
+			Roots []string `json:"Roots"`
+
+			// UnservedRoots Roots no enabled sync path covers. Files there install correctly and reach no
+			// client, which looks exactly like a failed upload — so it is said plainly rather
+			// than left to be discovered. NarcoNet does not edit config.yaml to fix it.
+			UnservedRoots []string `json:"UnservedRoots"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -2268,6 +2334,9 @@ func ParseUploadArchiveResponse(rsp *http.Response) (*UploadArchiveResponse, err
 		break // No content-type
 
 	case rsp.StatusCode == 413:
+		break // No content-type
+
+	case rsp.StatusCode == 422:
 		break // No content-type
 
 	}

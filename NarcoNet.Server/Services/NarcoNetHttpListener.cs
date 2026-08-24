@@ -466,12 +466,41 @@ public class NarcoNetHttpListener(
             ["Id"] = staged.Id,
             ["Name"] = staged.Name,
             ["Bytes"] = staged.Bytes,
+            ["RestartRequired"] = staged.Plan.RestartRequired,
+            ["Roots"] = new JsonArray([.. staged.Plan.Roots.Select(root => JsonValue.Create(root))]),
+            ["UnservedRoots"] = new JsonArray(
+                [.. UnservedRoots(staged.Plan.Roots).Select(root => JsonValue.Create(root))]),
+            ["Files"] = new JsonArray(
+            [
+                .. staged.Plan.Files.Select(file => (JsonNode)new JsonObject
+                {
+                    ["Path"] = file.Path,
+                    ["Size"] = file.Size,
+                    ["Replaces"] = file.Replaces,
+                }),
+            ]),
         };
 
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = outcome.Status;
         await context.Response.WriteAsync(accepted.ToJsonString(), cancellationToken);
     }
+
+    /// <summary>
+    ///     Roots the archive writes into that no enabled sync path covers.
+    ///
+    ///     Uploading is not the same as serving: files can land correctly and reach nobody, which
+    ///     looks exactly like a failed upload from the client's side. Reported so the admin is told
+    ///     rather than left wondering; NarcoNet does not edit config.yaml to fix it.
+    /// </summary>
+    private List<string> UnservedRoots(IReadOnlyList<string> roots) =>
+    [
+        .. roots.Where(root => !_config!.SyncPaths.Any(sync =>
+            sync.Enabled
+            && (root.Equals(sync.Path, StringComparison.OrdinalIgnoreCase)
+                || root.StartsWith(sync.Path + "/", StringComparison.OrdinalIgnoreCase)
+                || sync.Path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase)))),
+    ];
 
     private static async Task WriteUploadRefusalAsync(
         HttpContext context, int status, string message, CancellationToken cancellationToken)
