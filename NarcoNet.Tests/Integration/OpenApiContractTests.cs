@@ -38,7 +38,8 @@ public class OpenApiContractTests
             new MimeTypeHelper(),
             paths,
             // Uninitialised means upload is off, which is what every test that does not care wants.
-            uploadKeys ?? new UploadKeyService(NullLogger<UploadKeyService>.Instance));
+            uploadKeys ?? new UploadKeyService(NullLogger<UploadKeyService>.Instance),
+            new UploadStagingService(NullLogger<UploadStagingService>.Instance));
 
         if (initialize)
         {
@@ -92,12 +93,17 @@ public class OpenApiContractTests
     [MemberData(nameof(EveryRoute))]
     public async Task A_Verb_The_Route_Does_Not_Answer_To_Is_Refused(string route)
     {
+        // DELETE is not on the contract at all, so no route answers it whatever verbs it does take.
         (HttpContext context, string body) =
-            await CallAsync(NewListener(), route, method: HttpMethods.Post);
+            await CallAsync(NewListener(), route, method: HttpMethods.Delete);
 
         Assert.Equal(405, context.Response.StatusCode);
-        Assert.Equal("GET", context.Response.Headers["Allow"]);
-        Assert.Contains("GET", body, StringComparison.Ordinal);
+
+        string allowed = context.Response.Headers["Allow"].ToString();
+        Assert.NotEmpty(allowed);
+
+        // And it says which verbs would have worked, rather than leaving the client to guess.
+        Assert.Contains(allowed, body, StringComparison.Ordinal);
     }
 
     [Fact]

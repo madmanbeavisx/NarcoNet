@@ -450,6 +450,98 @@
           }
         }
       }
+    },
+    "/narconet/upload": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Profile"
+        },
+        {
+          "$ref": "#/components/parameters/ClientVersion"
+        },
+        {
+          "$ref": "#/components/parameters/UploadKey"
+        }
+      ],
+      "post": {
+        "operationId": "uploadArchive",
+        "tags": [
+          "upload"
+        ],
+        "x-narconet-raw": true,
+        "summary": "Send a mod archive to the server",
+        "description": "Streams an archive into a staging area inside NarcoNet's data folder, which is never served\nto clients. Nothing is installed by this call and nothing is unpacked yet — the archive is\nchecked and applied in a later step.\n\nSend `Expect: 100-continue`. Everything that can refuse the upload — the key, the size cap,\nfree disk — is checked before the body is read, and without the header a client discovers a\nrefusal only after pushing the whole archive, or not at all: an early response to a request\nstill uploading is a connection reset for some clients.\n\nOne at a time. A second upload while one is in flight is refused rather than queued, so the\nclient owns the queue and knows what it is waiting for.\n",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "description": "The archive's file name, used to tell zip from 7z and to name it in reports. A bare file\nname: anything with a path separator in it is refused.\n",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The archive itself.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Staged. Accepted for checking, not installed — nothing has been written into the game\nroot at this point.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "Id",
+                    "Name",
+                    "Bytes"
+                  ],
+                  "properties": {
+                    "Id": {
+                      "type": "string",
+                      "description": "Names the staged archive in the steps that follow."
+                    },
+                    "Name": {
+                      "type": "string",
+                      "description": "The name as sent."
+                    },
+                    "Bytes": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "What actually arrived, which is what later steps work on."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is missing, or is not a bare file name."
+          },
+          "401": {
+            "description": "Upload is enabled, but the key is missing or wrong."
+          },
+          "403": {
+            "description": "This server does not accept uploads."
+          },
+          "409": {
+            "description": "Another upload is in flight."
+          },
+          "413": {
+            "description": "Larger than the configured cap, or than the free space to stage it."
+          }
+        }
+      }
     }
   },
   "components": {

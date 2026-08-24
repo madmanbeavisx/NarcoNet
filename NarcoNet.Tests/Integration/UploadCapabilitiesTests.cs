@@ -43,7 +43,8 @@ public class UploadCapabilitiesTests : IDisposable
             new SyncService(NullLogger<SyncService>.Instance, paths),
             new MimeTypeHelper(),
             paths,
-            keys);
+            keys,
+            new UploadStagingService(NullLogger<UploadStagingService>.Instance));
 
         listener.Initialize(
             new NarcoNetConfig

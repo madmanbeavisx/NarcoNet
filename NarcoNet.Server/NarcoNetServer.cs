@@ -47,7 +47,8 @@ public class NarcoNetServer(
     FileWatcherService fileWatcherService,
     SyncService syncService,
     ServerPathService serverPaths,
-    UploadKeyService uploadKeys)
+    UploadKeyService uploadKeys,
+    UploadStagingService uploadStaging)
     : IOnLoad
 {
     private static bool _loadFailed;
@@ -85,6 +86,16 @@ public class NarcoNetServer(
 
             // After the config is read, because whether there is a key at all is a config decision.
             uploadKeys.Initialize(modPath, config.Upload);
+
+            // Inside the data folder, which is the one place never served — an archive staged under a
+            // sync path would be handed to clients while it was still arriving.
+            uploadStaging.StagingRoot = Path.Combine(
+                modPath,
+                NarcoNetConstants.ServerDataDirectoryName,
+                UploadStagingService.StagingDirectoryName);
+
+            // Nothing can be in flight while the server is starting, so anything here is debris.
+            uploadStaging.SweepAbandoned();
 
             LogConfiguredProfiles(config);
 

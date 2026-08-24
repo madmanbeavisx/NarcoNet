@@ -75,6 +75,11 @@ public static class NarcoNetRoutes
     ///     What this server will accept from an upload
     /// </summary>
     public const string GetUploadCapabilities = "/narconet/upload/capabilities";
+
+    /// <summary>
+    ///     Send a mod archive to the server
+    /// </summary>
+    public const string UploadArchive = "/narconet/upload";
 }
 
 /// <summary>
@@ -309,6 +314,30 @@ public abstract class NarcoNetApiBase : IHttpListener
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
     protected abstract Task GetUploadCapabilitiesAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken);
 
+    /// <summary>
+    ///     Send a mod archive to the server
+    ///
+    ///     Streams an archive into a staging area inside NarcoNet&apos;s data folder, which is never served
+    ///     to clients. Nothing is installed by this call and nothing is unpacked yet — the archive is
+    ///     checked and applied in a later step.
+    ///
+    ///     Send `Expect: 100-continue`. Everything that can refuse the upload — the key, the size cap,
+    ///     free disk — is checked before the body is read, and without the header a client discovers a
+    ///     refusal only after pushing the whole archive, or not at all: an early response to a request
+    ///     still uploading is a connection reset for some clients.
+    ///
+    ///     One at a time. A second upload while one is in flight is refused rather than queued, so the
+    ///     client owns the queue and knows what it is waiting for.
+    /// </summary>
+    /// <param name="context">Write the whole response yourself: this operation is not a serialised value.</param>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="name">
+    ///     The archive&apos;s file name, used to tell zip from 7z and to name it in reports. A bare file
+    ///     name: anything with a path separator in it is refused.
+    /// </param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task UploadArchiveAsync(HttpContext context, ResolvedProfile profile, string? name, CancellationToken cancellationToken);
+
     /// <inheritdoc />
     public bool CanHandle(HttpContext context)
     {
@@ -423,6 +452,19 @@ public abstract class NarcoNetApiBase : IHttpListener
                     }
 
                     await WriteMethodNotAllowedAsync(context, "GET", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.UploadArchive:
+                {
+                    if (HttpMethods.IsPost(context.Request.Method))
+                    {
+                        string? name = context.Request.Query["name"].FirstOrDefault();
+                        await UploadArchiveAsync(context, profile, name, requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "POST", requestToken);
                     return;
                 }
 

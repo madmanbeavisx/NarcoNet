@@ -1,0 +1,279 @@
+using JetBrains.Annotations;
+
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Logging;
+
+using NarcoNet.Server.Models;
+using NarcoNet.Server.Utilities;
+
+using SPTarkov.DI.Annotations;
+
+namespace NarcoNet.Server.Services;
+
+/// <summary>What an upload attempt came to. Status is the one the client is answered with.</summary>
+internal sealed record UploadOutcome(int Status, string Message, StagedArchive? Staged = null);
+
+/// <summary>An archive on disk, checked by nothing yet.</summary>
+internal sealed record StagedArchive(string Id, string Name, string Path, long Bytes);
+
+/// <summary>
+///     Takes an uploaded archive off the wire and puts it somewhere safe, and nothing else. What is
+///     inside it is still entirely unknown at the end of this.
+///
+///     Staged inside NarcoNet's data folder because that is the one place never served: an archive
+///     landing anywhere under a sync path would be handed to clients while it was still arriving.
+/// </summary>
+[Injectable(InjectionType = InjectionType.Singleton)]
+[UsedImplicitly]
+public class UploadStagingService(ILogger<UploadStagingService> logger)
+{
+    internal const string StagingDirectoryName = "staging";
+
+    /// <summary>Room left over after the archive, so staging cannot fill the volume exactly.</summary>
+    private const long FreeSpaceMargin = 256L * 1024 * 1024;
+
+    /// <summary>
+    ///     One upload at a time. The client owns the queue: it knows which archive it is waiting on
+    ///     and can say so, where a server-side queue would only make requests hang.
+    /// </summary>
+    private readonly SemaphoreSlim _inFlight = new(1, 1);
+
+    /// <summary>Set at startup, alongside the diagnostics directory.</summary>
+    internal string? StagingRoot { get; set; }
+
+    /// <summary>
+    ///     Clear anything a previous run left behind. Nothing can legitimately be in flight while the
+    ///     server is starting, so whatever is here is the debris of an upload that never finished.
+    /// </summary>
+    internal void SweepAbandoned()
+    {
+        if (StagingRoot == null || !Directory.Exists(StagingRoot))
+        {
+            return;
+        }
+
+        foreach (string directory in Directory.EnumerateDirectories(StagingRoot))
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                logger.LogInformation("NarcoNet: cleared an unfinished upload left in '{Directory}'.", directory);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning("NarcoNet: could not clear '{Directory}' ({Reason}).", directory, e.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Everything that can refuse an upload, then the upload.
+    ///
+    ///     The order is the point: the key, the name, the cap and free disk are all settled before the
+    ///     body is touched, so a client sending Expect: 100-continue is turned away in milliseconds
+    ///     rather than after pushing gigabytes.
+    /// </summary>
+    internal async Task<UploadOutcome> StageAsync(
+        HttpContext context, string? name, UploadSettings settings, CancellationToken cancellationToken)
+    {
+        if (!TryCleanName(name, out string? cleanName))
+        {
+            return new UploadOutcome(400,
+                "NarcoNet: 'name' must be a bare file name — no directories, and one of .zip or .7z.");
+        }
+
+        if (StagingRoot == null)
+        {
+            return new UploadOutcome(503, "NarcoNet: the server is still starting.");
+        }
+
+        long? declared = context.Request.ContentLength;
+        long? cap = settings.MaxArchiveBytes;
+
+        if (cap != null && declared > cap)
+        {
+            return new UploadOutcome(413,
+                $"NarcoNet: {Bytes(declared.Value)} is over this server's {Bytes(cap.Value)} limit.");
+        }
+
+        if (declared != null && !HasRoomFor(declared.Value, out long free))
+        {
+            return new UploadOutcome(413,
+                $"NarcoNet: {Bytes(declared.Value)} will not fit — {Bytes(free)} free where uploads are staged.");
+        }
+
+        if (!await _inFlight.WaitAsync(0, cancellationToken))
+        {
+            return new UploadOutcome(409, "NarcoNet: another upload is already in flight. Send them one at a time.");
+        }
+
+        try
+        {
+            return await ReceiveAsync(context, cleanName, cap, cancellationToken);
+        }
+        finally
+        {
+            _inFlight.Release();
+        }
+    }
+
+    private async Task<UploadOutcome> ReceiveAsync(
+        HttpContext context, string name, long? cap, CancellationToken cancellationToken)
+    {
+        // Kestrel caps a body at 30 MB by default and SPT never raises it, so a mod archive would be
+        // cut off mid-upload. Lifted for this request alone, and only ever after the checks above:
+        // the feature turns read-only the moment anything touches the body.
+        IHttpMaxRequestBodySizeFeature? limit = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (limit is { IsReadOnly: false })
+        {
+            limit.MaxRequestBodySize = null;
+        }
+
+        string id = Guid.NewGuid().ToString("N");
+        string directory = Path.Combine(StagingRoot!, id);
+        string archive = Path.Combine(directory, name);
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+            CreatedFileAccess.Apply(directory, logger, isDirectory: true);
+
+            long written = await CopyToAsync(context.Request.Body, archive, cap, cancellationToken);
+
+            if (written < 0)
+            {
+                Discard(directory);
+
+                return new UploadOutcome(413,
+                    $"NarcoNet: the upload went past this server's {Bytes(cap!.Value)} limit and was stopped.");
+            }
+
+            logger.LogInformation(
+                "NarcoNet: staged '{Name}' ({Size}) as {Id}. Nothing has been installed.",
+                name, Bytes(written), id);
+
+            return new UploadOutcome(202, "staged", new StagedArchive(id, name, archive, written));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Discard(directory);
+            logger.LogWarning("NarcoNet: could not stage '{Name}' ({Reason}).", name, e.Message);
+
+            return new UploadOutcome(500, $"NarcoNet: could not write the upload to disk ({e.Message}).");
+        }
+        catch (OperationCanceledException)
+        {
+            // The client went away mid-upload. Its half-written archive is of no use to anyone.
+            Discard(directory);
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Streamed, never buffered: this may be gigabytes. Returns -1 when the body ran past the cap,
+    ///     which a declared Content-Length cannot rule out — it is whatever the client claimed.
+    /// </summary>
+    private static async Task<long> CopyToAsync(
+        Stream body, string destination, long? cap, CancellationToken cancellationToken)
+    {
+        byte[] buffer = new byte[81920];
+        long total = 0;
+
+        await using FileStream file = File.Create(destination);
+
+        while (true)
+        {
+            int read = await body.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            total += read;
+
+            if (cap != null && total > cap)
+            {
+                return -1;
+            }
+
+            await file.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+
+        return total;
+    }
+
+    private void Discard(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning("NarcoNet: could not clear '{Directory}' ({Reason}).", directory, e.Message);
+        }
+    }
+
+    /// <summary>
+    ///     The name reaches us from a client and is used to build a path, so it is treated as hostile:
+    ///     a bare file name with a known archive extension, or nothing.
+    /// </summary>
+    internal static bool TryCleanName(string? name, out string clean)
+    {
+        clean = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        string trimmed = name.Trim();
+
+        if (trimmed != Path.GetFileName(trimmed)
+            || trimmed.Contains('/', StringComparison.Ordinal)
+            || trimmed.Contains('\\', StringComparison.Ordinal)
+            || trimmed.Contains("..", StringComparison.Ordinal)
+            || trimmed.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return false;
+        }
+
+        string extension = Path.GetExtension(trimmed);
+        if (!extension.Equals(".zip", StringComparison.OrdinalIgnoreCase)
+            && !extension.Equals(".7z", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        clean = trimmed;
+
+        return true;
+    }
+
+    private bool HasRoomFor(long bytes, out long free)
+    {
+        free = 0;
+
+        try
+        {
+            free = new DriveInfo(Path.GetPathRoot(StagingRoot!) ?? StagingRoot!).AvailableFreeSpace;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // Unknown free space is not a reason to refuse; the write itself will say so.
+            return true;
+        }
+
+        return free >= bytes + FreeSpaceMargin;
+    }
+
+    private static string Bytes(long value) =>
+        value >= 1024L * 1024 * 1024
+            ? $"{value / 1024.0 / 1024 / 1024:F1} GB"
+            : $"{value / 1024.0 / 1024:F1} MB";
+}

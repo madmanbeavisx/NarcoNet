@@ -29,7 +29,8 @@ public class NarcoNetHttpListener(
     SyncService syncService,
     MimeTypeHelper mimeTypeHelper,
     ServerPathService paths,
-    UploadKeyService uploadKeys)
+    UploadKeyService uploadKeys,
+    UploadStagingService uploadStaging)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -423,6 +424,53 @@ public class NarcoNetHttpListener(
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = 200;
         await context.Response.WriteAsync(capabilities.ToJsonString(), cancellationToken);
+    }
+
+    /// <summary>
+    ///     Take an archive off the wire and stage it. Nothing is unpacked and nothing reaches the
+    ///     game root here — this only gets the bytes somewhere safe to look at them.
+    /// </summary>
+    protected override async Task UploadArchiveAsync(
+        HttpContext context, ResolvedProfile profile, string? name, CancellationToken cancellationToken)
+    {
+        if (!uploadKeys.Enabled)
+        {
+            await WriteUploadRefusalAsync(context, 403,
+                "NarcoNet: this server does not accept uploads. An admin enables them with 'upload.enabled' "
+                + "in config.yaml.", cancellationToken);
+
+            return;
+        }
+
+        if (!uploadKeys.Matches(context.Request.Headers[NarcoNetHeaders.UploadKey].FirstOrDefault()))
+        {
+            await WriteUploadRefusalAsync(context, 401,
+                $"NarcoNet: that is not this server's upload key. It is in "
+                + $"{NarcoNetConstants.ServerDataDirectoryName}/{UploadKeyService.FileName} on the server.",
+                cancellationToken);
+
+            return;
+        }
+
+        UploadOutcome outcome = await uploadStaging.StageAsync(context, name, _config!.Upload, cancellationToken);
+
+        if (outcome.Staged is not { } staged)
+        {
+            await WriteUploadRefusalAsync(context, outcome.Status, outcome.Message, cancellationToken);
+
+            return;
+        }
+
+        var accepted = new JsonObject
+        {
+            ["Id"] = staged.Id,
+            ["Name"] = staged.Name,
+            ["Bytes"] = staged.Bytes,
+        };
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = outcome.Status;
+        await context.Response.WriteAsync(accepted.ToJsonString(), cancellationToken);
     }
 
     private static async Task WriteUploadRefusalAsync(

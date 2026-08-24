@@ -202,6 +202,33 @@ type GetSyncPathsParams struct {
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
+// UploadArchiveParams defines parameters for UploadArchive.
+type UploadArchiveParams struct {
+	// Name The archive's file name, used to tell zip from 7z and to name it in reports. A bare file
+	// name: anything with a path separator in it is refused.
+	Name string `form:"name" json:"name"`
+
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+
+	// NarconetUploadKey The key from data/upload-key.txt on the server, which the server prints once when it mints
+	// it. Only the upload endpoints look at it; everything else on this contract is anonymous.
+	NarconetUploadKey *UploadKey `json:"narconet-upload-key,omitempty"`
+}
+
 // GetUploadCapabilitiesParams defines parameters for GetUploadCapabilities.
 type GetUploadCapabilitiesParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
@@ -377,6 +404,25 @@ type ClientInterface interface {
 	// Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 	GetSyncPaths(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// UploadArchiveWithBody Send a mod archive to the server
+	//
+	// Streams an archive into a staging area inside NarcoNet's data folder, which is never served
+	// to clients. Nothing is installed by this call and nothing is unpacked yet — the archive is
+	// checked and applied in a later step.
+	//
+	// Send `Expect: 100-continue`. Everything that can refuse the upload — the key, the size cap,
+	// free disk — is checked before the body is read, and without the header a client discovers a
+	// refusal only after pushing the whole archive, or not at all: an early response to a request
+	// still uploading is a connection reset for some clients.
+	//
+	// One at a time. A second upload while one is in flight is refused rather than queued, so the
+	// client owns the queue and knows what it is waiting for.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /narconet/upload (the `UploadArchive` operationId).
+	UploadArchiveWithBody(ctx context.Context, params *UploadArchiveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetUploadCapabilities What this server will accept from an upload
 	//
 	// Lets a client check its key and learn the limits before sending an archive that may be
@@ -508,6 +554,35 @@ func (c *Client) GetProfiles(ctx context.Context, params *GetProfilesParams, req
 // Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 func (c *Client) GetSyncPaths(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSyncPathsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UploadArchiveWithBody Send a mod archive to the server
+//
+// Streams an archive into a staging area inside NarcoNet's data folder, which is never served
+// to clients. Nothing is installed by this call and nothing is unpacked yet — the archive is
+// checked and applied in a later step.
+//
+// Send `Expect: 100-continue`. Everything that can refuse the upload — the key, the size cap,
+// free disk — is checked before the body is read, and without the header a client discovers a
+// refusal only after pushing the whole archive, or not at all: an early response to a request
+// still uploading is a connection reset for some clients.
+//
+// One at a time. A second upload while one is in flight is refused rather than queued, so the
+// client owns the queue and knows what it is waiting for.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /narconet/upload (the `UploadArchive` operationId).
+func (c *Client) UploadArchiveWithBody(ctx context.Context, params *UploadArchiveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUploadArchiveRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -911,6 +986,95 @@ func NewGetSyncPathsRequest(server string, params *GetSyncPathsParams) (*http.Re
 	return req, nil
 }
 
+// NewUploadArchiveRequestWithBody constructs an http.Request for the UploadArchive method, with any body, and a specified content type
+func NewUploadArchiveRequestWithBody(server string, params *UploadArchiveParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/upload")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "name", params.Name, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+		if params.NarconetUploadKey != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "narconet-upload-key", *params.NarconetUploadKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-upload-key", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetUploadCapabilitiesRequest constructs an http.Request for the GetUploadCapabilities method
 func NewGetUploadCapabilitiesRequest(server string, params *GetUploadCapabilitiesParams) (*http.Request, error) {
 	var err error
@@ -1142,6 +1306,25 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 	GetSyncPathsWithResponse(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*GetSyncPathsResponse, error)
+
+	// UploadArchiveWithBodyWithResponse Send a mod archive to the server
+	//
+	// Streams an archive into a staging area inside NarcoNet's data folder, which is never served
+	// to clients. Nothing is installed by this call and nothing is unpacked yet — the archive is
+	// checked and applied in a later step.
+	//
+	// Send `Expect: 100-continue`. Everything that can refuse the upload — the key, the size cap,
+	// free disk — is checked before the body is read, and without the header a client discovers a
+	// refusal only after pushing the whole archive, or not at all: an early response to a request
+	// still uploading is a connection reset for some clients.
+	//
+	// One at a time. A second upload while one is in flight is refused rather than queued, so the
+	// client owns the queue and knows what it is waiting for.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /narconet/upload (the `UploadArchive` operationId).
+	UploadArchiveWithBodyWithResponse(ctx context.Context, params *UploadArchiveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadArchiveResponse, error)
 
 	// GetUploadCapabilitiesWithResponse What this server will accept from an upload
 	//
@@ -1451,6 +1634,65 @@ func (r GetSyncPathsResponse) ContentType() string {
 	return ""
 }
 
+type UploadArchiveResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *struct {
+		// Bytes What actually arrived, which is what later steps work on.
+		Bytes int64 `json:"Bytes"`
+
+		// Id Names the staged archive in the steps that follow.
+		Id string `json:"Id"`
+
+		// Name The name as sent.
+		Name string `json:"Name"`
+	}
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r UploadArchiveResponse) GetJSON202() *struct {
+	// Bytes What actually arrived, which is what later steps work on.
+	Bytes int64 `json:"Bytes"`
+
+	// Id Names the staged archive in the steps that follow.
+	Id string `json:"Id"`
+
+	// Name The name as sent.
+	Name string `json:"Name"`
+} {
+	return r.JSON202
+}
+
+// GetBody returns the raw response body bytes
+func (r UploadArchiveResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UploadArchiveResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UploadArchiveResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UploadArchiveResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetUploadCapabilitiesResponse200Headers the declared response headers of an HTTP 200 response for GetUploadCapabilities
 type GetUploadCapabilitiesResponse200Headers struct {
 	NarconetProfileApplied string
@@ -1688,6 +1930,31 @@ func (c *ClientWithResponses) GetSyncPathsWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseGetSyncPathsResponse(rsp)
+}
+
+// UploadArchiveWithBodyWithResponse Send a mod archive to the server
+//
+// Streams an archive into a staging area inside NarcoNet's data folder, which is never served
+// to clients. Nothing is installed by this call and nothing is unpacked yet — the archive is
+// checked and applied in a later step.
+//
+// Send `Expect: 100-continue`. Everything that can refuse the upload — the key, the size cap,
+// free disk — is checked before the body is read, and without the header a client discovers a
+// refusal only after pushing the whole archive, or not at all: an early response to a request
+// still uploading is a connection reset for some clients.
+//
+// One at a time. A second upload while one is in flight is refused rather than queued, so the
+// client owns the queue and knows what it is waiting for.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /narconet/upload (the `UploadArchive` operationId).
+func (c *ClientWithResponses) UploadArchiveWithBodyWithResponse(ctx context.Context, params *UploadArchiveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadArchiveResponse, error) {
+	rsp, err := c.UploadArchiveWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUploadArchiveResponse(rsp)
 }
 
 // GetUploadCapabilitiesWithResponse What this server will accept from an upload
@@ -1953,6 +2220,56 @@ func ParseGetSyncPathsResponse(rsp *http.Response) (*GetSyncPathsResponse, error
 			headers.NarconetProfileApplied = value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseUploadArchiveResponse parses an HTTP response from a UploadArchiveWithResponse call
+func ParseUploadArchiveResponse(rsp *http.Response) (*UploadArchiveResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UploadArchiveResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest struct {
+			// Bytes What actually arrived, which is what later steps work on.
+			Bytes int64 `json:"Bytes"`
+
+			// Id Names the staged archive in the steps that follow.
+			Id string `json:"Id"`
+
+			// Name The name as sent.
+			Name string `json:"Name"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 409:
+		break // No content-type
+
+	case rsp.StatusCode == 413:
+		break // No content-type
+
 	}
 
 	return response, nil
