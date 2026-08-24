@@ -28,6 +28,10 @@
     {
       "name": "sync",
       "description": "Comparing and fetching files."
+    },
+    {
+      "name": "upload",
+      "description": "Installing mods on the server over the API."
     }
   ],
   "paths": {
@@ -367,6 +371,85 @@
           }
         }
       }
+    },
+    "/narconet/upload/capabilities": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Profile"
+        },
+        {
+          "$ref": "#/components/parameters/ClientVersion"
+        },
+        {
+          "$ref": "#/components/parameters/UploadKey"
+        }
+      ],
+      "get": {
+        "operationId": "getUploadCapabilities",
+        "tags": [
+          "upload"
+        ],
+        "x-narconet-raw": true,
+        "summary": "What this server will accept from an upload",
+        "description": "Lets a client check its key and learn the limits before sending an archive that may be\ngigabytes. It does not replace the checks on the upload itself: a key can be rotated between\nthe two calls, and free disk is a moving number.\n\nThe three outcomes are meant to be told apart. 403 says this server does not do uploads at\nall, so an admin stops looking for a key that would not help; 401 says it does and this key\nis not it.\n",
+        "responses": {
+          "200": {
+            "description": "The key is this server's, and these are its limits.",
+            "headers": {
+              "narconet-profile-applied": {
+                "$ref": "#/components/headers/ProfileApplied"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "Enabled",
+                    "MaxArchiveBytes",
+                    "FreeDiskBytes",
+                    "AllowedRoots",
+                    "ServerVersion"
+                  ],
+                  "properties": {
+                    "Enabled": {
+                      "type": "boolean",
+                      "description": "Always true here; false is reported as 403 instead."
+                    },
+                    "MaxArchiveBytes": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "The configured ceiling on one archive, or 0 when none was set and free disk is\nthe only limit.\n"
+                    },
+                    "FreeDiskBytes": {
+                      "type": "integer",
+                      "format": "int64",
+                      "description": "Free space where the upload is staged, at the moment of asking. Advisory: an\nupload is checked against the space that exists when it arrives.\n"
+                    },
+                    "AllowedRoots": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Game-root-relative prefixes an archive may write under. An archive containing\nanything else is refused, so a client can say why before uploading.\n"
+                    },
+                    "ServerVersion": {
+                      "type": "string",
+                      "description": "The NarcoNet server mod version, for reporting a mismatch."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Upload is enabled, but the key is missing or wrong."
+          },
+          "403": {
+            "description": "This server does not accept uploads."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -395,6 +478,15 @@
         "in": "header",
         "required": false,
         "description": "The client's own mod version.\n\nA client older than the server's minimum understands less about what it is being sent than\nthe server assumes, and acting on it can be destructive — a client from before sync profiles\nexisted cannot say it is a headless, so it takes the full player mod set and stops being able\nto host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it\ncan do is update itself and come back current.\n\nAbsent or unparseable is treated as compatible. Withholding everything from a client we\ncannot place would strand it, and stranding is worse than the risk.\n",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "UploadKey": {
+        "name": "narconet-upload-key",
+        "in": "header",
+        "required": false,
+        "description": "The key from data/upload-key.txt on the server, which the server prints once when it mints\nit. Only the upload endpoints look at it; everything else on this contract is anonymous.\n",
         "schema": {
           "type": "string"
         }

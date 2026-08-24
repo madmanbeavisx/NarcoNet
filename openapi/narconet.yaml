@@ -38,6 +38,8 @@ tags:
     description: What this server is and what it will serve.
   - name: sync
     description: Comparing and fetching files.
+  - name: upload
+    description: Installing mods on the server over the API.
 
 paths:
 
@@ -265,6 +267,67 @@ paths:
               schema:
                 type: string
 
+  /narconet/upload/capabilities:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+      - $ref: '#/components/parameters/UploadKey'
+    get:
+      operationId: getUploadCapabilities
+      tags: [upload]
+      # Answers 401 and 403, which a serialised return value cannot express.
+      x-narconet-raw: true
+      summary: What this server will accept from an upload
+      description: |
+        Lets a client check its key and learn the limits before sending an archive that may be
+        gigabytes. It does not replace the checks on the upload itself: a key can be rotated between
+        the two calls, and free disk is a moving number.
+
+        The three outcomes are meant to be told apart. 403 says this server does not do uploads at
+        all, so an admin stops looking for a key that would not help; 401 says it does and this key
+        is not it.
+      responses:
+        '200':
+          description: The key is this server's, and these are its limits.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Enabled, MaxArchiveBytes, FreeDiskBytes, AllowedRoots, ServerVersion]
+                properties:
+                  Enabled:
+                    type: boolean
+                    description: Always true here; false is reported as 403 instead.
+                  MaxArchiveBytes:
+                    type: integer
+                    format: int64
+                    description: |
+                      The configured ceiling on one archive, or 0 when none was set and free disk is
+                      the only limit.
+                  FreeDiskBytes:
+                    type: integer
+                    format: int64
+                    description: |
+                      Free space where the upload is staged, at the moment of asking. Advisory: an
+                      upload is checked against the space that exists when it arrives.
+                  AllowedRoots:
+                    type: array
+                    items:
+                      type: string
+                    description: |
+                      Game-root-relative prefixes an archive may write under. An archive containing
+                      anything else is refused, so a client can say why before uploading.
+                  ServerVersion:
+                    type: string
+                    description: The NarcoNet server mod version, for reporting a mismatch.
+        '401':
+          description: Upload is enabled, but the key is missing or wrong.
+        '403':
+          description: This server does not accept uploads.
+
 components:
 
   headers:
@@ -303,6 +366,15 @@ components:
 
         Absent or unparseable is treated as compatible. Withholding everything from a client we
         cannot place would strand it, and stranding is worse than the risk.
+      schema:
+        type: string
+    UploadKey:
+      name: narconet-upload-key
+      in: header
+      required: false
+      description: |
+        The key from data/upload-key.txt on the server, which the server prints once when it mints
+        it. Only the upload endpoints look at it; everything else on this contract is anonymous.
       schema:
         type: string
 

@@ -28,14 +28,17 @@ public class OpenApiContractTests
         List<SyncPath>? syncPaths = null,
         List<string>? exclusions = null,
         Dictionary<string, ProfileOverride>? profiles = null,
-        bool initialize = true)
+        bool initialize = true,
+        UploadKeyService? uploadKeys = null)
     {
         var paths = TestPaths.FromCurrentDirectory();
         var listener = new NarcoNetHttpListener(
             NullLogger<NarcoNetHttpListener>.Instance,
             new SyncService(NullLogger<SyncService>.Instance, paths),
             new MimeTypeHelper(),
-            paths);
+            paths,
+            // Uninitialised means upload is off, which is what every test that does not care wants.
+            uploadKeys ?? new UploadKeyService(NullLogger<UploadKeyService>.Instance));
 
         if (initialize)
         {

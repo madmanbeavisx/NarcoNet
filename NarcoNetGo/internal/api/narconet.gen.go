@@ -81,6 +81,9 @@ type ClientVersion = string
 // Profile defines model for Profile.
 type Profile = string
 
+// UploadKey defines model for UploadKey.
+type UploadKey = string
+
 // GetExclusionsParams defines parameters for GetExclusions.
 type GetExclusionsParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
@@ -197,6 +200,29 @@ type GetSyncPathsParams struct {
 	// Absent or unparseable is treated as compatible. Withholding everything from a client we
 	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+}
+
+// GetUploadCapabilitiesParams defines parameters for GetUploadCapabilities.
+type GetUploadCapabilitiesParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+
+	// NarconetUploadKey The key from data/upload-key.txt on the server, which the server prints once when it mints
+	// it. Only the upload endpoints look at it; everything else on this contract is anonymous.
+	NarconetUploadKey *UploadKey `json:"narconet-upload-key,omitempty"`
 }
 
 // GetVersionParams defines parameters for GetVersion.
@@ -351,6 +377,19 @@ type ClientInterface interface {
 	// Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 	GetSyncPaths(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetUploadCapabilities What this server will accept from an upload
+	//
+	// Lets a client check its key and learn the limits before sending an archive that may be
+	// gigabytes. It does not replace the checks on the upload itself: a key can be rotated between
+	// the two calls, and free disk is a moving number.
+	//
+	// The three outcomes are meant to be told apart. 403 says this server does not do uploads at
+	// all, so an admin stops looking for a key that would not help; 401 says it does and this key
+	// is not it.
+	//
+	// Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
+	GetUploadCapabilities(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetVersion Server mod version
 	//
 	// The version of the NarcoNet server mod. Clients warn on a mismatch rather than refusing to
@@ -469,6 +508,29 @@ func (c *Client) GetProfiles(ctx context.Context, params *GetProfilesParams, req
 // Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 func (c *Client) GetSyncPaths(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSyncPathsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUploadCapabilities What this server will accept from an upload
+//
+// Lets a client check its key and learn the limits before sending an archive that may be
+// gigabytes. It does not replace the checks on the upload itself: a key can be rotated between
+// the two calls, and free disk is a moving number.
+//
+// The three outcomes are meant to be told apart. 403 says this server does not do uploads at
+// all, so an admin stops looking for a key that would not help; 401 says it does and this key
+// is not it.
+//
+// Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
+func (c *Client) GetUploadCapabilities(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUploadCapabilitiesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -849,6 +911,70 @@ func NewGetSyncPathsRequest(server string, params *GetSyncPathsParams) (*http.Re
 	return req, nil
 }
 
+// NewGetUploadCapabilitiesRequest constructs an http.Request for the GetUploadCapabilities method
+func NewGetUploadCapabilitiesRequest(server string, params *GetUploadCapabilitiesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/upload/capabilities")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+		if params.NarconetUploadKey != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "narconet-upload-key", *params.NarconetUploadKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-upload-key", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetVersionRequest constructs an http.Request for the GetVersion method
 func NewGetVersionRequest(server string, params *GetVersionParams) (*http.Request, error) {
 	var err error
@@ -1016,6 +1142,21 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /narconet/syncpaths (the `GetSyncPaths` operationId).
 	GetSyncPathsWithResponse(ctx context.Context, params *GetSyncPathsParams, reqEditors ...RequestEditorFn) (*GetSyncPathsResponse, error)
+
+	// GetUploadCapabilitiesWithResponse What this server will accept from an upload
+	//
+	// Lets a client check its key and learn the limits before sending an archive that may be
+	// gigabytes. It does not replace the checks on the upload itself: a key can be rotated between
+	// the two calls, and free disk is a moving number.
+	//
+	// The three outcomes are meant to be told apart. 403 says this server does not do uploads at
+	// all, so an admin stops looking for a key that would not help; 401 says it does and this key
+	// is not it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
+	GetUploadCapabilitiesWithResponse(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*GetUploadCapabilitiesResponse, error)
 
 	// GetVersionWithResponse Server mod version
 	//
@@ -1310,6 +1451,90 @@ func (r GetSyncPathsResponse) ContentType() string {
 	return ""
 }
 
+// GetUploadCapabilitiesResponse200Headers the declared response headers of an HTTP 200 response for GetUploadCapabilities
+type GetUploadCapabilitiesResponse200Headers struct {
+	NarconetProfileApplied string
+}
+
+type GetUploadCapabilitiesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		// AllowedRoots Game-root-relative prefixes an archive may write under. An archive containing
+		// anything else is refused, so a client can say why before uploading.
+		AllowedRoots []string `json:"AllowedRoots"`
+
+		// Enabled Always true here; false is reported as 403 instead.
+		Enabled bool `json:"Enabled"`
+
+		// FreeDiskBytes Free space where the upload is staged, at the moment of asking. Advisory: an
+		// upload is checked against the space that exists when it arrives.
+		FreeDiskBytes int64 `json:"FreeDiskBytes"`
+
+		// MaxArchiveBytes The configured ceiling on one archive, or 0 when none was set and free disk is
+		// the only limit.
+		MaxArchiveBytes int64 `json:"MaxArchiveBytes"`
+
+		// ServerVersion The NarcoNet server mod version, for reporting a mismatch.
+		ServerVersion string `json:"ServerVersion"`
+	}
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetUploadCapabilitiesResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUploadCapabilitiesResponse) GetJSON200() *struct {
+	// AllowedRoots Game-root-relative prefixes an archive may write under. An archive containing
+	// anything else is refused, so a client can say why before uploading.
+	AllowedRoots []string `json:"AllowedRoots"`
+
+	// Enabled Always true here; false is reported as 403 instead.
+	Enabled bool `json:"Enabled"`
+
+	// FreeDiskBytes Free space where the upload is staged, at the moment of asking. Advisory: an
+	// upload is checked against the space that exists when it arrives.
+	FreeDiskBytes int64 `json:"FreeDiskBytes"`
+
+	// MaxArchiveBytes The configured ceiling on one archive, or 0 when none was set and free disk is
+	// the only limit.
+	MaxArchiveBytes int64 `json:"MaxArchiveBytes"`
+
+	// ServerVersion The NarcoNet server mod version, for reporting a mismatch.
+	ServerVersion string `json:"ServerVersion"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUploadCapabilitiesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUploadCapabilitiesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUploadCapabilitiesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUploadCapabilitiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetVersionResponse200Headers the declared response headers of an HTTP 200 response for GetVersion
 type GetVersionResponse200Headers struct {
 	NarconetProfileApplied string
@@ -1463,6 +1688,27 @@ func (c *ClientWithResponses) GetSyncPathsWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseGetSyncPathsResponse(rsp)
+}
+
+// GetUploadCapabilitiesWithResponse What this server will accept from an upload
+//
+// Lets a client check its key and learn the limits before sending an archive that may be
+// gigabytes. It does not replace the checks on the upload itself: a key can be rotated between
+// the two calls, and free disk is a moving number.
+//
+// The three outcomes are meant to be told apart. 403 says this server does not do uploads at
+// all, so an admin stops looking for a key that would not help; 401 says it does and this key
+// is not it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
+func (c *ClientWithResponses) GetUploadCapabilitiesWithResponse(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*GetUploadCapabilitiesResponse, error) {
+	rsp, err := c.GetUploadCapabilities(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUploadCapabilitiesResponse(rsp)
 }
 
 // GetVersionWithResponse Server mod version
@@ -1699,6 +1945,69 @@ func ParseGetSyncPathsResponse(rsp *http.Response) (*GetSyncPathsResponse, error
 	switch {
 	case rsp.StatusCode == 200:
 		var headers GetSyncPathsResponse200Headers
+		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetProfileApplied = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetUploadCapabilitiesResponse parses an HTTP response from a GetUploadCapabilitiesWithResponse call
+func ParseGetUploadCapabilitiesResponse(rsp *http.Response) (*GetUploadCapabilitiesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUploadCapabilitiesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			// AllowedRoots Game-root-relative prefixes an archive may write under. An archive containing
+			// anything else is refused, so a client can say why before uploading.
+			AllowedRoots []string `json:"AllowedRoots"`
+
+			// Enabled Always true here; false is reported as 403 instead.
+			Enabled bool `json:"Enabled"`
+
+			// FreeDiskBytes Free space where the upload is staged, at the moment of asking. Advisory: an
+			// upload is checked against the space that exists when it arrives.
+			FreeDiskBytes int64 `json:"FreeDiskBytes"`
+
+			// MaxArchiveBytes The configured ceiling on one archive, or 0 when none was set and free disk is
+			// the only limit.
+			MaxArchiveBytes int64 `json:"MaxArchiveBytes"`
+
+			// ServerVersion The NarcoNet server mod version, for reporting a mismatch.
+			ServerVersion string `json:"ServerVersion"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetUploadCapabilitiesResponse200Headers
 		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {

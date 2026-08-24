@@ -70,6 +70,11 @@ public static class NarcoNetRoutes
     ///     Matched as a prefix: the rest of the path is the parameter.
     /// </summary>
     public const string FetchFile = "/narconet/fetch/";
+
+    /// <summary>
+    ///     What this server will accept from an upload
+    /// </summary>
+    public const string GetUploadCapabilities = "/narconet/upload/capabilities";
 }
 
 /// <summary>
@@ -96,6 +101,12 @@ public static class NarcoNetHeaders
     ///     cannot place would strand it, and stranding is worse than the risk.
     /// </summary>
     public const string ClientVersion = "narconet-version";
+
+    /// <summary>
+    ///     The key from data/upload-key.txt on the server, which the server prints once when it mints
+    ///     it. Only the upload endpoints look at it; everything else on this contract is anonymous.
+    /// </summary>
+    public const string UploadKey = "narconet-upload-key";
 
     /// <summary>
     ///     The profile that was applied, or empty when the base configuration was served. A server too
@@ -282,6 +293,22 @@ public abstract class NarcoNetApiBase : IHttpListener
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
     protected abstract Task FetchFileAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken);
 
+    /// <summary>
+    ///     What this server will accept from an upload
+    ///
+    ///     Lets a client check its key and learn the limits before sending an archive that may be
+    ///     gigabytes. It does not replace the checks on the upload itself: a key can be rotated between
+    ///     the two calls, and free disk is a moving number.
+    ///
+    ///     The three outcomes are meant to be told apart. 403 says this server does not do uploads at
+    ///     all, so an admin stops looking for a key that would not help; 401 says it does and this key
+    ///     is not it.
+    /// </summary>
+    /// <param name="context">Write the whole response yourself: this operation is not a serialised value.</param>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task GetUploadCapabilitiesAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken);
+
     /// <inheritdoc />
     public bool CanHandle(HttpContext context)
     {
@@ -380,6 +407,18 @@ public abstract class NarcoNetApiBase : IHttpListener
                     {
                         IReadOnlyList<string> path = ReadQueryValues(context, "path");
                         await WriteJsonAsync(context, await GetHashesAsync(profile, path, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.GetUploadCapabilities:
+                {
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await GetUploadCapabilitiesAsync(context, profile, requestToken);
                         return;
                     }
 

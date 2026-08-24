@@ -28,7 +28,8 @@ public class NarcoNetHttpListener(
     ILogger<NarcoNetHttpListener> logger,
     SyncService syncService,
     MimeTypeHelper mimeTypeHelper,
-    ServerPathService paths)
+    ServerPathService paths,
+    UploadKeyService uploadKeys)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -378,6 +379,74 @@ public class NarcoNetHttpListener(
         await context.Response.Body.WriteAsync(payload, cancellationToken);
         await context.Response.StartAsync(cancellationToken);
         await context.Response.CompleteAsync();
+    }
+
+    /// <summary>
+    ///     Let a client check its key and read the limits before sending an archive that may be
+    ///     gigabytes, and tell the two failures apart: this server does not do uploads (403), or it
+    ///     does and that is not the key (401).
+    ///
+    ///     Advisory only. Nothing here is a promise: the key can be rotated between this call and the
+    ///     upload, and free disk is a number that moves. The upload checks everything again.
+    /// </summary>
+    protected override async Task GetUploadCapabilitiesAsync(
+        HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        if (!uploadKeys.Enabled)
+        {
+            await WriteUploadRefusalAsync(context, 403,
+                "NarcoNet: this server does not accept uploads. An admin enables them with 'upload.enabled' "
+                + "in config.yaml.", cancellationToken);
+
+            return;
+        }
+
+        if (!uploadKeys.Matches(context.Request.Headers[NarcoNetHeaders.UploadKey].FirstOrDefault()))
+        {
+            await WriteUploadRefusalAsync(context, 401,
+                $"NarcoNet: that is not this server's upload key. It is in "
+                + $"{NarcoNetConstants.ServerDataDirectoryName}/{UploadKeyService.FileName} on the server.",
+                cancellationToken);
+
+            return;
+        }
+
+        var capabilities = new JsonObject
+        {
+            ["Enabled"] = true,
+            ["MaxArchiveBytes"] = _config!.Upload.MaxArchiveBytes ?? 0,
+            ["FreeDiskBytes"] = FreeStagingBytes(),
+            ["AllowedRoots"] = new JsonArray([.. UploadRoots.Allowed.Select(root => JsonValue.Create(root))]),
+            ["ServerVersion"] = _modVersion,
+        };
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = 200;
+        await context.Response.WriteAsync(capabilities.ToJsonString(), cancellationToken);
+    }
+
+    private static async Task WriteUploadRefusalAsync(
+        HttpContext context, int status, string message, CancellationToken cancellationToken)
+    {
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "text/plain";
+        await context.Response.WriteAsync(message, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Free space where an upload would be staged. Zero when it cannot be read, which reads as
+    ///     "do not promise anything" rather than as an error — this endpoint is advisory.
+    /// </summary>
+    private long FreeStagingBytes()
+    {
+        try
+        {
+            return new DriveInfo(Path.GetPathRoot(paths.ModFolder) ?? paths.ModFolder).AvailableFreeSpace;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>
