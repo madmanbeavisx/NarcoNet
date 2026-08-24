@@ -31,7 +31,7 @@
 # Fika coop raids
 # - BepInEx/plugins/SamSWAT.TimeWeatherChanger
 # - BepInEx/plugins/SamSWAT.TimeWeatherChanger.Fika
-# - BepinEx/plugins/Tyfon.UIFixes*
+# - BepInEx/plugins/Tyfon.UIFixes*
 
 profiles:
   headless:
@@ -52,7 +52,7 @@ profiles:
         # It is in now way complete but shows the intent
         - BepInEx/plugins/CaliberUnderName.dll
         - BepInEx/plugins/Tyfon.HideoutInProgress.dll
-        - BepinEx/plugins/SAIN/EditorDefaults.json
+        - BepInEx/plugins/SAIN/EditorDefaults.json
         # Borkel RNVG are UI only, not on headless
         - BepInEx/plugins/BorkelRNVG
         - BepInEx/plugins/acidphantasm-simpleworkoutqte
@@ -78,7 +78,6 @@ profiles:
         - BepInEx/plugins/HandsAreNotBusy.dll
         # Changed into a dir in 4.1
         - BepInEx/plugins/Terkoiz.Skipper/
-
 
         # ── Examples ─────────────────────────────────────────────────────
         # This list is a remnant from 3.11 and 4.0 days

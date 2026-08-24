@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 
 using NarcoNet.Server.Services;
 
@@ -73,6 +74,25 @@ public class ConfigResourceTests
     public void EveryTemplateResourceIsCommittedWithUnixLineEndings(string name)
     {
         Assert.DoesNotContain((byte)'\r', RawBytes(name));
+    }
+
+    /// <summary>
+    ///     Glob matching is case-insensitive, so a misspelt BepInEx still excludes what it should and
+    ///     surfaces instead as a baffling mismatch wherever something compares the strings ordinally.
+    ///     Cheap to pin, and these are files people now edit by hand.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TemplateResources))]
+    public void EveryTemplateResourceSpellsBepInExTheSameWay(string name)
+    {
+        string[] variants = Regex
+            .Matches(Encoding.UTF8.GetString(RawBytes(name)), "bepinex", RegexOptions.IgnoreCase)
+            .Select(match => match.Value)
+            .Where(spelling => !spelling.Equals("BepInEx", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(variants.Length == 0, $"{name} also spells it: {string.Join(", ", variants)}");
     }
 
     [Theory]
