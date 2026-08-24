@@ -46,7 +46,8 @@ public class NarcoNetServer(
     NarcoNetHttpListener httpListener,
     FileWatcherService fileWatcherService,
     SyncService syncService,
-    ServerPathService serverPaths)
+    ServerPathService serverPaths,
+    UploadKeyService uploadKeys)
     : IOnLoad
 {
     private static bool _loadFailed;
@@ -81,6 +82,9 @@ public class NarcoNetServer(
                 Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName);
 
             syncService.StrictPaths = config.StrictPaths;
+
+            // After the config is read, because whether there is a key at all is a config decision.
+            uploadKeys.Initialize(modPath, config.Upload);
 
             LogConfiguredProfiles(config);
 

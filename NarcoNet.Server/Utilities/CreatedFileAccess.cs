@@ -38,13 +38,29 @@ internal static class CreatedFileAccess
         FileMode |
         UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
 
+    /// <summary>
+    ///     For a file whose contents are a credential. The admin still reaches it through the shared
+    ///     group, which is the whole point of the modes above, but nobody else on the host does.
+    /// </summary>
+    private const UnixFileMode SecretMode =
+        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+
     private static bool _ownershipWarningLogged;
 
     /// <summary>
     ///     Apply to a path NarcoNet has just created. No-op on Windows, where the inherited ACL is
     ///     already what an admin expects.
     /// </summary>
-    public static void Apply(string path, ILogger logger, bool isDirectory = false)
+    public static void Apply(string path, ILogger logger, bool isDirectory = false) =>
+        Apply(path, logger, isDirectory ? DirectoryMode : FileMode);
+
+    /// <summary>
+    ///     As <see cref="Apply(string, ILogger, bool)"/>, for a file that holds a credential:
+    ///     readable by the admin's group and nobody else.
+    /// </summary>
+    public static void ApplyToSecret(string path, ILogger logger) => Apply(path, logger, SecretMode);
+
+    private static void Apply(string path, ILogger logger, UnixFileMode mode)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
         {
@@ -53,7 +69,7 @@ internal static class CreatedFileAccess
 
         try
         {
-            File.SetUnixFileMode(path, isDirectory ? DirectoryMode : FileMode);
+            File.SetUnixFileMode(path, mode);
         }
         catch (Exception ex)
         {

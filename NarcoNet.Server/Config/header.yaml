@@ -49,6 +49,26 @@
 #
 # strictPaths: false
 
+# ═══════════════════════════════════════════════════════════════════════
+# upload — install mods from the NarcoNet client instead of scp
+# ═══════════════════════════════════════════════════════════════════════
+#
+# Off by default, and think before turning it on: a mod archive is code
+# that every client which syncs will download and run. Anyone holding the
+# key can do that to everyone who plays here.
+#
+# On the first start after enabling it, NarcoNet generates a key, prints
+# it once and saves it to data/upload-key.txt. Later starts only point at
+# the file. Delete the file to have a new one minted; the old one stops
+# working immediately.
+#
+# maxArchiveSizeMb caps a single upload. Leave it out or set 0 and the
+# only limit is free disk on the server.
+#
+# upload:
+#   enabled: false
+#   maxArchiveSizeMb: 0
+
 syncPaths:
   # Client-side mods (in game root)
   - BepInEx/plugins

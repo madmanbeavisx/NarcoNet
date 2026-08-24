@@ -18,6 +18,9 @@ public record NarcoNetConfig
     /// </summary>
     public bool StrictPaths { get; init; }
 
+    /// <summary>Whether mods may be installed over the API, and the ceiling on an archive.</summary>
+    public UploadSettings Upload { get; init; } = UploadSettings.Disabled;
+
     /// <summary>
     ///     Named profiles, keyed case-insensitively. Empty when the config defines none, in which
     ///     case every client resolves to the base lists above.

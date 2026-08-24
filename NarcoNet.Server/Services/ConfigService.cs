@@ -108,8 +108,9 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         await WriteSampleConfigAsync(modPath);
         await AddProfilesSectionIfAbsentAsync(configPath);
 
-        (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles,
-            bool strictPaths) = await LoadConfigFileAsync(configPath);
+        ParsedConfig parsed = await LoadConfigFileAsync(configPath);
+        (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
+            (parsed.SyncPaths, parsed.Exclusions, parsed.Profiles);
 
         // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
         MigrateOldFormatPaths(ref rawSyncPaths, ref exclusions);
@@ -141,7 +142,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             SyncPaths = syncPaths,
             Exclusions = exclusions,
             Profiles = profiles,
-            StrictPaths = strictPaths,
+            StrictPaths = parsed.StrictPaths,
+            Upload = parsed.Upload,
             ToDiskPath = paths.ToDisk,
             SelfUpdatePath = ResolveSelfUpdatePath(exclusions),
         };
@@ -380,12 +382,18 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         return File.Exists(jsonPath) ? jsonPath : null;
     }
 
+    /// <summary>Everything a config file states, before any of it is validated or defaulted.</summary>
+    private sealed record ParsedConfig(
+        List<SyncPath> SyncPaths,
+        List<string> Exclusions,
+        Dictionary<string, ProfileOverride> Profiles,
+        bool StrictPaths,
+        UploadSettings Upload);
+
     /// <summary>
     /// Load config file based on extension
     /// </summary>
-    private async Task<(List<SyncPath> syncPaths, List<string> exclusions,
-        Dictionary<string, ProfileOverride> profiles, bool strictPaths)>
-        LoadConfigFileAsync(string configPath)
+    private async Task<ParsedConfig> LoadConfigFileAsync(string configPath)
     {
         string extension = Path.GetExtension(configPath).ToLowerInvariant();
         string configText = await File.ReadAllTextAsync(configPath);
@@ -403,18 +411,16 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// </summary>
     internal (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>) LoadYamlConfig(string yamlContent)
     {
-        (List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles, _) =
-            ParseYamlConfig(yamlContent);
+        ParsedConfig parsed = ParseYamlConfig(yamlContent);
 
-        return (syncPaths, exclusions, profiles);
+        return (parsed.SyncPaths, parsed.Exclusions, parsed.Profiles);
     }
 
     /// <summary>
-    ///     The full YAML parse. <see cref="LoadYamlConfig"/> is the same thing without the one flag
-    ///     that is not a sync list, which is all most callers want.
+    ///     The full YAML parse. <see cref="LoadYamlConfig"/> is the same thing without the settings
+    ///     that are not sync lists, which is all most callers want.
     /// </summary>
-    private (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>, bool) ParseYamlConfig(
-        string yamlContent)
+    private ParsedConfig ParseYamlConfig(string yamlContent)
     {
         IDeserializer deserializer = new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
@@ -449,7 +455,12 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         List<string> allExclusions = config.Exclusions ?? [];
         AppendExclusions(allExclusions, scoped);
 
-        return (syncPaths, allExclusions, ParseYamlProfiles(config.Profiles), config.StrictPaths);
+        return new ParsedConfig(
+            syncPaths,
+            allExclusions,
+            ParseYamlProfiles(config.Profiles),
+            config.StrictPaths,
+            new UploadSettings(config.Upload?.Enabled ?? false, config.Upload?.MaxArchiveSizeMb ?? 0));
     }
 
     /// <summary>
@@ -713,8 +724,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>
     /// Load JSON configuration
     /// </summary>
-    private (List<SyncPath>, List<string>, Dictionary<string, ProfileOverride>, bool) LoadJsonConfig(
-        string jsonContent)
+    private ParsedConfig LoadJsonConfig(string jsonContent)
     {
         JsonNode? jsonNode = JsonNode.Parse(jsonContent);
         JsonArray? syncPathsNode = jsonNode?["syncPaths"]?.AsArray();
@@ -782,11 +792,16 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         AppendExclusions(exclusions, scoped);
 
         // Profiles are YAML-only for now; a JSON config simply has none.
-        return (
+        JsonNode? upload = jsonNode?["upload"];
+
+        return new ParsedConfig(
             rawSyncPaths,
             exclusions,
             new Dictionary<string, ProfileOverride>(ProfileResolver.NameComparer),
-            jsonNode?["strictPaths"]?.GetValue<bool>() ?? false);
+            jsonNode?["strictPaths"]?.GetValue<bool>() ?? false,
+            new UploadSettings(
+                upload?["enabled"]?.GetValue<bool>() ?? false,
+                upload?["maxArchiveSizeMb"]?.GetValue<int>() ?? 0));
     }
 
     /// <summary>
@@ -1408,6 +1423,15 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         public List<string>? Exclusions { get; set; }
         public Dictionary<object, object>? Profiles { get; set; }
         public bool StrictPaths { get; set; }
+        public YamlUpload? Upload { get; set; }
+        // ReSharper restore UnusedAutoPropertyAccessor.Local
+    }
+
+    private class YamlUpload
+    {
+        // ReSharper disable UnusedAutoPropertyAccessor.Local
+        public bool Enabled { get; set; }
+        public int MaxArchiveSizeMb { get; set; }
         // ReSharper restore UnusedAutoPropertyAccessor.Local
     }
 }
