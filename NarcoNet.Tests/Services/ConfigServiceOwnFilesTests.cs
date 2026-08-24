@@ -34,7 +34,16 @@ public class ConfigServiceOwnFilesTests : IDisposable
 
         ServerPathService paths = serverDir == "SPT_Runtime" ? TestPaths.Stock(_root) : TestPaths.Aliased(_root, serverDir);
         NarcoNetConfig config = await new ConfigService(NullLogger<ConfigService>.Instance, paths).LoadConfigAsync(modDir);
-        return config.Exclusions;
+
+        // These tests assert the exact list, and are about what the mod folder contributes. The
+        // transient markers are added everywhere and unconditionally — TransientArtifactExclusionTests
+        // owns those.
+        return
+        [
+            .. config.Exclusions.Where(e =>
+                !e.Contains(NarcoNetConstants.OldExtension, StringComparison.Ordinal)
+                && !e.Contains(NarcoNetConstants.PartExtension, StringComparison.Ordinal)),
+        ];
     }
 
     private const string ServerModsSynced = """

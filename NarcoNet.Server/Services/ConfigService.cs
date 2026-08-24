@@ -117,6 +117,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         ValidateConfig(rawSyncPaths, exclusions, profiles, configPath);
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
+        ExcludeTransientArtifacts(exclusions);
         ExcludeClientDataFolder(rawSyncPaths, exclusions);
         ExcludeClientSettingsFile(rawSyncPaths, exclusions);
 
@@ -959,6 +960,51 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// Derived from the mod folder rather than shipped in the template: the folder name is whatever
     /// the admin installed the mod as, and a template line only ever reaches new configs.
     /// </summary>
+    /// <summary>
+    ///     Never serve the two markers NarcoNet leaves behind mid-operation, wherever they land.
+    ///
+    ///     A file that cannot be replaced in place is renamed aside and swept on the next start, and
+    ///     a download in progress writes to its own name until complete. Both are real files inside
+    ///     a synced tree for as long as the process that made them keeps running.
+    ///
+    ///     On Windows the server hits this as its normal path, not as an edge case: SPT maps the
+    ///     server mods it loads, and the server is by definition running when asked to change them,
+    ///     so every server mod DLL it replaces leaves a renamed file behind until the admin restarts.
+    ///
+    ///     BepInEx is no safer, only for a different reason — the server never loads those, but an
+    ///     admin playing on the machine that hosts it has the game holding them open. Neither pattern
+    ///     is anchored to a directory because anything can be mapped by some process.
+    ///
+    ///     Excluding rather than merely not serving them: an exclusion also stops a client with
+    ///     deleteRemovedFiles from trying to delete its own, which on Windows fails anyway while the
+    ///     file is still mapped.
+    ///
+    ///     Unconditional — these are NarcoNet's own invariants, not a choice an admin makes, and
+    ///     they are not anchored to any one sync path.
+    /// </summary>
+    private void ExcludeTransientArtifacts(List<string> exclusions)
+    {
+        // Built from the constants the writers use, so a pattern cannot drift from what creates it.
+        (string Pattern, string Probe)[] candidates =
+        [
+            ($"**/*{NarcoNetConstants.OldExtension}",
+                $"{ServerDirName}/user/mods/SomeMod/SomeMod.dll{NarcoNetConstants.OldExtension}"),
+            ($"**/*{NarcoNetConstants.PartExtension}",
+                $"{ServerDirName}/user/mods/SomeMod/SomeMod.dll{NarcoNetConstants.PartExtension}"),
+        ];
+
+        foreach ((string pattern, string probe) in candidates)
+        {
+            if (exclusions.Any(e => Glob.CreateNoEnd(e).IsMatch(probe)))
+            {
+                continue;
+            }
+
+            exclusions.Add(pattern);
+            logger.LogDebug("NarcoNet: excluding {Pattern}, which is NarcoNet's own transient state.", pattern);
+        }
+    }
+
     private void ExcludeOwnGeneratedFiles(string modPath, List<SyncPath> syncPaths, List<string> exclusions)
     {
         string relative = Path.GetRelativePath(paths.GameRoot, modPath);
