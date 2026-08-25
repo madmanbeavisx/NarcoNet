@@ -62,7 +62,9 @@ linters:
       # permission rules fire everywhere with nothing to fix. `installed` writes its record into the
       # same install with the same permissions the rest of it uses — tightening them there alone
       # would make the file unreadable to whoever runs the game after a container wrote it.
-      - path: (internal/(apply|hashing|gameroot|installed)|cmd)/
+      #
+      # runner and ui hold what used to live under cmd, and do the same things for the same reasons.
+      - path: (internal/(apply|hashing|gameroot|installed|runner|ui)|cmd)/
         linters: [gosec]
 
       # Repeated fixture paths read better than named constants.

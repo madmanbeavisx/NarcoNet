@@ -1,4 +1,8 @@
-package main
+// Package runner brings an SPT install in step with its server.
+//
+// Frontend-agnostic on purpose: the run says what it is doing through a [Reporter] and asks what it
+// cannot work out through a [Chooser], so a terminal and a window drive the same code.
+package runner
 
 import (
 	"context"
@@ -19,12 +23,19 @@ import (
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/syncplan"
 )
 
-func run(ctx context.Context, options Options) error {
-	install := gameroot.Install{Root: options.GameDir}
-	out := newReporter(options.Quiet)
+// Version is stamped at build time. Here rather than in a command, because both the console runner
+// and the window report it and neither owns it.
+var Version = "0.0.0-dev"
 
-	out.headingf("NarcoNetSync %s", version)
-	out.detailf("install: %s", install.Root)
+// Run brings an install in step with its server.
+//
+// The reporter is told what is happening and the chooser is asked what cannot be worked out, so the
+// same run drives a terminal or a window without knowing which it has.
+func Run(ctx context.Context, options Options, out Reporter, ask Chooser) error {
+	install := gameroot.Install{Root: options.GameDir}
+
+	out.Headingf("NarcoNetSync %s", Version)
+	out.Detailf("install: %s", install.Root)
 
 	if install.GameExecutableIsLocked() && !options.Force {
 		return fmt.Errorf(
@@ -39,9 +50,9 @@ func run(ctx context.Context, options Options) error {
 	}
 
 	if settings.Source != "" {
-		out.detailf("settings: %s", settings.Source)
+		out.Detailf("settings: %s", settings.Source)
 	} else {
-		out.detail("settings: none yet, using the server's defaults")
+		out.Detail("settings: none yet, using the server's defaults")
 	}
 
 	deleteRemoved := settings.DeleteRemovedFiles
@@ -54,7 +65,7 @@ func run(ctx context.Context, options Options) error {
 		allowWipes = *options.AllowFullPathWipes
 	}
 
-	serverURL, err := resolveServer(ctx, install, options, out)
+	serverURL, err := resolveServer(ctx, install, options, out, ask)
 	if err != nil {
 		return err
 	}
@@ -65,7 +76,7 @@ func run(ctx context.Context, options Options) error {
 	profile := strings.TrimSpace(options.Profile)
 	if profile == "" && install.IsHeadless() {
 		profile = gameroot.HeadlessProfile
-		out.detailf("profile: %s (inferred, this install has the Fika headless plugin)", profile)
+		out.Detailf("profile: %s (inferred, this install has the Fika headless plugin)", profile)
 	}
 
 	owner, err := resolveOwner(options, out)
@@ -88,7 +99,7 @@ func run(ctx context.Context, options Options) error {
 	narconet, err := client.New(client.Options{
 		ServerURL: serverURL,
 		Profile:   profile,
-		Version:   version,
+		Version:   Version,
 		VerifyTLS: options.VerifyTLS,
 	})
 	if err != nil {
@@ -109,14 +120,14 @@ func run(ctx context.Context, options Options) error {
 	// This binary cannot replace itself — it protects its own executable, and the in-game client is
 	// what swaps it out — so unlike the plugin it does not become current by running. Say what to do
 	// about it rather than letting it gate every run from here on.
-	if tooOldForServer(version) {
-		out.warnf(
+	if tooOldForServer(Version) {
+		out.Warnf(
 			"this client is %s, older than the %s the server expects: it is being served the NarcoNet "+
 				"plugin only, so no mods will sync. Start the game once to let the in-game client replace "+
 				"%s, or update it by hand.",
-			version, minimumCompatibleClient, filepath.Base(selfExecutable()))
-	} else if serverVersion != version {
-		out.warnf("the server runs NarcoNet %s and this client is %s", serverVersion, version)
+			Version, minimumCompatibleClient, filepath.Base(selfExecutable()))
+	} else if serverVersion != Version {
+		out.Warnf("the server runs NarcoNet %s and this client is %s", serverVersion, Version)
 	}
 
 	syncPaths, err := narconet.SyncPaths(ctx)
@@ -128,7 +139,7 @@ func run(ctx context.Context, options Options) error {
 		return err
 	}
 
-	out.describeProfile(profile, narconet.AppliedProfile())
+	out.Profile(profile, narconet.AppliedProfile())
 
 	if err := refuseUnprofiledHeadless(install, profile, narconet.AppliedProfile()); err != nil {
 		return err
@@ -137,14 +148,14 @@ func run(ctx context.Context, options Options) error {
 	enabled := enabledPaths(syncPaths, settings)
 
 	if skipped := optInNotTaken(syncPaths, enabled); len(skipped) > 0 {
-		out.warnf(
+		out.Warnf(
 			"%d opt-in sync path(s) are not switched on here, so they will not sync: %s. "+
 				"On a raid host, add them to its profile on the server — there is no F12 menu to tick.",
 			len(skipped), strings.Join(skipped, ", "))
 	}
 
 	if len(enabled) == 0 {
-		out.heading("Nothing to sync: every sync path is switched off.")
+		out.Heading("Nothing to sync: every sync path is switched off.")
 		return nil
 	}
 
@@ -168,9 +179,9 @@ func run(ctx context.Context, options Options) error {
 	applier.Excluded = exclusions.Remote
 
 	if swept, err := applier.SweepTransient(pathStrings(enabled)); err != nil {
-		out.warnf("could not clear leftover %s files: %v", gameroot.OldExtension, err)
+		out.Warnf("could not clear leftover %s files: %v", gameroot.OldExtension, err)
 	} else if swept > 0 {
-		out.detailf("cleared %d leftover %s file(s)", swept, gameroot.OldExtension)
+		out.Detailf("cleared %d leftover %s file(s)", swept, gameroot.OldExtension)
 	}
 
 	// What NarcoNet put here last time. It is the only thing that can tell one of the player's own
@@ -181,12 +192,12 @@ func run(ctx context.Context, options Options) error {
 	if err != nil {
 		// Empty vouches for nothing, so nothing gets removed on its say-so. Losing it costs a
 		// cleanup; misreading it would cost the player their files.
-		out.warnf("%v — nothing will be uninstalled this run", err)
+		out.Warnf("%v — nothing will be uninstalled this run", err)
 	}
 
 	uninstalling := pathsToUninstall(syncPaths, enabled, record)
 	if len(uninstalling) > 0 {
-		out.detailf("%d sync path(s) to uninstall: %s", len(uninstalling), strings.Join(pathStrings(uninstalling), ", "))
+		out.Detailf("%d sync path(s) to uninstall: %s", len(uninstalling), strings.Join(pathStrings(uninstalling), ", "))
 	}
 
 	// The comparison spans both: paths kept in step, and paths on the way out.
@@ -205,7 +216,7 @@ func run(ctx context.Context, options Options) error {
 		return fmt.Errorf("hashing the install: %w", err)
 	}
 
-	out.detailf("hashed %d local file(s) across %d sync path(s)", local.Total(), len(covered))
+	out.Detailf("hashed %d local file(s) across %d sync path(s)", local.Total(), len(covered))
 
 	// Preserves the server's longest-first order, which is what decides ownership.
 	compared := make([]api.SyncPath, 0, len(covered))
@@ -221,7 +232,7 @@ func run(ctx context.Context, options Options) error {
 	}
 
 	remote := filterRemote(fileset.FromRemote(remoteHashes), enabled, exclusions)
-	out.detailf("the server lists %d file(s)", remote.Total())
+	out.Detailf("the server lists %d file(s)", remote.Total())
 
 	plan := syncplan.Build(compared, local, remote, syncplan.Options{
 		GameRoot:           install.Root,
@@ -231,32 +242,32 @@ func run(ctx context.Context, options Options) error {
 		Installed:          record,
 	})
 
-	out.describePlan(plan, deleteRemoved)
+	out.Plan(plan, deleteRemoved)
 
 	if plan.Empty(deleteRemoved) {
-		out.heading("Already in step with the server.")
+		out.Heading("Already in step with the server.")
 		return nil
 	}
 
 	if options.DryRun {
-		out.heading("Dry run: nothing was changed.")
+		out.Heading("Dry run: nothing was changed.")
 		return nil
 	}
 
-	applier.OnProgress = out.progress
+	applier.OnProgress = out.Progress
 
 	result, err := applier.Apply(ctx, plan, deleteRemoved)
 	if err != nil {
 		return err
 	}
 
-	out.describeResult(result)
+	out.Result(result)
 
 	// Written only once the work is done, so a run that failed partway leaves the previous record
 	// standing rather than claiming files it never installed.
 	updateInstalledRecord(record, plan, remote, deleteRemoved)
 	if err := installed.Save(recordPath, record, applier); err != nil {
-		out.warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
+		out.Warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
 	}
 
 	return nil
@@ -336,7 +347,7 @@ func pathSet(syncPaths []api.SyncPath) map[string]struct{} {
 // The game runs as root in a headless container, so everything it writes into a bind mount lands as
 // root on the host. What this process creates does not have to: --chown says so outright, and
 // PUID/PGID are what a compose file has already said about who owns the install.
-func resolveOwner(options Options, out *reporter) (*apply.Owner, error) {
+func resolveOwner(options Options, out Reporter) (*apply.Owner, error) {
 	var (
 		owner *apply.Owner
 		err   error
@@ -355,7 +366,7 @@ func resolveOwner(options Options, out *reporter) (*apply.Owner, error) {
 	}
 
 	if !apply.OwnershipSupported {
-		out.detailf("owner: ignoring %s, files have no owner on this platform", owner)
+		out.Detailf("owner: ignoring %s, files have no owner on this platform", owner)
 		return nil, nil
 	}
 
@@ -363,13 +374,13 @@ func resolveOwner(options Options, out *reporter) (*apply.Owner, error) {
 	case apply.HandoverAlready:
 		// The container already runs as the user it named. Nothing to hand over, and saying so beats
 		// attempting a chown per file that would change nothing.
-		out.detailf("owner: already running as %s, nothing to hand over", owner)
+		out.Detailf("owner: already running as %s, nothing to hand over", owner)
 		return nil, nil
 
 	case apply.HandoverImpossible:
 		// Only root can give a file to another user. Said once, up front, rather than as a failure
 		// on the first file and a silence on the rest.
-		out.warnf(
+		out.Warnf(
 			"cannot give created files to %s: this process runs as %s, and only root can change a "+
 				"file's owner. Files will belong to %s. Run the container as %s, or drop the setting.",
 			owner, apply.Whoami(), apply.Whoami(), owner)
@@ -379,13 +390,13 @@ func resolveOwner(options Options, out *reporter) (*apply.Owner, error) {
 	case apply.HandoverNeeded:
 	}
 
-	out.detailf("owner: created files are given to %s", owner)
+	out.Detailf("owner: created files are given to %s", owner)
 
 	return owner, nil
 }
 
 // resumeStagedUpdate applies an update the in-game client staged but never got to apply.
-func resumeStagedUpdate(applier *apply.Applier, out *reporter, dryRun bool) error {
+func resumeStagedUpdate(applier *apply.Applier, out Reporter, dryRun bool) error {
 	if dryRun {
 		return nil
 	}
@@ -396,16 +407,16 @@ func resumeStagedUpdate(applier *apply.Applier, out *reporter, dryRun bool) erro
 	}
 
 	if pending.Applied() {
-		out.detailf("applied a staged update from a previous session: %d file(s) copied, %d created, %d removed",
+		out.Detailf("applied a staged update from a previous session: %d file(s) copied, %d created, %d removed",
 			pending.FilesCopied, pending.DirsCreated, pending.FilesRemoved)
 	}
 
 	for _, kept := range pending.Kept {
-		out.detailf("left %s alone: it is excluded, or something has written to it since", kept)
+		out.Detailf("left %s alone: it is excluded, or something has written to it since", kept)
 	}
 
 	for _, problem := range pending.Problems {
-		out.warn(problem)
+		out.Warn(problem)
 	}
 
 	return nil
@@ -534,15 +545,17 @@ func filterRemote(remote *fileset.ByPath, syncPaths []api.SyncPath, exclusions h
 //
 // The launcher is the normal source. A headless has never run it, so the address comes from the
 // variables its container already sets — and the built-in 127.0.0.1 default would be wrong there.
-func resolveServer(ctx context.Context, install gameroot.Install, options Options, out *reporter) (string, error) {
+func resolveServer(
+	ctx context.Context, install gameroot.Install, options Options, out Reporter, ask Chooser,
+) (string, error) {
 	if options.Server != "" {
-		out.detailf("server: %s", options.Server)
+		out.Detailf("server: %s", options.Server)
 		return options.Server, nil
 	}
 
 	if !install.Exists(gameroot.LauncherConfig) {
 		if headless := gameroot.HeadlessServer(); headless != "" {
-			out.detailf("server: %s (from SERVER_URL and SERVER_PORT)", headless)
+			out.Detailf("server: %s (from SERVER_URL and SERVER_PORT)", headless)
 			return headless, nil
 		}
 	}
@@ -551,14 +564,14 @@ func resolveServer(ctx context.Context, install gameroot.Install, options Option
 
 	var ambiguous *gameroot.AmbiguousServerError
 	if errors.As(err, &ambiguous) {
-		server, err = chooseServer(ctx, ambiguous)
+		server, err = ask.ChooseServer(ctx, ambiguous)
 	}
 
 	if err != nil {
 		return "", err
 	}
 
-	out.detailf("server: %s", server)
+	out.Detailf("server: %s", server)
 
 	return server.URL(), nil
 }
@@ -586,6 +599,6 @@ func refuseUnprofiledHeadless(install gameroot.Install, requested, applied strin
 		"the server did not apply the %q profile, which is what keeps client-only mods off a raid host.\n"+
 			"Nothing has been synced — syncing without it would deliver every mod a player gets, including ones\n"+
 			"that stop a headless hosting raids.\n"+
-			"Add a %q profile to the server's config.yaml — a config generated by this version ships one you can copy",
+			"Add a %q profile to the server's config.yaml — a config generated by this Version ships one you can copy",
 		requested, gameroot.HeadlessProfile)
 }

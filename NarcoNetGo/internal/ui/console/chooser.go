@@ -1,4 +1,4 @@
-package main
+package console
 
 import (
 	"bufio"
@@ -12,13 +12,17 @@ import (
 	"golang.org/x/term"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
 )
 
-// chooseServer asks which server to sync against.
+// Chooser asks the person at the terminal, when there is one.
+type Chooser struct{}
+
+// ChooseServer asks which server to sync against.
 //
 // Only when there is a terminal to ask at. A headless or scripted run gets the error, which names
 // the flag and lists the choices.
-func chooseServer(ctx context.Context, ambiguous *gameroot.AmbiguousServerError) (gameroot.Server, error) {
+func (Chooser) ChooseServer(ctx context.Context, ambiguous *gameroot.AmbiguousServerError) (gameroot.Server, error) {
 	if !stdinIsTerminal() {
 		return gameroot.Server{}, ambiguous
 	}
@@ -113,3 +117,5 @@ func confirmChoice(ctx context.Context, server gameroot.Server) {
 func stdinIsTerminal() bool {
 	return term.IsTerminal(int(os.Stdin.Fd()))
 }
+
+var _ runner.Chooser = Chooser{}

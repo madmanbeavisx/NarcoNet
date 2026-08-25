@@ -48,8 +48,8 @@ go:build:
     - go vet ./...
     - go test ./...
     - VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' ')
-    - LDFLAGS="-s -w -X main.version=${CI_COMMIT_TAG#v}"
-    - test -n "$CI_COMMIT_TAG" || LDFLAGS="-s -w -X main.version=${VERSION}"
+    - LDFLAGS="-s -w -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${CI_COMMIT_TAG#v}"
+    - test -n "$CI_COMMIT_TAG" || LDFLAGS="-s -w -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION}"
     - VER="${CI_COMMIT_TAG#v}"
     - test -n "$VER" || VER="$VERSION"
     # Icon and properties for the exe; Go links it into the Windows build only.

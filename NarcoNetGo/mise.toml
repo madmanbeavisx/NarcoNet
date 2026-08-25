@@ -58,7 +58,7 @@ description = "Linker flags stamping the version read from Directory.Build.props
 hide = true
 run = '''
 VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' \t')
-printf -- '-s -w -X main.version=%s' "${VERSION:-0.0.0-dev}"
+printf -- '-s -w -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=%s' "${VERSION:-0.0.0-dev}"
 '''
 
 [tasks.test]

@@ -1,4 +1,4 @@
-package main
+package runner
 
 import (
 	"os"
@@ -35,7 +35,7 @@ func installWithConfig(t *testing.T, body string) string {
 func TestConfigFileSuppliesWhatIsNotGiven(t *testing.T) {
 	root := installWithConfig(t, "server-name = FromFile\nconcurrency = 3\n")
 
-	options, err := parseOptions([]string{"--game-dir", root})
+	options, err := ParseOptions([]string{"--game-dir", root})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -49,7 +49,7 @@ func TestConfigFileSuppliesWhatIsNotGiven(t *testing.T) {
 func TestAFlagBeatsTheConfigFile(t *testing.T) {
 	root := installWithConfig(t, "server-name = FromFile\n")
 
-	options, err := parseOptions([]string{"--game-dir", root, "--server-name", "FromFlag"})
+	options, err := ParseOptions([]string{"--game-dir", root, "--server-name", "FromFlag"})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestTheEnvironmentBeatsTheConfigFile(t *testing.T) {
 	root := installWithConfig(t, "server-name = FromFile\nprofile = fromfile\n")
 	t.Setenv("NARCONET_SERVER_NAME", "FromEnv")
 
-	options, err := parseOptions([]string{"--game-dir", root})
+	options, err := ParseOptions([]string{"--game-dir", root})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestAFlagBeatsTheEnvironment(t *testing.T) {
 	root := installWithConfig(t, "")
 	t.Setenv("NARCONET_SERVER_NAME", "FromEnv")
 
-	options, err := parseOptions([]string{"--game-dir", root, "--server-name", "FromFlag"})
+	options, err := ParseOptions([]string{"--game-dir", root, "--server-name", "FromFlag"})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestAnEmptyEnvironmentVariableDoesNotSuppressTheConfigFile(t *testing.T) {
 	root := installWithConfig(t, "profile = fromfile\n")
 	t.Setenv("NARCONET_PROFILE", "")
 
-	options, err := parseOptions([]string{"--game-dir", root})
+	options, err := ParseOptions([]string{"--game-dir", root})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestAnEmptyEnvironmentVariableDoesNotSuppressTheConfigFile(t *testing.T) {
 
 func TestTheTriStateOptionsStayUnsetWhenNobodySaysAnything(t *testing.T) {
 	// nil means "follow the in-game plugin's setting", which is not the same as false.
-	options, err := parseOptions([]string{"--game-dir", installWithConfig(t, "")})
+	options, err := ParseOptions([]string{"--game-dir", installWithConfig(t, "")})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestTheTriStateOptionsStayUnsetWhenNobodySaysAnything(t *testing.T) {
 func TestATriStateOptionCanBeSetFromTheEnvironment(t *testing.T) {
 	t.Setenv("NARCONET_DELETE_REMOVED", "false")
 
-	options, err := parseOptions([]string{"--game-dir", installWithConfig(t, "")})
+	options, err := ParseOptions([]string{"--game-dir", installWithConfig(t, "")})
 	if err != nil {
 		t.Fatalf("parsing: %v", err)
 	}

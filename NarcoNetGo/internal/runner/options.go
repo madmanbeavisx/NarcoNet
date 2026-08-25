@@ -1,4 +1,4 @@
-package main
+package runner
 
 import (
 	"errors"
@@ -45,9 +45,9 @@ type Options struct {
 	Version bool `long:"version" short:"V" description:"Print the version and exit."`
 }
 
-// parseOptions reads the command line and environment, then fills any gaps from the config file in
+// ParseOptions reads the command line and environment, then fills any gaps from the config file in
 // the install those pointed at.
-func parseOptions(arguments []string) (Options, error) {
+func ParseOptions(arguments []string) (Options, error) {
 	var options Options
 
 	parser := flags.NewParser(&options, flags.Default)

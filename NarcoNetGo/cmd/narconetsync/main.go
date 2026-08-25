@@ -13,13 +13,13 @@ import (
 	"syscall"
 
 	flags "github.com/jessevdk/go-flags"
+
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/ui/console"
 )
 
-// version is stamped at build time from Directory.Build.props.
-var version = "0.0.0-dev"
-
 func main() {
-	options, err := parseOptions(os.Args[1:])
+	options, err := runner.ParseOptions(os.Args[1:])
 	if err != nil {
 		var flagsErr *flags.Error
 		if errors.As(err, &flagsErr) && errors.Is(flagsErr.Type, flags.ErrHelp) {
@@ -30,28 +30,28 @@ func main() {
 	}
 
 	if options.Version {
-		fmt.Println("NarcoNetSync", version)
+		fmt.Println("NarcoNetSync", runner.Version)
 		return
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := run(ctx, options); err != nil {
+	if err := runner.Run(ctx, options, console.NewReporter(options.Quiet), console.Chooser{}); err != nil {
 		fail(options, err)
 	}
 
 	pause(options)
 }
 
-func fail(options Options, err error) {
+func fail(options runner.Options, err error) {
 	fmt.Fprintln(os.Stderr, "NarcoNetSync:", err)
 	pause(options)
 	os.Exit(1)
 }
 
 // pause keeps a double-clicked console window on screen long enough to read.
-func pause(options Options) {
+func pause(options runner.Options) {
 	if options.NoPause {
 		return
 	}
