@@ -3,6 +3,7 @@ module Update exposing (update)
 {-| How the state changes. Nothing here draws or decodes.
 -}
 
+import Api
 import Json.Decode as D
 import Model exposing (Auth(..), Model, Remote(..))
 import Msg exposing (Msg(..))
@@ -21,7 +22,12 @@ update msg model =
             ( { model | search = search }, Cmd.none )
 
         ModsLoaded (Ok mods) ->
-            ( { model | mods = Loaded mods }, Cmd.none )
+            -- Asked for only once the server has answered: what to read locally is whatever files it
+            -- says it read its own versions from.
+            ( { model | mods = Loaded mods }, Ports.loadVersions (Api.versionPaths mods) )
+
+        VersionsLoaded local ->
+            ( { model | local = local }, Cmd.none )
 
         ModsLoaded (Err reason) ->
             ( { model | mods = Failed reason }, Cmd.none )

@@ -819,12 +819,26 @@
                             ],
                             "description": "From the assembly's BepInPlugin attribute, which is what the game reads."
                           },
+                          "ClientVersionPath": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The file ClientVersion was read from, game-root-relative. Present whenever\nClientVersion is, so a client can show where the number came from rather\nthan asking the reader to trust it.\n"
+                          },
                           "ServerVersion": {
                             "type": [
                               "string",
                               "null"
                             ],
-                            "description": "From the server mod's package.json. A mod with both halves reports both,\nbecause they are versioned separately and can drift.\n"
+                            "description": "From the server mod's assembly, which is what SPT loads. A mod with both\nhalves reports both, because they are versioned separately and can drift.\n"
+                          },
+                          "ServerVersionPath": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The file ServerVersion was read from, game-root-relative."
                           },
                           "Kind": {
                             "type": "string",

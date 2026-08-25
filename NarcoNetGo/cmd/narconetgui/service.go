@@ -9,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/client"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/clr"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/secret"
@@ -209,4 +210,67 @@ func (s *NarcoNetService) authorised() (*client.Client, string, string, error) {
 	}
 
 	return api, server, key, nil
+}
+
+// LocalVersions is what this machine has, for the paths the frontend asked about.
+//
+// Found tells absence from ignorance apart. Run from outside a game install there is nothing to
+// compare against, and a window that said "you do not have this" would be inventing an answer.
+type LocalVersions struct {
+	Found bool   `json:"found"`
+	Root  string `json:"root"`
+
+	// Versions maps a game-root-relative path to what the file there declares. A path with nothing
+	// on disk is absent from the map rather than empty, so the two cases stay apart.
+	Versions map[string]string `json:"versions"`
+}
+
+// Versions reads what this install has at each of these game-root-relative paths.
+//
+// The paths come from the frontend, which got them from the server alongside each version — so this
+// never has to work out which file holds a mod's version, only what the file it is handed says.
+// That keeps the whole mod-grouping question on the server, where it is already solved and tested.
+func (s *NarcoNetService) Versions(paths []string) (LocalVersions, error) {
+	root, err := gameroot.Locate("")
+	if err != nil {
+		// Not an error to report: the window is useful without an install, and running it from
+		// anywhere else is a supported way to look at a server.
+		return LocalVersions{Versions: map[string]string{}}, nil
+	}
+
+	install := gameroot.Install{Root: root}
+	found := LocalVersions{Found: true, Root: root, Versions: map[string]string{}}
+
+	for _, path := range paths {
+		// SafePath, not Path: these came off the wire, and one climbing out of the install would
+		// have this reading files elsewhere on the disk.
+		full, err := install.SafePath(path)
+		if err != nil {
+			continue
+		}
+
+		if version := declaredVersion(full); version != "" {
+			found.Versions[path] = version
+		}
+	}
+
+	return found, nil
+}
+
+// declaredVersion is what one file says its version is, or "" for one that is missing, unreadable,
+// or says nothing.
+//
+// The plugin attribute first: a client plugin's [BepInPlugin] version is what the game reads and
+// what a player quotes, and it can differ from the assembly's. A server mod has no such attribute,
+// so it falls through to what the compiler wrote down.
+func declaredVersion(path string) string {
+	if plugin, err := clr.Plugin(path); err == nil && plugin != nil {
+		return plugin.Version
+	}
+
+	if assembly, err := clr.Assembly(path); err == nil && assembly != nil {
+		return assembly.Version
+	}
+
+	return ""
 }

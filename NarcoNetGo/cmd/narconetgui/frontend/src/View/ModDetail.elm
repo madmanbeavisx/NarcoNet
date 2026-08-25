@@ -7,13 +7,14 @@ both sides stops being a broken column and becomes two readable lists.
 
 -}
 
-import Api exposing (Mod, ModFile)
+import Api exposing (Mod, ModFile, Version)
 import Html exposing (Html, button, div, h1, span, text)
-import Html.Attributes exposing (class)
+import Html.Attributes exposing (class, title)
 import Html.Events exposing (onClick)
 import Model exposing (Model)
 import Msg exposing (Msg(..))
 import Screen exposing (Screen(..))
+import View.Explain as Explain
 import View.Format as Format
 
 
@@ -39,7 +40,11 @@ heading mod =
     div [ class "detail-head" ]
         [ h1 [] [ text mod.name ]
         , div [ class "detail-facts" ]
-            [ span [ class ("badge badge-" ++ Api.kindLabel mod.kind) ] [ text (Api.kindLabel mod.kind) ]
+            [ span
+                [ class ("badge badge-" ++ Api.kindLabel mod.kind)
+                , title (Explain.kind mod.kind)
+                ]
+                [ text (Api.kindLabel mod.kind) ]
             , caveat mod
             , span [] [ text (Format.count (List.length mod.files) "file") ]
             , span [] [ text (Format.bytes mod.size) ]
@@ -49,21 +54,23 @@ heading mod =
 
 
 {-| Both halves, labelled, because they are versioned separately and only the
-person reading can say whether a difference is a problem or two schemes.
+person reading can say whether a difference is a problem or two schemes. The
+label says which side; hovering says which file, which is the part that
+settles an argument.
 -}
 versions : Mod -> List (Html Msg)
 versions mod =
     List.filterMap identity
-        [ Maybe.map (labelled "client") mod.clientVersion
-        , Maybe.map (labelled "server") mod.serverVersion
+        [ Maybe.map (labelled "client" Explain.clientSide) mod.clientVersion
+        , Maybe.map (labelled "server" Explain.serverSide) mod.serverVersion
         ]
 
 
-labelled : String -> String -> Html Msg
-labelled side value =
-    span [ class "version" ]
+labelled : String -> (Version -> String) -> Version -> Html Msg
+labelled side explain version =
+    span [ class "version", title (explain version) ]
         [ span [ class "version-side" ] [ text side ]
-        , span [ class "version-value" ] [ text value ]
+        , span [ class "version-value" ] [ text version.number ]
         ]
 
 

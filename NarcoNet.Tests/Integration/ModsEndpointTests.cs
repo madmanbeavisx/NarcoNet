@@ -103,6 +103,12 @@ public class ModsEndpointTests : IDisposable
         JsonElement mod = Named(mods, "Enemy Markers");
         Assert.Equal("1.4.0", mod.GetProperty("ClientVersion").GetString());
         Assert.Equal("client", mod.GetProperty("Kind").GetString());
+
+        // The file it was read from travels with it, so the window can say where the number is from
+        // rather than asking a reader to take "client" on faith.
+        Assert.Equal(
+            "BepInEx/plugins/some-folder/whatever.dll",
+            mod.GetProperty("ClientVersionPath").GetString());
     }
 
     [Fact]
@@ -116,6 +122,13 @@ public class ModsEndpointTests : IDisposable
         Assert.Equal("4.0.2", mod.GetProperty("ServerVersion").GetString());
         Assert.Equal("server", mod.GetProperty("Kind").GetString());
         Assert.True(mod.GetProperty("ClientVersion").ValueKind == JsonValueKind.Null);
+
+        Assert.Equal(
+            "SPT_Runtime/user/mods/realism/package.json",
+            mod.GetProperty("ServerVersionPath").GetString());
+
+        // Nothing to point at on the side that states nothing.
+        Assert.Equal(JsonValueKind.Null, mod.GetProperty("ClientVersionPath").ValueKind);
     }
 
     [Fact]
@@ -186,7 +199,11 @@ public class ModsEndpointTests : IDisposable
         foreach (JsonElement mod in (await ModsAsync(Build("BepInEx/plugins"))).EnumerateArray())
         {
             foreach (string property in
-                     (string[])["Id", "Name", "ClientVersion", "ServerVersion", "Kind", "Attribution", "Size", "Files"])
+                     (string[])
+                     [
+                         "Id", "Name", "ClientVersion", "ClientVersionPath", "ServerVersion",
+                         "ServerVersionPath", "Kind", "Attribution", "Size", "Files",
+                     ])
             {
                 Assert.True(mod.TryGetProperty(property, out JsonElement _), $"missing '{property}'");
             }

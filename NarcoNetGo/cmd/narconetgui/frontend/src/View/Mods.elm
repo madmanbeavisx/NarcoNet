@@ -7,11 +7,13 @@ an inline list nor a location column would survive contact.
 
 import Api exposing (Mod)
 import Html exposing (Html, button, div, input, p, span, text)
-import Html.Attributes exposing (class, placeholder, value)
+import Html.Attributes exposing (class, classList, placeholder, title, value)
 import Html.Events exposing (onClick, onInput)
 import Model exposing (Model, Remote(..))
 import Msg exposing (Msg(..))
 import Screen exposing (Screen(..))
+import View.Drift as Drift
+import View.Explain as Explain
 import View.Format as Format
 
 
@@ -35,7 +37,7 @@ view model =
                     div [ class "empty" ] [ text "Nothing matches." ]
 
                   else
-                    div [ class "rows" ] (List.map row (Model.visibleMods model))
+                    div [ class "rows" ] (List.map (row model.local) (Model.visibleMods model))
                 ]
 
 
@@ -57,12 +59,16 @@ toolbar model mods =
         ]
 
 
-row : Mod -> Html Msg
-row mod =
+row : Api.Local -> Mod -> Html Msg
+row local mod =
     button [ class "row", onClick (Show (ModDetail mod.id)) ]
         [ span [ class "row-name" ] [ text mod.name ]
-        , version mod
-        , span [ class ("badge badge-" ++ Api.kindLabel mod.kind) ] [ text (Api.kindLabel mod.kind) ]
+        , version local mod
+        , span
+            [ class ("badge badge-" ++ Api.kindLabel mod.kind)
+            , title (Explain.kind mod.kind)
+            ]
+            [ text (Api.kindLabel mod.kind) ]
         , caveat mod
         , span [ class "row-files" ] [ text (Format.count (List.length mod.files) "file") ]
         , span [ class "row-size" ] [ text (Format.bytes mod.size) ]
@@ -71,27 +77,61 @@ row mod =
 
 
 {-| The client's version leads, since that is the one players quote at each
-other. Where the halves disagree the row says so and the mod's own page shows
-both.
+other. Where the halves disagree the cell says so; where this machine's copy
+disagrees with the server's, it leads with what is here.
 -}
-version : Mod -> Html Msg
-version mod =
-    case ( mod.clientVersion, mod.serverVersion ) of
-        ( Just client, Just server ) ->
-            if client == server then
-                span [ class "row-version" ] [ text client ]
+version : Api.Local -> Mod -> Html Msg
+version local mod =
+    let
+        drift : Drift.State
+        drift =
+            Drift.of_ local mod
 
-            else
-                span [ class "row-version is-split" ] [ text (client ++ " / " ++ server) ]
+        split : Bool
+        split =
+            Maybe.map2 (\client server -> client.number /= server.number) mod.clientVersion mod.serverVersion
+                |> Maybe.withDefault False
 
-        ( Just client, Nothing ) ->
-            span [ class "row-version" ] [ text client ]
+        stated : Maybe String
+        stated =
+            case ( mod.clientVersion, mod.serverVersion ) of
+                ( Just client, Just server ) ->
+                    Just
+                        (if split then
+                            client.number ++ " / " ++ server.number
 
-        ( Nothing, Just server ) ->
-            span [ class "row-version" ] [ text server ]
+                         else
+                            client.number
+                        )
 
-        ( Nothing, Nothing ) ->
-            span [ class "row-version is-absent" ] [ text "—" ]
+                ( Just client, Nothing ) ->
+                    Just client.number
+
+                ( Nothing, Just server ) ->
+                    Just server.number
+
+                ( Nothing, Nothing ) ->
+                    Nothing
+    in
+    span
+        [ class "row-version"
+        , classList
+            [ ( "is-split", split )
+            , ( "is-absent", stated == Nothing )
+            , ( "is-drifted", drift /= Drift.Same && drift /= Drift.Unknown )
+            ]
+        , title (Explain.versions mod ++ appended (Drift.tooltip drift))
+        ]
+        [ text (Drift.shown drift (Maybe.withDefault "\u{2014}" stated)) ]
+
+
+appended : String -> String
+appended line =
+    if String.isEmpty line then
+        ""
+
+    else
+        "\n" ++ line
 
 
 {-| Shown only when the grouping was worked out rather than known, so a list

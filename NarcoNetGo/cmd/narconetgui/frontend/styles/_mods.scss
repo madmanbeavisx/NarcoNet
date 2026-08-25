@@ -86,6 +86,14 @@
   &.is-absent {
     opacity: 0.5;
   }
+
+  // This machine's copy is not the server's: something to act on rather than
+  // something wrong, so accent and not danger. Wins over the split colour,
+  // since a row can be both and this is the half worth reading.
+  &.is-drifted {
+    color: var(--accent);
+    opacity: 1;
+  }
 }
 
 // Right-aligned so the digits line up down the list rather than the words.

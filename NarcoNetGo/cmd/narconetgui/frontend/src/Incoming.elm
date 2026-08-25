@@ -8,6 +8,7 @@ one knows the shapes, this knows how they arrive.
 -}
 
 import Api
+import Dict
 import Json.Decode as D
 import Msg exposing (Msg(..))
 
@@ -35,6 +36,12 @@ body reply =
     case reply of
         "mods" ->
             payload (D.map (ModsLoaded << Ok) Api.decodeMods) (ModsLoaded << Err)
+
+        "versions" ->
+            -- A local read that fails leaves the list showing the server's side alone, which is what
+            -- it showed before there was a local side at all.
+            payload (D.map VersionsLoaded Api.decodeLocal)
+                (always (VersionsLoaded { found = False, versions = Dict.empty }))
 
         "server" ->
             payload (D.map ServerResolved (D.nullable D.string)) (always (ServerResolved Nothing))

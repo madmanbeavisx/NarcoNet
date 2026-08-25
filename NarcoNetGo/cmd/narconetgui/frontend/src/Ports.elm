@@ -5,6 +5,7 @@ port module Ports exposing
     , discard
     , fromGo
     , loadMods
+    , loadVersions
     , resolveServer
     , signIn
     , signOut
@@ -33,6 +34,16 @@ port fromGo : (E.Value -> msg) -> Sub msg
 loadMods : Cmd msg
 loadMods =
     request "mods"
+
+
+{-| Ask what this machine has at each of these paths.
+
+The paths come from the server's answer, which names the file each version was
+read from — so nothing here has to work out which file holds a mod's version.
+-}
+loadVersions : List String -> Cmd msg
+loadVersions paths =
+    with "versions" [ ( "paths", E.list E.string paths ) ]
 
 
 {-| Ask which server this install syncs against, so the window can say.

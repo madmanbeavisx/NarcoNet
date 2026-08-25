@@ -2010,7 +2010,12 @@ type GetModsResponse struct {
 
 			// ClientVersion From the assembly's BepInPlugin attribute, which is what the game reads.
 			ClientVersion *string `json:"ClientVersion,omitempty"`
-			Files         []struct {
+
+			// ClientVersionPath The file ClientVersion was read from, game-root-relative. Present whenever
+			// ClientVersion is, so a client can show where the number came from rather
+			// than asking the reader to trust it.
+			ClientVersionPath *string `json:"ClientVersionPath,omitempty"`
+			Files             []struct {
 				// Path Game-root-relative, forward slashes.
 				Path string `json:"Path"`
 				Size int64  `json:"Size"`
@@ -2027,10 +2032,13 @@ type GetModsResponse struct {
 			// failing both the folder it occupies. Need not match any file name.
 			Name string `json:"Name"`
 
-			// ServerVersion From the server mod's package.json. A mod with both halves reports both,
-			// because they are versioned separately and can drift.
+			// ServerVersion From the server mod's assembly, which is what SPT loads. A mod with both
+			// halves reports both, because they are versioned separately and can drift.
 			ServerVersion *string `json:"ServerVersion,omitempty"`
-			Size          int64   `json:"Size"`
+
+			// ServerVersionPath The file ServerVersion was read from, game-root-relative.
+			ServerVersionPath *string `json:"ServerVersionPath,omitempty"`
+			Size              int64   `json:"Size"`
 		} `json:"Mods"`
 	}
 	// Headers200 the parsed response headers for an HTTP 200 response
@@ -2047,7 +2055,12 @@ func (r GetModsResponse) GetJSON200() *struct {
 
 		// ClientVersion From the assembly's BepInPlugin attribute, which is what the game reads.
 		ClientVersion *string `json:"ClientVersion,omitempty"`
-		Files         []struct {
+
+		// ClientVersionPath The file ClientVersion was read from, game-root-relative. Present whenever
+		// ClientVersion is, so a client can show where the number came from rather
+		// than asking the reader to trust it.
+		ClientVersionPath *string `json:"ClientVersionPath,omitempty"`
+		Files             []struct {
 			// Path Game-root-relative, forward slashes.
 			Path string `json:"Path"`
 			Size int64  `json:"Size"`
@@ -2064,10 +2077,13 @@ func (r GetModsResponse) GetJSON200() *struct {
 		// failing both the folder it occupies. Need not match any file name.
 		Name string `json:"Name"`
 
-		// ServerVersion From the server mod's package.json. A mod with both halves reports both,
-		// because they are versioned separately and can drift.
+		// ServerVersion From the server mod's assembly, which is what SPT loads. A mod with both
+		// halves reports both, because they are versioned separately and can drift.
 		ServerVersion *string `json:"ServerVersion,omitempty"`
-		Size          int64   `json:"Size"`
+
+		// ServerVersionPath The file ServerVersion was read from, game-root-relative.
+		ServerVersionPath *string `json:"ServerVersionPath,omitempty"`
+		Size              int64   `json:"Size"`
 	} `json:"Mods"`
 } {
 	return r.JSON200
@@ -2992,7 +3008,12 @@ func ParseGetModsResponse(rsp *http.Response) (*GetModsResponse, error) {
 
 				// ClientVersion From the assembly's BepInPlugin attribute, which is what the game reads.
 				ClientVersion *string `json:"ClientVersion,omitempty"`
-				Files         []struct {
+
+				// ClientVersionPath The file ClientVersion was read from, game-root-relative. Present whenever
+				// ClientVersion is, so a client can show where the number came from rather
+				// than asking the reader to trust it.
+				ClientVersionPath *string `json:"ClientVersionPath,omitempty"`
+				Files             []struct {
 					// Path Game-root-relative, forward slashes.
 					Path string `json:"Path"`
 					Size int64  `json:"Size"`
@@ -3009,10 +3030,13 @@ func ParseGetModsResponse(rsp *http.Response) (*GetModsResponse, error) {
 				// failing both the folder it occupies. Need not match any file name.
 				Name string `json:"Name"`
 
-				// ServerVersion From the server mod's package.json. A mod with both halves reports both,
-				// because they are versioned separately and can drift.
+				// ServerVersion From the server mod's assembly, which is what SPT loads. A mod with both
+				// halves reports both, because they are versioned separately and can drift.
 				ServerVersion *string `json:"ServerVersion,omitempty"`
-				Size          int64   `json:"Size"`
+
+				// ServerVersionPath The file ServerVersion was read from, game-root-relative.
+				ServerVersionPath *string `json:"ServerVersionPath,omitempty"`
+				Size              int64   `json:"Size"`
 			} `json:"Mods"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {

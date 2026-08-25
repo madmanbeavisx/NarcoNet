@@ -1,10 +1,15 @@
 module Api exposing
     ( Attribution(..)
     , Kind(..)
+    , Local
     , Mod
     , ModFile
+    , Version
     , attributionLabel
+    , decodeLocal
     , decodeMods
+    , localVersion
+    , versionPaths
     , kindLabel
     )
 
@@ -15,8 +20,9 @@ arrives is decoded here and everything downstream works on Elm values.
 
 -}
 
+import Dict exposing (Dict)
 import Json.Decode as D
-import Json.Decode.Pipeline exposing (required)
+import Json.Decode.Pipeline exposing (custom, required)
 
 
 {-| Which side loads a mod, and so what a change to it needs restarting.
@@ -46,11 +52,21 @@ type alias ModFile =
     }
 
 
+{-| A version and the file it was read from. Paired, because "client" and
+"server" name a side rather than a place, and the number alone gives a reader
+nothing to go and check.
+-}
+type alias Version =
+    { number : String
+    , path : Maybe String
+    }
+
+
 type alias Mod =
     { id : String
     , name : String
-    , clientVersion : Maybe String
-    , serverVersion : Maybe String
+    , clientVersion : Maybe Version
+    , serverVersion : Maybe Version
     , kind : Kind
     , attribution : Attribution
     , size : Int
@@ -68,12 +84,23 @@ decodeMod =
     D.succeed Mod
         |> required "Id" D.string
         |> required "Name" D.string
-        |> required "ClientVersion" (D.nullable D.string)
-        |> required "ServerVersion" (D.nullable D.string)
+        |> custom (decodeVersion "ClientVersion" "ClientVersionPath")
+        |> custom (decodeVersion "ServerVersion" "ServerVersionPath")
         |> required "Kind" decodeKind
         |> required "Attribution" decodeAttribution
         |> required "Size" D.int
         |> required "Files" (D.list decodeFile)
+
+
+{-| The path is read leniently: a server old enough not to send it still
+reports a version, and a version with nowhere to point at is worth more than
+no version at all.
+-}
+decodeVersion : String -> String -> D.Decoder (Maybe Version)
+decodeVersion numberField pathField =
+    D.map2 (\number path -> Maybe.map (\found -> Version found path) number)
+        (D.field numberField (D.nullable D.string))
+        (D.maybe (D.field pathField (D.nullable D.string)) |> D.map (Maybe.andThen identity))
 
 
 decodeFile : D.Decoder ModFile
@@ -153,3 +180,42 @@ attributionLabel attribution =
 
         Partial ->
             Just "partly inferred"
+
+
+{-| What this machine has, against what the server holds.
+
+`found` is whether there is an install here at all. Run from anywhere else
+there is nothing to compare against, and a window that said "you do not have
+this" would be inventing an answer — so absence and ignorance are kept apart.
+-}
+type alias Local =
+    { found : Bool
+    , versions : Dict String String
+    }
+
+
+decodeLocal : D.Decoder Local
+decodeLocal =
+    D.succeed Local
+        |> required "found" D.bool
+        |> required "versions" (D.dict D.string)
+
+
+{-| Every file a version was read from, which is what the local side has to be
+asked about.
+-}
+versionPaths : List Mod -> List String
+versionPaths mods =
+    List.concatMap (\mod -> List.filterMap identity [ readFrom mod.clientVersion, readFrom mod.serverVersion ]) mods
+
+
+readFrom : Maybe Version -> Maybe String
+readFrom =
+    Maybe.andThen .path
+
+
+{-| What this machine has where the server read that version, if anything.
+-}
+localVersion : Local -> Maybe Version -> Maybe String
+localVersion local version =
+    readFrom version |> Maybe.andThen (\at -> Dict.get at local.versions)

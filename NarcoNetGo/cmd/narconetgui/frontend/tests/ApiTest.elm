@@ -30,7 +30,9 @@ mixed =
     { "Mods": [ { "Id": "BepInEx/plugins/Fika"
                 , "Name": "Fika"
                 , "ClientVersion": "1.1.7"
+                , "ClientVersionPath": "BepInEx/plugins/Fika/Fika.Core.dll"
                 , "ServerVersion": "1.1.6"
+                , "ServerVersionPath": "SPT_Runtime/user/mods/Fika/Fika.dll"
                 , "Kind": "mixed"
                 , "Attribution": "inferred"
                 , "Size": 1024
@@ -49,8 +51,22 @@ suite =
         , test "both versions survive, because they can disagree" <|
             \_ ->
                 one mixed
-                    |> Result.map (\mod -> ( mod.clientVersion, mod.serverVersion ))
+                    |> Result.map (\mod -> ( Maybe.map .number mod.clientVersion, Maybe.map .number mod.serverVersion ))
                     |> Expect.equal (Ok ( Just "1.1.7", Just "1.1.6" ))
+        , test "a version arrives with the file it was read from" <|
+            -- Without it the hover text can only repeat the number back.
+            \_ ->
+                one mixed
+                    |> Result.map (\mod -> Maybe.andThen .path mod.serverVersion)
+                    |> Expect.equal (Ok (Just "SPT_Runtime/user/mods/Fika/Fika.dll"))
+        , test "a server too old to say where still reports the version" <|
+            \_ ->
+                one """
+                { "Mods": [ { "Id": "x", "Name": "Old", "ClientVersion": "1.0.0", "ServerVersion": null
+                            , "Kind": "client", "Attribution": "recorded", "Size": 0, "Files": [] } ] }
+                """
+                    |> Result.map (\mod -> Maybe.map (\version -> ( version.number, version.path )) mod.clientVersion)
+                    |> Expect.equal (Ok (Just ( "1.0.0", Nothing )))
         , test "a missing version is absent rather than a failure" <|
             \_ ->
                 one """

@@ -8,6 +8,7 @@ const app = Elm.Main.init({ node: document.getElementById("app") });
 // Each takes the request object, so a call that needs an argument reads the field it needs.
 const calls = {
   mods: () => NarcoNetService.Mods(),
+  versions: ({ paths }) => NarcoNetService.Versions(paths),
   server: () => NarcoNetService.Server(),
   auth: () => NarcoNetService.SignedIn(),
   signIn: ({ key }) => NarcoNetService.Authenticate(key),

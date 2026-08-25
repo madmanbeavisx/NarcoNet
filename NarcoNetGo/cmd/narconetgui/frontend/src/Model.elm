@@ -3,7 +3,8 @@ module Model exposing (Auth(..), Model, Remote(..), init, modById, updateJob, vi
 {-| The state, and the few questions the views ask of it.
 -}
 
-import Api exposing (Mod)
+import Api exposing (Local, Mod)
+import Dict
 import Screen exposing (Screen(..))
 import Upload exposing (Job)
 
@@ -31,6 +32,7 @@ type Auth
 type alias Model =
     { screen : Screen
     , mods : Remote (List Mod)
+    , local : Local
     , search : String
     , server : Maybe String
     , auth : Auth
@@ -43,6 +45,7 @@ init : Model
 init =
     { screen = Mods
     , mods = Loading
+    , local = { found = False, versions = Dict.empty }
     , search = ""
     , server = Nothing
     , auth = Checking

@@ -202,6 +202,21 @@ public class ModInventoryTests : IDisposable
     }
 
     [Fact]
+    public void A_Joined_Mod_Goes_By_The_Name_Its_Client_Half_Uses()
+    {
+        // The two halves need not agree — "Fika" against "fika-server" — and the client's is the one
+        // players quote at each other. Which half a joined group leads with decides this.
+        InstalledMod mod = Assert.Single(Build(
+        [
+            Plugin("BepInEx/plugins/Fika/Fika.Core.dll"),
+            Package("SPT_Runtime/user/mods/Fika/package.json", "fika-server", "1.1.7"),
+        ]));
+
+        Assert.Equal(ModKind.Mixed, mod.Kind);
+        Assert.Equal("Enemy Markers", mod.Name);
+    }
+
+    [Fact]
     public void A_Client_Assembly_Does_Not_Answer_For_The_Server_Half()
     {
         // The plugin is readable as an assembly too, so a reader that took the first DLL it found

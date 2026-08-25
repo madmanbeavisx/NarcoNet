@@ -65,6 +65,9 @@ printf -- '-s -w -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.V
 description = "Run the Go tests"
 # Formatting and lint gate the tests, so an editor that reformats a file cannot reach a commit.
 depends = ["fmt:check", "lint"]
+# cgo, unlike the shipped binaries: the GUI package links GTK and will not even build without it,
+# and a package that cannot build fails the run whether or not it has tests.
+env = { CGO_ENABLED = "1" }
 run = "go test ./..."
 
 [tasks."fmt:check"]

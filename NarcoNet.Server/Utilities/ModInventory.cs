@@ -36,6 +36,15 @@ internal enum Attribution
 internal sealed record ModFileEntry(string Path, long Size);
 
 /// <summary>
+///     A version and the file it came out of.
+///
+///     The two travel together because a bare number cannot be checked. "Client" and "server" name a
+///     side, not a location, and an admin looking at two numbers that disagree needs to know which
+///     file to go and look at.
+/// </summary>
+internal sealed record VersionSource(string Version, string Path);
+
+/// <summary>
 ///     One mod as the server can describe it.
 ///
 ///     A mixed mod carries both versions rather than one. The halves are versioned independently and
@@ -45,13 +54,17 @@ internal sealed record ModFileEntry(string Path, long Size);
 internal sealed record InstalledMod(
     string Id,
     string Name,
-    string? ClientVersion,
-    string? ServerVersion,
+    VersionSource? Client,
+    VersionSource? Server,
     ModKind Kind,
     Attribution Attribution,
     IReadOnlyList<ModFileEntry> Files)
 {
     public long Size => Files.Sum(file => file.Size);
+
+    public string? ClientVersion => Client?.Version;
+
+    public string? ServerVersion => Server?.Version;
 
     /// <summary>The one to lead with. The plugin's, which is what players quote at each other.</summary>
     public string? Version => ClientVersion ?? ServerVersion;
@@ -309,8 +322,10 @@ internal static class ModInventory
 
         ModKind kind = client && server ? ModKind.Mixed : server ? ModKind.Server : ModKind.Client;
 
-        string? clientVersion = client ? ReadPlugin(files, toDisk, group[0].Owner) : null;
-        string? serverVersion = server ? ReadServerMod(files, toDisk).Version : null;
+        string owner = OwnerOf(group);
+
+        VersionSource? clientVersion = client ? ReadPlugin(files, toDisk, owner) : null;
+        VersionSource? serverVersion = server ? ReadServerMod(files, toDisk).Source : null;
 
         bool anyRecorded = group.Any(entry => entry.Recorded);
         bool allRecorded = group.All(entry => entry.Recorded);
@@ -324,16 +339,26 @@ internal static class ModInventory
         // The directory the mod occupies, which is unique and is what a client routes to.
         string id = FolderOf(files[0].Path) ?? files[0].Path;
 
-        return new InstalledMod(id, group[0].Owner, clientVersion, serverVersion, kind, attribution, files);
+        return new InstalledMod(id, owner, clientVersion, serverVersion, kind, attribution, files);
     }
+
+    /// <summary>
+    ///     The name a group goes by.
+    ///
+    ///     Groups start out one per owner, so every entry agrees and the first will do. The exception
+    ///     is a joined group, where a client half has absorbed a server half that calls itself
+    ///     something else — "Fika" and "fika-server". The client's name wins, being the one players
+    ///     quote, and it is first because only a group holding a client file ever absorbs another.
+    /// </summary>
+    private static string OwnerOf(List<Attributed> group) => group[0].Owner;
 
     /// <summary>
     ///     The version of the assembly that is actually this mod, when one of them says so. Matched on
     ///     the name the group carries, so an addon sharing a folder reports its own and not its host's.
     /// </summary>
-    private static string? ReadPlugin(List<ModFileEntry> files, Func<string, string> toDisk, string owner)
+    private static VersionSource? ReadPlugin(List<ModFileEntry> files, Func<string, string> toDisk, string owner)
     {
-        string? any = null;
+        VersionSource? any = null;
 
         foreach (ModFileEntry file in files.Where(IsAssembly))
         {
@@ -344,10 +369,10 @@ internal static class ModInventory
 
             if (identity.Name.Equals(owner, StringComparison.OrdinalIgnoreCase))
             {
-                return identity.Version;
+                return new VersionSource(identity.Version, file.Path);
             }
 
-            any ??= identity.Version;
+            any ??= new VersionSource(identity.Version, file.Path);
         }
 
         return any;
@@ -366,7 +391,7 @@ internal static class ModInventory
     ///     an assembly that identifies itself as the mod answers, and if none does the mod goes
     ///     unversioned rather than borrowing a dependency's version.
     /// </summary>
-    private static (string? Name, string? Version) ReadServerMod(
+    private static (string? Name, VersionSource? Source) ReadServerMod(
         List<ModFileEntry> files, Func<string, string> toDisk)
     {
         List<ModFileEntry> assemblies = [.. files.Where(entry => IsAssembly(entry) && IsServerMod(entry.Path))];
@@ -378,7 +403,7 @@ internal static class ModInventory
 
         if (mod != null && PluginMetadata.ReadAssembly(toDisk(mod.Path)) is { } identity)
         {
-            return (identity.Name, identity.Version);
+            return (identity.Name, new VersionSource(identity.Version, mod.Path));
         }
 
         // A 3.x mod on a server that still carries one.
@@ -399,7 +424,7 @@ internal static class ModInventory
         name.Replace(".", string.Empty).Replace("-", string.Empty).Replace("_", string.Empty).ToLowerInvariant();
 
     /// <summary>The name and version a server mod used to state, before 4.0 made them assemblies.</summary>
-    private static (string? Name, string? Version) ReadLegacyPackage(
+    private static (string? Name, VersionSource? Source) ReadLegacyPackage(
         List<ModFileEntry> files, Func<string, string> toDisk)
     {
         ModFileEntry? package = files.FirstOrDefault(file =>
@@ -415,9 +440,11 @@ internal static class ModInventory
             using JsonDocument document = JsonDocument.Parse(File.ReadAllText(toDisk(package.Path)));
             JsonElement root = document.RootElement;
 
+            string? version = root.TryGetProperty("version", out JsonElement stated) ? stated.GetString() : null;
+
             return (
                 root.TryGetProperty("name", out JsonElement name) ? name.GetString() : null,
-                root.TryGetProperty("version", out JsonElement version) ? version.GetString() : null);
+                version == null ? null : new VersionSource(version, package.Path));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
                                      or InvalidOperationException)
