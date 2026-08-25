@@ -183,7 +183,7 @@ internal static class ModInventory
 
             if (IsServerMod(folder))
             {
-                string package = recorded ?? ReadPackage(members, toDisk).Name ?? joinKey;
+                string package = recorded ?? ReadServerMod(members, toDisk).Name ?? joinKey;
                 attributed.AddRange(members.Select(file => new Attributed(file, package, joinKey, Recorded: false)));
 
                 continue;
@@ -310,7 +310,7 @@ internal static class ModInventory
         ModKind kind = client && server ? ModKind.Mixed : server ? ModKind.Server : ModKind.Client;
 
         string? clientVersion = client ? ReadPlugin(files, toDisk, group[0].Owner) : null;
-        string? serverVersion = server ? ReadPackage(files, toDisk).Version : null;
+        string? serverVersion = server ? ReadServerMod(files, toDisk).Version : null;
 
         bool anyRecorded = group.Any(entry => entry.Recorded);
         bool allRecorded = group.All(entry => entry.Recorded);
@@ -353,7 +353,53 @@ internal static class ModInventory
         return any;
     }
 
-    private static (string? Name, string? Version) ReadPackage(
+    /// <summary>
+    ///     What a server mod says about itself.
+    ///
+    ///     Its assembly, because SPT server mods have been .NET assemblies since 4.0 — a package.json
+    ///     is a 3.x thing and there is not one to read. Only the assemblies under the server root are
+    ///     asked, so a mixed mod's client half does not answer for its server half; the two are
+    ///     versioned separately and the whole point of reporting both is that they can disagree.
+    ///
+    ///     Which assembly is the mod matters as much as what it says: a folder holds the libraries the
+    ///     mod vendors as well, and the first one found is as likely to be YamlDotNet as the mod. Only
+    ///     an assembly that identifies itself as the mod answers, and if none does the mod goes
+    ///     unversioned rather than borrowing a dependency's version.
+    /// </summary>
+    private static (string? Name, string? Version) ReadServerMod(
+        List<ModFileEntry> files, Func<string, string> toDisk)
+    {
+        List<ModFileEntry> assemblies = [.. files.Where(entry => IsAssembly(entry) && IsServerMod(entry.Path))];
+
+        ModFileEntry? mod = assemblies.FirstOrDefault(file => PluginMetadata.DeclaresModMetadata(toDisk(file.Path)))
+                            // A mod whose metadata type is somewhere this cannot see it, so fall back to
+                            // the convention every one of them follows anyway.
+                            ?? assemblies.FirstOrDefault(file => NamesItsFolder(file.Path));
+
+        if (mod != null && PluginMetadata.ReadAssembly(toDisk(mod.Path)) is { } identity)
+        {
+            return (identity.Name, identity.Version);
+        }
+
+        // A 3.x mod on a server that still carries one.
+        return ReadLegacyPackage(files, toDisk);
+    }
+
+    /// <summary>Whether a file is the one its folder is named after, give or take separators.</summary>
+    private static bool NamesItsFolder(string path)
+    {
+        string? folder = Path.GetDirectoryName(path);
+
+        return folder != null
+               && Simplify(Path.GetFileNameWithoutExtension(path)) == Simplify(LastSegment(folder.Replace('\\', '/')));
+    }
+
+    /// <summary>"NarcoNet.Server" and "NarcoNet-Server" are one name written two ways.</summary>
+    private static string Simplify(string name) =>
+        name.Replace(".", string.Empty).Replace("-", string.Empty).Replace("_", string.Empty).ToLowerInvariant();
+
+    /// <summary>The name and version a server mod used to state, before 4.0 made them assemblies.</summary>
+    private static (string? Name, string? Version) ReadLegacyPackage(
         List<ModFileEntry> files, Func<string, string> toDisk)
     {
         ModFileEntry? package = files.FirstOrDefault(file =>

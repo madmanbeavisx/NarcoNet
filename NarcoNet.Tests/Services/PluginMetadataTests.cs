@@ -14,6 +14,12 @@ public class PluginMetadataTests
     /// <summary>A real, published BepInEx plugin. Committed so this runs on every machine.</summary>
     private static string SamplePlugin => Fixture("sample-plugin.dll");
 
+    /// <summary>
+    ///     An assembly built the way a server mod is: versioned from its project file, with no plugin
+    ///     attribute anywhere in it.
+    /// </summary>
+    private static string SampleServerMod => Fixture("sample-server-mod.dll");
+
     private static string Fixture(string name)
     {
         string directory = AppContext.BaseDirectory;
@@ -131,5 +137,115 @@ public class PluginMetadataTests
     public void A_Directory_Is_Not_An_Error()
     {
         Assert.Null(PluginMetadata.Read(Path.GetTempPath()));
+    }
+
+    [Fact]
+    public void An_Assembly_Reports_The_Version_Its_Author_Set()
+    {
+        AssemblyIdentity? identity = PluginMetadata.ReadAssembly(SampleServerMod);
+
+        Assert.NotNull(identity);
+        Assert.Equal("Sample Server Mod", identity.Name);
+        Assert.Equal("2.3.1", identity.Version);
+    }
+
+    [Fact]
+    public void The_Commit_An_Assembly_Was_Built_From_Is_Not_Part_Of_Its_Version()
+    {
+        // The fixture's informational version is "2.3.1+9f2c1ab7deadbeef", as every SDK build that
+        // has SourceLink on emits. Two builds of one release differ only after the plus.
+        Assert.DoesNotContain('+', PluginMetadata.ReadAssembly(SampleServerMod)!.Version);
+    }
+
+    [Fact]
+    public void An_Assembly_Version_Left_At_Its_Default_Does_Not_Win()
+    {
+        // The fixture's AssemblyVersion is 1.0.0.0 — untouched, as it is in most projects, because
+        // changing it breaks binding. Reporting it would put every mod at 1.0.0.
+        Assert.NotEqual("1.0.0.0", PluginMetadata.ReadAssembly(SampleServerMod)!.Version);
+    }
+
+    [Fact]
+    public void A_Server_Mod_Is_The_Assembly_Declaring_Its_Metadata()
+    {
+        Assert.True(PluginMetadata.DeclaresModMetadata(SampleServerMod));
+    }
+
+    [Fact]
+    public void A_Library_A_Server_Mod_Ships_Beside_Itself_Is_Not_One()
+    {
+        // The test assembly stands in for the YamlDotNets of the world: real metadata, no claim to
+        // being a mod. Answering otherwise would let a dependency's version be reported as the mod's.
+        Assert.False(PluginMetadata.DeclaresModMetadata(typeof(PluginMetadataTests).Assembly.Location));
+        Assert.False(PluginMetadata.DeclaresModMetadata(SamplePlugin));
+    }
+
+    [Fact]
+    public void Nothing_Unreadable_Declares_Mod_Metadata()
+    {
+        Assert.False(PluginMetadata.DeclaresModMetadata(Path.Combine(Path.GetTempPath(), "no-such-mod.dll")));
+        Assert.False(PluginMetadata.DeclaresModMetadata(Path.GetTempPath()));
+    }
+
+    [Fact]
+    public void An_Assembly_Reading_Does_Not_Hold_The_File_Open()
+    {
+        PluginMetadata.ReadAssembly(SampleServerMod);
+
+        using FileStream exclusive = new(SampleServerMod, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.True(exclusive.CanRead);
+    }
+
+    [Fact]
+    public void A_Plugin_Also_Answers_As_An_Assembly()
+    {
+        // Nothing stops a mixed mod shipping the same assembly both sides, and the two readers must
+        // not disagree about which file they can read.
+        AssemblyIdentity? identity = PluginMetadata.ReadAssembly(SamplePlugin);
+
+        Assert.NotNull(identity);
+        Assert.Equal("1.4.0", identity.Version);
+    }
+
+    [Fact]
+    public void Something_That_Is_Not_An_Assembly_Has_No_Identity()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".dll");
+        File.WriteAllBytes(path, [0x4D, 0x5A, 0x01, 0x02, 0x03, 0x04]);
+
+        try
+        {
+            Assert.Null(PluginMetadata.ReadAssembly(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_Missing_File_Has_No_Assembly_Identity()
+    {
+        Assert.Null(PluginMetadata.ReadAssembly(Path.Combine(Path.GetTempPath(), "no-such-mod.dll")));
+    }
+
+    [Theory]
+    [InlineData(64)]
+    [InlineData(512)]
+    [InlineData(2048)]
+    public void A_Truncated_Assembly_Is_Not_An_Error(int keep)
+    {
+        byte[] whole = File.ReadAllBytes(SampleServerMod);
+        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".dll");
+        File.WriteAllBytes(path, whole[..Math.Min(keep, whole.Length)]);
+
+        try
+        {
+            PluginMetadata.ReadAssembly(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

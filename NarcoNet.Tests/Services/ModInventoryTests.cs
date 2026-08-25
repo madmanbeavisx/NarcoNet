@@ -37,9 +37,13 @@ public class ModInventoryTests : IDisposable
         Real(path, JsonSerializer.Serialize(new { name, version }));
 
     /// <summary>The committed plugin, copied wherever a test needs a real assembly to read.</summary>
-    private ModFileEntry Plugin(string path)
+    private ModFileEntry Plugin(string path) => Copy(Fixture("sample-plugin.dll"), path);
+
+    /// <summary>The committed server-mod assembly: versioned, with no plugin attribute.</summary>
+    private ModFileEntry ServerMod(string path) => Copy(Fixture("sample-server-mod.dll"), path);
+
+    private ModFileEntry Copy(string source, string path)
     {
-        string source = Fixture("sample-plugin.dll");
         string full = ToDisk(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         File.Copy(source, full, overwrite: true);
@@ -113,6 +117,98 @@ public class ModInventoryTests : IDisposable
 
         Assert.Equal(ModKind.Unattributed, mod.Kind);
         Assert.Equal(ModInventory.UnattributedId, mod.Id);
+    }
+
+    [Fact]
+    public void A_Server_Mod_Takes_Its_Name_And_Version_From_Its_Assembly()
+    {
+        // Which is all there is to read: server mods have been .NET assemblies since SPT 4.0, so a
+        // folder holding one and nothing else is the ordinary case, not a degraded one.
+        InstalledMod mod = Assert.Single(Build(
+        [
+            ServerMod("SPT_Runtime/user/mods/some-folder/some-folder.dll"),
+            Listed("SPT_Runtime/user/mods/some-folder/LICENSE"),
+        ]));
+
+        Assert.Equal("Sample Server Mod", mod.Name);
+        Assert.Equal("2.3.1", mod.Version);
+        Assert.Equal("2.3.1", mod.ServerVersion);
+        Assert.Equal(ModKind.Server, mod.Kind);
+    }
+
+    [Fact]
+    public void A_Library_A_Server_Mod_Ships_Does_Not_Answer_For_It()
+    {
+        // Every server mod folder holds the mod plus everything it vendors, all as top-level DLLs.
+        // Taking whichever came first named NarcoNet's own folder "YamlDotNet".
+        InstalledMod mod = Assert.Single(Build(
+        [
+            Plugin("SPT_Runtime/user/mods/some-folder/Vendored.dll"),
+            ServerMod("SPT_Runtime/user/mods/some-folder/TheMod.dll"),
+        ]));
+
+        Assert.Equal("Sample Server Mod", mod.Name);
+        Assert.Equal("2.3.1", mod.Version);
+    }
+
+    [Fact]
+    public void A_Server_Folder_Of_Nothing_But_Libraries_Is_Unversioned()
+    {
+        // Reporting a dependency's version would be worse than reporting none: it looks like an
+        // answer, and an admin comparing it against the forge would find it does not match anything.
+        InstalledMod mod = Assert.Single(Build([Plugin("SPT_Runtime/user/mods/Opaque/Vendored.dll")]));
+
+        Assert.Equal("Opaque", mod.Name);
+        Assert.Null(mod.Version);
+    }
+
+    [Fact]
+    public void An_Assembly_Named_After_Its_Folder_Answers_When_Nothing_Declares_Itself()
+    {
+        // The convention every mod follows, for the ones this cannot read a metadata type out of.
+        InstalledMod mod = Assert.Single(Build(
+        [
+            Plugin("SPT_Runtime/user/mods/flir.enemymarkers/flir.enemymarkers.dll"),
+            Plugin("SPT_Runtime/user/mods/flir.enemymarkers/Vendored.dll"),
+        ]));
+
+        Assert.Equal("1.4.0", mod.Version);
+    }
+
+    [Fact]
+    public void A_Server_Mod_That_Is_Only_Data_Has_No_Version()
+    {
+        // Config-only packs exist and there is nothing in them to ask.
+        InstalledMod mod = Assert.Single(Build([Listed("SPT_Runtime/user/mods/Presets/presets.json")]));
+
+        Assert.Equal("Presets", mod.Name);
+        Assert.Null(mod.Version);
+    }
+
+    [Fact]
+    public void The_Two_Halves_Of_A_Mixed_Mod_Are_Versioned_Apart()
+    {
+        // DynamicMaps ships a 1.2.1 plugin against a 1.0.4 server mod. Reporting one number for both
+        // would have to pick, and either pick is wrong somewhere.
+        InstalledMod mod = Assert.Single(Build(
+        [
+            Plugin("BepInEx/plugins/some-folder/DynamicMaps.dll"),
+            ServerMod("SPT_Runtime/user/mods/some-folder/some-folder.dll"),
+        ], path => "some-folder"));
+
+        Assert.Equal(ModKind.Mixed, mod.Kind);
+        Assert.Equal("1.4.0", mod.ClientVersion);
+        Assert.Equal("2.3.1", mod.ServerVersion);
+    }
+
+    [Fact]
+    public void A_Client_Assembly_Does_Not_Answer_For_The_Server_Half()
+    {
+        // The plugin is readable as an assembly too, so a reader that took the first DLL it found
+        // would report the client's version on both sides and hide exactly the drift worth seeing.
+        InstalledMod mod = Assert.Single(Build([Plugin("BepInEx/plugins/Solo/Solo.dll")]));
+
+        Assert.Null(mod.ServerVersion);
     }
 
     [Fact]
