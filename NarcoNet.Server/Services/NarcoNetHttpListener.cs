@@ -31,7 +31,8 @@ public class NarcoNetHttpListener(
     ServerPathService paths,
     UploadKeyService uploadKeys,
     UploadStagingService uploadStaging,
-    UploadApplyService uploadApply)
+    UploadApplyService uploadApply,
+    UploadProvenanceService uploadProvenance)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -481,6 +482,11 @@ public class NarcoNetHttpListener(
         }
 
         ApplyResult result = uploadApply.Apply(staged.Path, staged.Plan.Files);
+
+        // Only the files nothing else could attribute, and only what actually landed — a half-applied
+        // archive must not claim what it never wrote.
+        uploadProvenance.RecordUpload(
+            [.. result.Files.Select(file => file.Path)], staged.Name, paths.ResolveFullPath);
 
         // Whatever happened, the archive has served its purpose — a half-applied one is not something
         // to retry blindly, and the admin has the report to act on.

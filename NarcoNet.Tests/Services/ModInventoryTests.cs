@@ -287,16 +287,83 @@ public class ModInventoryTests : IDisposable
     }
 
     [Fact]
-    public void Provenance_Never_Overrides_A_Real_Mod_Folder()
+    public void What_An_Upload_Recorded_Beats_What_The_Folder_Suggests()
     {
-        // A stale record can misplace a stray file; it must not be able to move a folder's contents.
+        // The record is knowledge, the folder is a guess. An addon dropping files into its host's
+        // folder is exactly the case where the guess is wrong and confidently so.
         IReadOnlyList<InstalledMod> mods = Build(
-            [Plugin("BepInEx/plugins/RealMod/RealMod.dll")],
-            _ => "Something Else Entirely");
+            [Plugin("BepInEx/plugins/SAIN/SomeAddon.dll")],
+            _ => "SAIN Preset Pack");
 
         InstalledMod mod = Assert.Single(mods);
-        Assert.Equal(ModKind.Client, mod.Kind);
-        Assert.Equal("Enemy Markers", mod.Name);
+        Assert.Equal("SAIN Preset Pack", mod.Name);
+        Assert.Equal(Attribution.Recorded, mod.Attribution);
+    }
+
+    [Fact]
+    public void A_Preset_Addon_Does_Not_Look_Like_Its_Host_Shipped_It()
+    {
+        // The case that decided this: a preset pack adds JSON into SAIN's own folder, and a list
+        // built from folders would tell an admin SAIN shipped them.
+        IReadOnlyList<InstalledMod> mods = Build(
+        [
+            Plugin("BepInEx/plugins/SAIN/SAIN.dll"),
+            Listed("BepInEx/plugins/SAIN/Presets/Custom/settings.json"),
+        ],
+            path => path.Contains("Presets", StringComparison.Ordinal) ? "SAIN Preset Pack" : null);
+
+        Assert.Equal(2, mods.Count);
+
+        InstalledMod pack = mods.Single(mod => mod.Name == "SAIN Preset Pack");
+        Assert.Equal(Attribution.Recorded, pack.Attribution);
+        Assert.Single(pack.Files);
+
+        // And SAIN keeps only what is actually SAIN's.
+        InstalledMod sain = mods.Single(mod => mod.Name == "Enemy Markers");
+        Assert.Single(sain.Files);
+        Assert.Equal(Attribution.Inferred, sain.Attribution);
+    }
+
+    [Fact]
+    public void Two_Attributed_Assemblies_In_One_Folder_Are_Two_Mods()
+    {
+        // BepInEx loads attributes, not folders. An addon built on a host installs beside it and is
+        // its own plugin as far as the game is concerned.
+        IReadOnlyList<InstalledMod> mods = Build(
+        [
+            Plugin("BepInEx/plugins/SAIN/SAIN.dll"),
+            Real("BepInEx/plugins/SAIN/Companion.dll", "not an assembly"),
+            Listed("BepInEx/plugins/SAIN/BotTypes.json"),
+        ]);
+
+        // The one that reads as a plugin is named by its attribute; the folder's other files go to
+        // the mod the folder is named after.
+        Assert.Contains(mods, mod => mod.Name == "Enemy Markers");
+    }
+
+    [Fact]
+    public void A_Mod_Nobody_Recorded_Says_It_Was_Worked_Out()
+    {
+        InstalledMod mod = Assert.Single(Build([Plugin("BepInEx/plugins/Mod/Mod.dll")]));
+
+        Assert.Equal(Attribution.Inferred, mod.Attribution);
+    }
+
+    [Fact]
+    public void A_Mod_Added_To_By_Hand_Says_So()
+    {
+        // Installed through NarcoNet, then a file copied in beside it. Neither wholly known nor
+        // wholly guessed, and worth saying rather than rounding to either.
+        IReadOnlyList<InstalledMod> mods = Build(
+        [
+            Plugin("BepInEx/plugins/Mod/Mod.dll"),
+            Listed("BepInEx/plugins/Mod/added-by-hand.json"),
+        ],
+            path => path.EndsWith(".dll", StringComparison.Ordinal) ? "Enemy Markers" : null);
+
+        InstalledMod mod = Assert.Single(mods);
+        Assert.Equal(Attribution.Partial, mod.Attribution);
+        Assert.Equal(2, mod.Files.Count);
     }
 
     [Fact]

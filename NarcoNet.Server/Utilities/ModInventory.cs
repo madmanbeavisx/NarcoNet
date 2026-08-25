@@ -4,7 +4,7 @@ using NarcoNet.Server.Services;
 
 namespace NarcoNet.Server.Utilities;
 
-/// <summary>Where a mod's files live, which is what decides whether a restart of what is needed.</summary>
+/// <summary>Where a mod's files live, which is what decides what needs restarting.</summary>
 internal enum ModKind
 {
     /// <summary>Loaded by the game. BepInEx plugins and patchers.</summary>
@@ -20,14 +20,27 @@ internal enum ModKind
     Unattributed,
 }
 
+/// <summary>How much of what is claimed here is known rather than worked out.</summary>
+internal enum Attribution
+{
+    /// <summary>NarcoNet installed all of it and wrote down what it was.</summary>
+    Recorded,
+
+    /// <summary>Deduced from where the files sit and what the assemblies declare.</summary>
+    Inferred,
+
+    /// <summary>Some of each: installed here, then added to by hand.</summary>
+    Partial,
+}
+
 internal sealed record ModFileEntry(string Path, long Size);
 
 /// <summary>
-///     One mod as the server can describe it from what is on disk.
+///     One mod as the server can describe it.
 ///
 ///     A mixed mod carries both versions rather than one. The halves are versioned independently and
 ///     can drift — a client on 1.1.7 against a server half still on 1.1.6 is a real afternoon lost —
-///     and only the admin can say whether a difference is a problem or just two numbering schemes.
+///     and only the admin can say whether a difference is a problem or two numbering schemes.
 /// </summary>
 internal sealed record InstalledMod(
     string Id,
@@ -35,6 +48,7 @@ internal sealed record InstalledMod(
     string? ClientVersion,
     string? ServerVersion,
     ModKind Kind,
+    Attribution Attribution,
     IReadOnlyList<ModFileEntry> Files)
 {
     public long Size => Files.Sum(file => file.Size);
@@ -44,12 +58,22 @@ internal sealed record InstalledMod(
 }
 
 /// <summary>
-///     Turns the flat list of served files into the mods a player would recognise.
+///     Works out which mod each served file belongs to.
 ///
-///     Everything here is inference from directory layout, because that is all there is: nothing on
-///     disk states which files belong together. It gets the common shapes right and is honest about
-///     the rest — a mod's stray assemblies beside the game's own cannot be attributed to it, and are
-///     reported as belonging to nothing rather than guessed at.
+///     Three sources, in descending order of how much they actually know:
+///
+///     <list type="number">
+///       <item>What an upload recorded. NarcoNet installed it, so this is not a guess.</item>
+///       <item>
+///         The <c>[BepInPlugin]</c> an assembly declares. BepInEx loads attributes, not folders, so
+///         two attributed DLLs in one folder are two plugins however they are arranged on disk.
+///       </item>
+///       <item>The folder a file sits in, which is right often and misleading sometimes.</item>
+///     </list>
+///
+///     What is left over belongs to nothing, and is said to. Every mod reports which of these it came
+///     from, because a list that mixes knowledge and inference without saying which is which invites
+///     an admin to trust the wrong half.
 /// </summary>
 internal static class ModInventory
 {
@@ -61,194 +85,272 @@ internal static class ModInventory
     /// <summary>The catch-all's id, fixed so a client can route to it.</summary>
     internal const string UnattributedId = "(unattributed)";
 
+    /// <summary>One file, and who it turned out to belong to.</summary>
+    private sealed record Attributed(ModFileEntry File, string Owner, string? JoinKey, bool Recorded);
+
     public static IReadOnlyList<InstalledMod> Build(
         IEnumerable<ModFileEntry> files,
         Func<string, string> toDisk,
         Func<string, string?>? provenanceFor = null)
     {
-        // Keyed by the directory a mod occupies, which is also what a client routes to.
-        var groups = new Dictionary<string, List<ModFileEntry>>(StringComparer.OrdinalIgnoreCase);
-        var loose = new List<ModFileEntry>();
+        var attributed = new List<Attributed>();
+        var unclaimed = new List<ModFileEntry>();
+        var toInfer = new List<ModFileEntry>();
 
+        // 1. Anything an upload wrote down. Believed without qualification.
         foreach (ModFileEntry file in files)
         {
-            string? group = GroupOf(file.Path);
+            string? recorded = provenanceFor?.Invoke(file.Path);
 
-            if (group == null)
+            if (string.IsNullOrEmpty(recorded))
             {
-                loose.Add(file);
-                continue;
+                toInfer.Add(file);
             }
-
-            if (!groups.TryGetValue(group, out List<ModFileEntry>? members))
+            else
             {
-                members = [];
-                groups[group] = members;
+                attributed.Add(new Attributed(file, recorded, JoinKey: null, Recorded: true));
             }
-
-            members.Add(file);
         }
 
-        var mods = new List<InstalledMod>();
+        // A file nobody recorded, sitting in a folder an upload did fill, most likely belongs to
+        // whatever filled it — a config written on first run, or something copied in beside it.
+        Dictionary<string, string> recordedFolders = DominantOwnerPerFolder(attributed);
 
-        // A client half and a server half sharing a folder name are one mod. Conventional enough to
-        // be worth joining, and the only cross-root link that is not a guess.
-        foreach ((string clientGroup, List<ModFileEntry> clientFiles) in
-                 groups.Where(entry => !IsServerMod(entry.Key)).OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            string folder = LastSegment(clientGroup);
-            string serverGroup = $"{ServerModsRoot}/{folder}";
+        // 2. and 3. Everything else, from what the assemblies say and where the files sit.
+        Infer(toInfer, toDisk, recordedFolders, attributed, unclaimed);
 
-            if (groups.TryGetValue(serverGroup, out List<ModFileEntry>? serverFiles))
-            {
-                groups.Remove(serverGroup);
-                mods.Add(Describe(clientGroup, [.. clientFiles, .. serverFiles], ModKind.Mixed, toDisk));
-                continue;
-            }
+        List<InstalledMod> mods = Assemble(attributed, toDisk);
 
-            mods.Add(Describe(clientGroup, clientFiles, ModKind.Client, toDisk));
-        }
-
-        foreach ((string group, List<ModFileEntry> members) in
-                 groups.Where(entry => IsServerMod(entry.Key)).OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
-        {
-            mods.Add(Describe(group, members, ModKind.Server, toDisk));
-        }
-
-        mods = [.. mods.OrderBy(mod => mod.Name, StringComparer.OrdinalIgnoreCase)];
-
-        // Whatever an upload claimed lands under that archive's name; the rest is honestly nobody's.
-        AddProvenanced(mods, loose, provenanceFor);
-
-        if (loose.Count > 0)
+        if (unclaimed.Count > 0)
         {
             mods.Add(new InstalledMod(
-                UnattributedId, "Other synced files", null, null, ModKind.Unattributed,
-                [.. loose.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)]));
+                UnattributedId, "Other synced files", null, null, ModKind.Unattributed, Attribution.Inferred,
+                [.. unclaimed.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)]));
         }
 
         return mods;
     }
 
     /// <summary>
-    ///     Rescue files an upload claimed. Only ever consulted for files that group into nothing, so a
-    ///     record that has gone stale can misplace a stray file and never override a real mod folder.
+    ///     Who owns most of each folder, according to the record. Ties are not worth resolving: the
+    ///     answer is only ever a fallback for files nothing else can place.
     /// </summary>
-    private static void AddProvenanced(
-        List<InstalledMod> mods, List<ModFileEntry> loose, Func<string, string?>? provenanceFor)
+    private static Dictionary<string, string> DominantOwnerPerFolder(List<Attributed> attributed) =>
+        attributed
+            .Where(entry => entry.Recorded && FolderOf(entry.File.Path) != null)
+            .GroupBy(entry => FolderOf(entry.File.Path)!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                folder => folder.Key,
+                folder => folder
+                    .GroupBy(entry => entry.Owner, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(owner => owner.Count())
+                    .First().Key,
+                StringComparer.OrdinalIgnoreCase);
+
+    private static void Infer(
+        List<ModFileEntry> files,
+        Func<string, string> toDisk,
+        Dictionary<string, string> recordedFolders,
+        List<Attributed> attributed,
+        List<ModFileEntry> unclaimed)
     {
-        if (provenanceFor == null || loose.Count == 0)
-        {
-            return;
-        }
+        var byFolder = new Dictionary<string, List<ModFileEntry>>(StringComparer.OrdinalIgnoreCase);
 
-        var claimed = new Dictionary<string, List<ModFileEntry>>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (ModFileEntry file in loose.ToList())
+        foreach (ModFileEntry file in files)
         {
-            string? owner = provenanceFor(file.Path);
-            if (string.IsNullOrEmpty(owner))
+            string? folder = FolderOf(file.Path);
+
+            if (folder == null)
             {
+                unclaimed.Add(file);
                 continue;
             }
 
-            if (!claimed.TryGetValue(owner, out List<ModFileEntry>? members))
+            if (!byFolder.TryGetValue(folder, out List<ModFileEntry>? members))
             {
                 members = [];
-                claimed[owner] = members;
+                byFolder[folder] = members;
             }
 
             members.Add(file);
-            loose.Remove(file);
         }
 
-        foreach ((string owner, List<ModFileEntry> members) in claimed.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
+        foreach ((string folder, List<ModFileEntry> members) in byFolder)
         {
-            // Attached to the mod that upload also installed, when there is one, rather than sitting
-            // beside it under the same name.
-            InstalledMod? existing = mods.FirstOrDefault(mod =>
-                mod.Name.Equals(owner, StringComparison.OrdinalIgnoreCase));
+            string joinKey = LastSegment(folder);
 
-            if (existing != null)
+            recordedFolders.TryGetValue(folder, out string? recorded);
+
+            if (IsServerMod(folder))
             {
-                mods[mods.IndexOf(existing)] = existing with { Files = [.. existing.Files, .. members] };
+                string package = recorded ?? ReadPackage(members, toDisk).Name ?? joinKey;
+                attributed.AddRange(members.Select(file => new Attributed(file, package, joinKey, Recorded: false)));
+
                 continue;
             }
 
-            mods.Add(new InstalledMod(
-                $"upload:{owner}", owner, null, null, ModKind.Unattributed,
-                [.. members.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)]));
+            InferClientFolder(joinKey, members, toDisk, recorded, attributed);
         }
     }
 
     /// <summary>
-    ///     The directory that owns this file, or nothing when no rule claims it.
+    ///     A plugin folder, which BepInEx sees as however many attributed assemblies it holds.
     ///
-    ///     A loose assembly directly under plugins or patchers is a mod in its own right — plenty ship
-    ///     as a single DLL. A loose file that is not an assembly is not.
+    ///     One is the ordinary case and takes the whole folder. Several means an addon built on top of
+    ///     its host — each assembly is its own mod, and the files around them go to the one the folder
+    ///     is named after, which is the best that can be said without a record of who put them there.
     /// </summary>
-    private static string? GroupOf(string path)
+    private static void InferClientFolder(
+        string joinKey,
+        List<ModFileEntry> members,
+        Func<string, string> toDisk,
+        string? recordedOwner,
+        List<Attributed> attributed)
     {
-        foreach (string root in new[] { PluginsRoot, PatchersRoot, ServerModsRoot })
+        var plugins = new Dictionary<string, PluginIdentity>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (ModFileEntry file in members.Where(IsAssembly))
         {
-            if (!path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase))
+            if (PluginMetadata.Read(toDisk(file.Path)) is { } identity)
+            {
+                plugins[file.Path] = identity;
+            }
+        }
+
+        // An assembly that declares itself is that plugin whatever else is going on around it, so
+        // only the files with nothing to say fall back — to whoever the record says filled this
+        // folder, then to the single plugin in it, then to the folder's own name.
+        string fallback = recordedOwner
+                          ?? (plugins.Count == 1 ? plugins.Values.First().Name : PrimaryOf(plugins, joinKey))
+                          ?? joinKey;
+
+        foreach (ModFileEntry file in members)
+        {
+            string owner = plugins.TryGetValue(file.Path, out PluginIdentity? own) ? own.Name : fallback;
+
+            attributed.Add(new Attributed(file, owner, joinKey, Recorded: false));
+        }
+    }
+
+    /// <summary>The plugin the folder is named after, when one of them is.</summary>
+    private static string? PrimaryOf(Dictionary<string, PluginIdentity> plugins, string folderName) =>
+        plugins.FirstOrDefault(entry =>
+                Path.GetFileNameWithoutExtension(entry.Key).Equals(folderName, StringComparison.OrdinalIgnoreCase)
+                || entry.Value.Guid.Equals(folderName, StringComparison.OrdinalIgnoreCase))
+            .Value?.Name;
+
+    /// <summary>
+    ///     Turn the per-file answers into mods, joining a client half to a server half that shares a
+    ///     folder name — the one cross-root link that is convention rather than guesswork.
+    /// </summary>
+    private static List<InstalledMod> Assemble(List<Attributed> attributed, Func<string, string> toDisk)
+    {
+        List<List<Attributed>> groups =
+        [
+            .. attributed
+                .GroupBy(entry => entry.Owner, StringComparer.OrdinalIgnoreCase)
+                .Select(group => group.ToList()),
+        ];
+
+        groups = Join(groups);
+
+        return
+        [
+            .. groups
+                .Select(group => Describe(group, toDisk))
+                .OrderBy(mod => mod.Name, StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
+    private static List<List<Attributed>> Join(List<List<Attributed>> groups)
+    {
+        var joined = new List<List<Attributed>>();
+        var taken = new HashSet<int>();
+
+        for (var i = 0; i < groups.Count; i++)
+        {
+            if (!taken.Add(i))
             {
                 continue;
             }
 
-            string remainder = path[(root.Length + 1)..];
-            int slash = remainder.IndexOf('/');
+            List<Attributed> group = groups[i];
+            string? key = group.Select(entry => entry.JoinKey).FirstOrDefault(k => k != null);
 
-            if (slash > 0)
+            if (key != null && group.Any(entry => !IsServerMod(entry.File.Path)))
             {
-                return $"{root}/{remainder[..slash]}";
+                for (int j = i + 1; j < groups.Count; j++)
+                {
+                    bool matches = groups[j].Any(entry =>
+                        entry.JoinKey != null
+                        && entry.JoinKey.Equals(key, StringComparison.OrdinalIgnoreCase)
+                        && IsServerMod(entry.File.Path));
+
+                    if (matches && taken.Add(j))
+                    {
+                        group = [.. group, .. groups[j]];
+                    }
+                }
             }
 
-            // Directly inside the root.
-            return root == ServerModsRoot || !remainder.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
-                ? null
-                : path;
+            joined.Add(group);
         }
 
-        return null;
+        return joined;
     }
 
-    private static bool IsServerMod(string group) =>
-        group.StartsWith(ServerModsRoot + "/", StringComparison.OrdinalIgnoreCase);
-
-    private static InstalledMod Describe(
-        string group, List<ModFileEntry> files, ModKind kind, Func<string, string> toDisk)
+    private static InstalledMod Describe(List<Attributed> group, Func<string, string> toDisk)
     {
-        List<ModFileEntry> ordered = [.. files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
+        List<ModFileEntry> files =
+            [.. group.Select(entry => entry.File).OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
 
-        // A client mod carries its name and version in an attribute, a server one states them in its
-        // package. A mixed mod is asked both, because it has both and they need not agree.
-        (string? clientName, string? clientVersion) = kind == ModKind.Server
-            ? (null, null)
-            : ReadPlugin(ordered, toDisk);
+        bool client = files.Any(file => !IsServerMod(file.Path));
+        bool server = files.Any(file => IsServerMod(file.Path));
 
-        (string? serverName, string? serverVersion) = kind == ModKind.Client
-            ? (null, null)
-            : ReadPackage(ordered, toDisk);
+        ModKind kind = client && server ? ModKind.Mixed : server ? ModKind.Server : ModKind.Client;
 
-        // The plugin's name leads, then the package's, then the folder it all sits in.
-        string name = FirstNamed(clientName, serverName) ?? LastSegment(group);
+        string? clientVersion = client ? ReadPlugin(files, toDisk, group[0].Owner) : null;
+        string? serverVersion = server ? ReadPackage(files, toDisk).Version : null;
 
-        return new InstalledMod(group, name, clientVersion, serverVersion, kind, ordered);
+        bool anyRecorded = group.Any(entry => entry.Recorded);
+        bool allRecorded = group.All(entry => entry.Recorded);
+
+        Attribution attribution = allRecorded
+            ? Attribution.Recorded
+            : anyRecorded
+                ? Attribution.Partial
+                : Attribution.Inferred;
+
+        // The directory the mod occupies, which is unique and is what a client routes to.
+        string id = FolderOf(files[0].Path) ?? files[0].Path;
+
+        return new InstalledMod(id, group[0].Owner, clientVersion, serverVersion, kind, attribution, files);
     }
 
-    private static (string? Name, string? Version) ReadPlugin(
-        List<ModFileEntry> files, Func<string, string> toDisk)
+    /// <summary>
+    ///     The version of the assembly that is actually this mod, when one of them says so. Matched on
+    ///     the name the group carries, so an addon sharing a folder reports its own and not its host's.
+    /// </summary>
+    private static string? ReadPlugin(List<ModFileEntry> files, Func<string, string> toDisk, string owner)
     {
-        foreach (ModFileEntry file in files.Where(f => f.Path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+        string? any = null;
+
+        foreach (ModFileEntry file in files.Where(IsAssembly))
         {
-            if (PluginMetadata.Read(toDisk(file.Path)) is { } identity)
+            if (PluginMetadata.Read(toDisk(file.Path)) is not { } identity)
             {
-                return (identity.Name, identity.Version);
+                continue;
             }
+
+            if (identity.Name.Equals(owner, StringComparison.OrdinalIgnoreCase))
+            {
+                return identity.Version;
+            }
+
+            any ??= identity.Version;
         }
 
-        return (null, null);
+        return any;
     }
 
     private static (string? Name, string? Version) ReadPackage(
@@ -279,8 +381,39 @@ internal static class ModInventory
         }
     }
 
-    private static string? FirstNamed(params string?[] candidates) =>
-        candidates.FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+    /// <summary>
+    ///     The directory that owns this file, or nothing when no rule claims it. A loose assembly
+    ///     directly under plugins or patchers is its own mod — plenty ship as a single DLL.
+    /// </summary>
+    private static string? FolderOf(string path)
+    {
+        foreach (string root in new[] { PluginsRoot, PatchersRoot, ServerModsRoot })
+        {
+            if (!path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string remainder = path[(root.Length + 1)..];
+            int slash = remainder.IndexOf('/');
+
+            if (slash > 0)
+            {
+                return $"{root}/{remainder[..slash]}";
+            }
+
+            return root == ServerModsRoot || !IsAssembly(path) ? null : path;
+        }
+
+        return null;
+    }
+
+    private static bool IsAssembly(ModFileEntry file) => IsAssembly(file.Path);
+
+    private static bool IsAssembly(string path) => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsServerMod(string path) =>
+        path.StartsWith(ServerModsRoot + "/", StringComparison.OrdinalIgnoreCase);
 
     private static string LastSegment(string path) => path[(path.LastIndexOf('/') + 1)..];
 }

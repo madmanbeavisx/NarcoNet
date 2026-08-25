@@ -2,12 +2,10 @@ using System.Reflection;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Services;
-using NarcoNet.Server.Utilities;
 using NarcoNet.Tests.Services;
 using NarcoNet.Utilities;
 
@@ -28,34 +26,13 @@ public class OpenApiContractTests
         List<SyncPath>? syncPaths = null,
         List<string>? exclusions = null,
         Dictionary<string, ProfileOverride>? profiles = null,
-        bool initialize = true,
-        UploadKeyService? uploadKeys = null)
-    {
-        var paths = TestPaths.FromCurrentDirectory();
-        var listener = new NarcoNetHttpListener(
-            NullLogger<NarcoNetHttpListener>.Instance,
-            new SyncService(NullLogger<SyncService>.Instance, paths),
-            new MimeTypeHelper(),
-            paths,
-            // Uninitialised means upload is off, which is what every test that does not care wants.
-            uploadKeys ?? new UploadKeyService(NullLogger<UploadKeyService>.Instance),
-            new UploadStagingService(NullLogger<UploadStagingService>.Instance),
-            new UploadApplyService(NullLogger<UploadApplyService>.Instance, paths));
-
-        if (initialize)
-        {
-            listener.Initialize(
-                new NarcoNetConfig
-                {
-                    SyncPaths = syncPaths ?? [],
-                    Exclusions = exclusions ?? [],
-                    Profiles = profiles ?? new Dictionary<string, ProfileOverride>(StringComparer.OrdinalIgnoreCase),
-                },
-                ModVersion);
-        }
-
-        return listener;
-    }
+        bool initialize = true) =>
+        TestListener.Build(
+            syncPaths: syncPaths,
+            exclusions: exclusions,
+            profiles: profiles,
+            modVersion: ModVersion,
+            initialize: initialize);
 
     private static async Task<(HttpContext Context, string Body)> CallAsync(
         NarcoNetHttpListener listener, string path, string? query = null, string? profile = null,

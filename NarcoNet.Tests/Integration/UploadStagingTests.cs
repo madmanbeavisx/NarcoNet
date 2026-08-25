@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Services;
-using NarcoNet.Server.Utilities;
 using NarcoNet.Tests.Services;
 using NarcoNet.Utilities;
 
@@ -40,37 +39,10 @@ public class UploadStagingTests : IDisposable
 
     private (NarcoNetHttpListener Listener, string Key) Build(int maxArchiveSizeMb = 0)
     {
-        var keys = new UploadKeyService(NullLogger<UploadKeyService>.Instance);
-        keys.Initialize(_modPath, new UploadSettings(true, maxArchiveSizeMb));
+        TestListener built = TestListener.Build(
+            modPath: _modPath, upload: new UploadSettings(true, maxArchiveSizeMb));
 
-        var staging = new UploadStagingService(NullLogger<UploadStagingService>.Instance)
-        {
-            StagingRoot = StagingRoot,
-        };
-
-        var paths = TestPaths.FromCurrentDirectory();
-        var listener = new NarcoNetHttpListener(
-            NullLogger<NarcoNetHttpListener>.Instance,
-            new SyncService(NullLogger<SyncService>.Instance, paths),
-            new MimeTypeHelper(),
-            paths,
-            keys,
-            staging,
-            new UploadApplyService(NullLogger<UploadApplyService>.Instance, paths));
-
-        listener.Initialize(
-            new NarcoNetConfig
-            {
-                SyncPaths = [],
-                Exclusions = [],
-                Upload = new UploadSettings(true, maxArchiveSizeMb),
-            },
-            "9.8.7");
-
-        string keyFile = Path.Combine(
-            _modPath, NarcoNetConstants.ServerDataDirectoryName, UploadKeyService.FileName);
-
-        return (listener, File.ReadAllText(keyFile).Trim());
+        return (built.Listener, built.Key!);
     }
 
     /// <summary>Records whether anything lifted the body cap, which is what a real Kestrel does.</summary>

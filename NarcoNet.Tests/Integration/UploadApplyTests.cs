@@ -3,7 +3,6 @@ using System.Text;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
@@ -35,41 +34,15 @@ public class UploadApplyTests : IDisposable
         Directory.CreateDirectory(ModPath);
         Directory.SetCurrentDirectory(Path.Combine(_root, "SPT_Runtime"));
 
-        var keys = new UploadKeyService(NullLogger<UploadKeyService>.Instance);
-        keys.Initialize(ModPath, new UploadSettings(true, 0));
+        TestListener built = TestListener.Build(
+            paths: TestPaths.Stock(_root),
+            modPath: ModPath,
+            upload: new UploadSettings(true, 0),
+            syncPaths: [new SyncPath("BepInEx/plugins")]);
 
-        ServerPathService paths = TestPaths.Stock(_root);
-
-        var staging = new UploadStagingService(NullLogger<UploadStagingService>.Instance)
-        {
-            StagingRoot = Path.Combine(
-                ModPath, NarcoNetConstants.ServerDataDirectoryName, UploadStagingService.StagingDirectoryName),
-            ModFolderRelative = "SPT_Runtime/user/mods/NarcoNet-Server",
-            Exists = relative => File.Exists(paths.ResolveFullPath(relative)),
-        };
-
-        _apply = new UploadApplyService(NullLogger<UploadApplyService>.Instance, paths);
-
-        _listener = new NarcoNetHttpListener(
-            NullLogger<NarcoNetHttpListener>.Instance,
-            new SyncService(NullLogger<SyncService>.Instance, paths),
-            new MimeTypeHelper(),
-            paths,
-            keys,
-            staging,
-            _apply);
-
-        _listener.Initialize(
-            new NarcoNetConfig
-            {
-                SyncPaths = [new SyncPath("BepInEx/plugins")],
-                Exclusions = [],
-                Upload = new UploadSettings(true, 0),
-            },
-            "9.8.7");
-
-        _key = File.ReadAllText(
-            Path.Combine(ModPath, NarcoNetConstants.ServerDataDirectoryName, UploadKeyService.FileName)).Trim();
+        _listener = built.Listener;
+        _apply = built.Apply;
+        _key = built.Key!;
     }
 
     public void Dispose()

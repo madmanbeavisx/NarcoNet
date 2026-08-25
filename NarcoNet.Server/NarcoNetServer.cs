@@ -50,7 +50,8 @@ public class NarcoNetServer(
     ServerPathService serverPaths,
     UploadKeyService uploadKeys,
     UploadStagingService uploadStaging,
-    UploadApplyService uploadApply)
+    UploadApplyService uploadApply,
+    UploadProvenanceService uploadProvenance)
     : IOnLoad
 {
     private static bool _loadFailed;
@@ -107,6 +108,9 @@ public class NarcoNetServer(
 
             // Startup is the one moment nothing holds these open.
             uploadApply.SweepRenamedAside(config.SyncPaths.Select(syncPath => syncPath.Path));
+
+            uploadProvenance.RecordPath = Path.Combine(
+                modPath, NarcoNetConstants.ServerDataDirectoryName, UploadProvenanceService.FileName);
 
             LogConfiguredProfiles(config);
 

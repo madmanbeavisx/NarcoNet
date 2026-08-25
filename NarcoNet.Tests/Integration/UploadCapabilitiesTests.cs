@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Logging.Abstractions;
 
 using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
@@ -34,32 +33,12 @@ public class UploadCapabilitiesTests : IDisposable
     /// <summary>Returns the listener and the key it will accept, or null when upload is off.</summary>
     private (NarcoNetHttpListener Listener, string? Key) Build(bool uploadEnabled, int maxArchiveSizeMb = 0)
     {
-        var keys = new UploadKeyService(NullLogger<UploadKeyService>.Instance);
-        keys.Initialize(_modPath, new UploadSettings(uploadEnabled, maxArchiveSizeMb));
+        TestListener built = TestListener.Build(
+            modPath: _modPath,
+            upload: new UploadSettings(uploadEnabled, maxArchiveSizeMb),
+            modVersion: ModVersion);
 
-        var paths = TestPaths.FromCurrentDirectory();
-        var listener = new NarcoNetHttpListener(
-            NullLogger<NarcoNetHttpListener>.Instance,
-            new SyncService(NullLogger<SyncService>.Instance, paths),
-            new MimeTypeHelper(),
-            paths,
-            keys,
-            new UploadStagingService(NullLogger<UploadStagingService>.Instance),
-            new UploadApplyService(NullLogger<UploadApplyService>.Instance, paths));
-
-        listener.Initialize(
-            new NarcoNetConfig
-            {
-                SyncPaths = [],
-                Exclusions = [],
-                Upload = new UploadSettings(uploadEnabled, maxArchiveSizeMb),
-            },
-            ModVersion);
-
-        string keyFile = Path.Combine(
-            _modPath, NarcoNet.Utilities.NarcoNetConstants.ServerDataDirectoryName, UploadKeyService.FileName);
-
-        return (listener, File.Exists(keyFile) ? File.ReadAllText(keyFile).Trim() : null);
+        return (built.Listener, built.Key);
     }
 
     private static async Task<(int Status, string Body)> AskAsync(NarcoNetHttpListener listener, string? key)
