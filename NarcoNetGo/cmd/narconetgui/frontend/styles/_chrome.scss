@@ -1,0 +1,47 @@
+@use "tokens" as *;
+
+.chrome {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 20px 0;
+  flex: none;
+}
+
+.chrome-top {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 8px;
+}
+
+.brand {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.server {
+  color: var(--muted);
+  font: 12px/1 $mono;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 8px 12px;
+  color: var(--muted);
+
+  &:hover {
+    color: var(--text);
+  }
+
+  &.is-current {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+}

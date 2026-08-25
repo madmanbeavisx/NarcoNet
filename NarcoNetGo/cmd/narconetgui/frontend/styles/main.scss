@@ -1,0 +1,6 @@
+// The stylesheet the app embeds. Compiled by `mise run gui:styles`.
+@use "tokens" as *;
+@use "base";
+@use "chrome";
+@use "mods";
+@use "detail";

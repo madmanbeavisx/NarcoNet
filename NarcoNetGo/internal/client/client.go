@@ -107,6 +107,19 @@ func (c *Client) Version(ctx context.Context) (string, error) {
 	return version, err
 }
 
+// Mods asks what the server has installed, grouped into mods.
+//
+// Returned as raw JSON: the shape belongs to the contract and the window decodes it itself, so a
+// struct here would be a third copy to keep in step with the spec and the frontend.
+func (c *Client) Mods(ctx context.Context) (json.RawMessage, error) {
+	var mods json.RawMessage
+	err := c.getJSON(ctx, "mods", &mods, func() (*http.Response, error) {
+		return c.api.GetMods(ctx, &api.GetModsParams{})
+	})
+
+	return mods, err
+}
+
 // SyncPaths asks which paths this client should keep in sync.
 func (c *Client) SyncPaths(ctx context.Context) ([]api.SyncPath, error) {
 	var paths []api.SyncPath

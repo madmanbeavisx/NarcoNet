@@ -1,0 +1,121 @@
+@use "tokens" as *;
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.search {
+  flex: 1;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 8px 12px;
+  font: inherit;
+
+  &:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+}
+
+.tally {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+// One grid so every row's columns line up, however wide a name or version is.
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto auto 12px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 10px 12px;
+
+  &:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.row-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-version {
+  font: 12px/1 $mono;
+  color: var(--muted);
+
+  // Halves that disagree are worth a second look, not a warning: plenty of mods
+  // number their two sides differently on purpose.
+  &.is-split {
+    color: var(--warn);
+  }
+
+  &.is-absent {
+    opacity: 0.5;
+  }
+}
+
+.row-files,
+.row-size {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.row-chevron {
+  color: var(--muted);
+}
+
+.badge {
+  font-size: 11px;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.badge-client {
+  background: tint(var(--accent), 14%);
+  color: var(--accent);
+}
+
+.badge-server {
+  background: tint(var(--ok), 16%);
+  color: var(--ok);
+}
+
+.badge-mixed {
+  background: tint(var(--warn), 16%);
+  color: var(--warn);
+}
+
+.badge-other {
+  background: tint(var(--muted), 16%);
+  color: var(--muted);
+}
+
+// Said only when the grouping was worked out rather than known.
+.badge-inferred {
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--muted);
+}

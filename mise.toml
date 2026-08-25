@@ -1,5 +1,10 @@
 [tools]
 dotnet = "10.0"
+# The GUI frontend. node is here only to run sass: the app ships no JavaScript beyond the Elm output
+# and the small bridge that talks to Wails.
+elm = "0.19.2"
+node = "22"
+"npm:sass" = "1.102.0"
 # For towncrier, which assembles CHANGELOG.md from the fragments in changes/.
 # Nothing in the mod build depends on Python.
 python = "3.12"
@@ -13,6 +18,10 @@ _.python.venv = { path = ".venv", create = true, uv_create_args = ["--seed"] }
 # The single source of truth for the version. The C# constant is generated from it at build time
 # (see NarcoNet.Utilities.csproj) and lives in obj/, so this is what `mise run release` rewrites.
 VERSION_SOURCE_FILE = "Directory.Build.props"
+
+# wails3 is prerelease, so mise's go backend cannot pin it. `go run` keeps the version here and off
+# the PATH, which GOBIN makes unreliable anyway.
+WAILS3 = "github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0-beta.10"
 
 DEPLOY_AFTER_BUILD = "false"
 CONFIGURATION = "Release"
@@ -276,3 +285,45 @@ run = "bash GameReferences/push.sh"
 description = "Rebuild the game references package and publish it to GitLab"
 depends = ["gamerefs:pack"]
 run = "bash GameReferences/push.sh"
+
+# ── GUI ────────────────────────────────────────────────────────────────────────
+#
+# A Wails window over the same runner the console client uses. Windows players get it in the mod
+# zip; on Linux it is an AppImage addon, because a Wails app links the system GTK and WebKit and
+# there is no static binary to ship.
+
+[tasks."gui:bindings"]
+description = "Generate the JS bindings the Elm bridge imports"
+dir = "NarcoNetGo/cmd/narconetgui"
+# -b bundles the runtime, which keeps npm out of an otherwise Elm-only frontend.
+run = "go run $WAILS3 generate bindings -b -d frontend/dist/bindings"
+
+[tasks."gui:elm"]
+description = "Compile the Elm frontend"
+dir = "NarcoNetGo/cmd/narconetgui/frontend"
+sources = ["src/**/*.elm", "elm.json"]
+outputs = ["dist/elm.js"]
+run = "elm make src/Main.elm --output=dist/elm.js"
+
+[tasks."gui:styles"]
+description = "Compile the scss into the stylesheet the app embeds"
+dir = "NarcoNetGo/cmd/narconetgui/frontend"
+sources = ["styles/**/*.scss"]
+outputs = ["dist/app.css"]
+run = "sass styles/main.scss dist/app.css --style=expanded --no-source-map"
+
+[tasks."gui:build"]
+description = "Build the GUI for the host platform"
+depends = ["gui:bindings", "gui:elm", "gui:styles"]
+dir = "NarcoNetGo"
+run = "go build -o bin/narconetgui ./cmd/narconetgui"
+
+[tasks."gui:build:windows"]
+description = "Cross-build the GUI for Windows (-H windowsgui hides the console)"
+depends = ["gui:bindings", "gui:elm", "gui:styles"]
+dir = "NarcoNetGo"
+run = """
+GOOS=windows GOARCH=amd64 go build \
+    -ldflags "-H windowsgui -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION:-0.0.0-dev}" \
+    -o bin/NarcoNetGui.exe ./cmd/narconetgui
+"""

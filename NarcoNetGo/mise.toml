@@ -80,9 +80,13 @@ if [ -n "$UNFORMATTED" ]; then
 fi
 '''
 
+# The window is excluded: it links the system GTK and WebKit through cgo, and the linter's
+# typechecker fails on wails' own sources without their development headers. `go build` and `go vet`
+# cover it, and `gui:lint` runs the linter over it on a machine that has them. Excluded by package
+# rather than in .golangci.yml, where a path exclusion applies after loading and so too late.
 [tasks.lint]
 description = "Lint the Go sources"
-run = "golangci-lint run"
+run = "golangci-lint run ./cmd/narconetsync/... ./internal/..."
 
 [tasks.fmt]
 description = "Format the Go sources"
@@ -100,3 +104,7 @@ run = "rm -rf bin/ cmd/narconetsync/resource_windows_amd64.syso"
 description = "End-to-end tests against a real SPT server in Docker"
 # Needs the server mod built, since the container runs the real thing.
 run = "NARCONET_E2E=1 go test -tags e2e -count=1 -timeout 30m -v ./e2e/"
+
+[tasks."gui:lint"]
+description = "Lint the window; needs the GTK and WebKit development headers"
+run = "golangci-lint run ./cmd/narconetgui/..."

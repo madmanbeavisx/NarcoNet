@@ -26,6 +26,16 @@ mono_crash.*
 
 # Build results
 dist/
+
+# Except the window's asset root. Go embeds it, so a clone without it does not compile — and the
+# shell files in it are hand-written source that merely lives where the build assembles. What the
+# build generates alongside them stays ignored.
+!NarcoNetGo/cmd/narconetgui/frontend/dist/
+NarcoNetGo/cmd/narconetgui/frontend/dist/*
+!NarcoNetGo/cmd/narconetgui/frontend/dist/index.html
+!NarcoNetGo/cmd/narconetgui/frontend/dist/main.js
+!NarcoNetGo/cmd/narconetgui/frontend/dist/zoom.js
+NarcoNetGo/cmd/narconetgui/frontend/elm-stuff/
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/

@@ -1,0 +1,41 @@
+// Theme values stay CSS custom properties rather than scss variables: the dark scheme has to swap
+// them at runtime, which a compiled-away scss variable cannot do.
+
+:root {
+  --bg: #f4f4f6;
+  --surface: #fff;
+  --surface-hover: #f0f0f4;
+  --border: #e3e3e8;
+  --text: #17171c;
+  --muted: #6c6c79;
+  --accent: #2f6fed;
+  --accent-text: #fff;
+  --ok: #1f8a4c;
+  --warn: #b0560b;
+  --danger: #c33025;
+  --r: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16161a;
+    --surface: #1e1e24;
+    --surface-hover: #26262e;
+    --border: #32323b;
+    --text: #ecedf0;
+    --muted: #9a9aa8;
+    --accent: #5b8dff;
+    --accent-text: #0d0d10;
+    --ok: #4ec27d;
+    --warn: #e0913f;
+    --danger: #f0736a;
+  }
+}
+
+$mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+$sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+// A tint of a theme colour, for badge backgrounds.
+@function tint($color, $amount) {
+  @return color-mix(in srgb, $color $amount, transparent);
+}

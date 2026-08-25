@@ -1,0 +1,59 @@
+@use "tokens" as *;
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 $sans;
+
+  // The window is the viewport; only the screen area scrolls.
+  height: 100vh;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 32px;
+}
+
+.empty {
+  color: var(--muted);
+  text-align: center;
+  padding: 48px 16px;
+
+  &.is-bad {
+    color: var(--danger);
+  }
+
+  .reason {
+    font: 12px/1.6 $mono;
+    color: var(--muted);
+    word-break: break-word;
+  }
+}
+
+.button {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: var(--r);
+  padding: 8px 14px;
+}

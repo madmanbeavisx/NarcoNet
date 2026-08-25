@@ -1,0 +1,104 @@
+@use "tokens" as *;
+
+.back {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  padding: 4px 0;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.detail-head {
+  margin: 8px 0 20px;
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 20px;
+  }
+}
+
+.detail-facts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.versions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.version {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 4px 10px;
+}
+
+.version-side {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.version-value {
+  font: 13px/1 $mono;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+}
+
+.group-root {
+  font: 12px/1 $mono;
+  color: var(--muted);
+}
+
+.group-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.file {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 2px;
+  font: 12px/1.6 $mono;
+
+  &:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.file-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  color: var(--muted);
+  white-space: nowrap;
+}
