@@ -385,6 +385,77 @@ public class NarcoNetHttpListener(
     }
 
     /// <summary>
+    ///     What is installed, grouped into mods, with the versions the game itself would read.
+    ///
+    ///     Built from the same listing clients sync against, so it can only ever describe what this
+    ///     server actually serves. Sizes are read here rather than carried on the sync wire: the sync
+    ///     contract has no use for them, and one stat per file is nothing next to hashing it.
+    /// </summary>
+    protected override async Task GetModsAsync(
+        HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        Dictionary<string, Dictionary<string, ModFile>> hashes =
+            await syncService.HashModFilesAsync(profile.SyncPaths, profile, cancellationToken);
+
+        List<ModFileEntry> files =
+        [
+            .. hashes.Values
+                .SelectMany(byPath => byPath.Keys)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(path => new ModFileEntry(path, SizeOf(path))),
+        ];
+
+        // Reconciled against what is served rather than by asking the filesystem again: this listing
+        // has already been there, and a file it does not mention is one no client can receive.
+        var served = new HashSet<string>(files.Select(file => file.Path), StringComparer.OrdinalIgnoreCase);
+
+        IReadOnlyList<InstalledMod> mods = ModInventory.Build(
+            files, paths.ResolveFullPath, uploadProvenance.Reader(served.Contains));
+
+        var payload = new JsonObject
+        {
+            ["Mods"] = new JsonArray([.. mods.Select(Describe)]),
+        };
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = 200;
+        await context.Response.WriteAsync(payload.ToJsonString(), cancellationToken);
+    }
+
+    private static JsonNode Describe(InstalledMod mod) =>
+        new JsonObject
+        {
+            ["Id"] = mod.Id,
+            ["Name"] = mod.Name,
+            ["ClientVersion"] = mod.ClientVersion,
+            ["ServerVersion"] = mod.ServerVersion,
+            ["Kind"] = mod.Kind.ToString().ToLowerInvariant(),
+            ["Attribution"] = mod.Attribution.ToString().ToLowerInvariant(),
+            ["Size"] = mod.Size,
+            ["Files"] = new JsonArray(
+            [
+                .. mod.Files.Select(file => (JsonNode)new JsonObject
+                {
+                    ["Path"] = file.Path,
+                    ["Size"] = file.Size,
+                }),
+            ]),
+        };
+
+    private long SizeOf(string path)
+    {
+        try
+        {
+            return new FileInfo(paths.ResolveFullPath(path)).Length;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // A file that went between the walk and here. Reporting nothing beats failing the list.
+            return 0;
+        }
+    }
+
+    /// <summary>
     ///     Let a client check its key and read the limits before sending an archive that may be
     ///     gigabytes, and tell the two failures apart: this server does not do uploads (403), or it
     ///     does and that is not the key (401).

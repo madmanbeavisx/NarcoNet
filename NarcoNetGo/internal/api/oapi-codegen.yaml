@@ -9,3 +9,7 @@ generate:
   client: true
 output-options:
   skip-prune: true
+compatibility:
+  # Enum values become package-level constants, so a value like 'client' collides with the generated
+  # Client type. Prefixed with the schema they belong to, they cannot.
+  always-prefix-enum-values: true

@@ -564,6 +564,88 @@ paths:
         '403':
           description: This server does not accept uploads.
 
+  /narconet/mods:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getMods
+      tags: [discovery]
+      # Nested past what the generator serialises, so the shape is written by hand.
+      x-narconet-raw: true
+      summary: The mods this server serves
+      description: |
+        What is installed, grouped into mods, with the versions the game itself would read. Anonymous
+        like the rest of this contract: it says what a client would receive anyway, only arranged so a
+        person can read it.
+
+        Grouping is not always knowledge. NarcoNet knows exactly what it installed itself; for
+        everything else it reads what assemblies declare and falls back to the folders files sit in.
+        Every mod says which of those it came from, so a list that mixes the two cannot be mistaken
+        for one that does not.
+      responses:
+        '200':
+          description: Every mod, and the files that make it up.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Mods]
+                properties:
+                  Mods:
+                    type: array
+                    items:
+                      type: object
+                      required: [Id, Name, Kind, Attribution, Size, Files]
+                      properties:
+                        Id:
+                          type: string
+                          description: Stable and unique; what a client routes to for the detail view.
+                        Name:
+                          type: string
+                          description: |
+                            What the mod calls itself — a plugin's declared name, a package's name, or
+                            failing both the folder it occupies. Need not match any file name.
+                        ClientVersion:
+                          type: [string, 'null']
+                          description: From the assembly's BepInPlugin attribute, which is what the game reads.
+                        ServerVersion:
+                          type: [string, 'null']
+                          description: |
+                            From the server mod's package.json. A mod with both halves reports both,
+                            because they are versioned separately and can drift.
+                        Kind:
+                          type: string
+                          enum: [client, server, mixed, unattributed]
+                          description: |
+                            Which side loads it, and so what a change to it needs restarting.
+                            'unattributed' is the catch-all for files belonging to no mod.
+                        Attribution:
+                          type: string
+                          enum: [recorded, inferred, partial]
+                          description: |
+                            'recorded' — NarcoNet installed all of it and wrote down what it was.
+                            'inferred' — worked out from assemblies and folders, and may be wrong.
+                            'partial' — installed here, then added to by hand.
+                        Size:
+                          type: integer
+                          format: int64
+                        Files:
+                          type: array
+                          items:
+                            type: object
+                            required: [Path, Size]
+                            properties:
+                              Path:
+                                type: string
+                                description: Game-root-relative, forward slashes.
+                              Size:
+                                type: integer
+                                format: int64
+
 components:
 
   headers:

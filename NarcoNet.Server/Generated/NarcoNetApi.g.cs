@@ -90,6 +90,11 @@ public static class NarcoNetRoutes
     ///     Throw away a staged archive
     /// </summary>
     public const string DiscardUpload = "/narconet/upload/discard";
+
+    /// <summary>
+    ///     The mods this server serves
+    /// </summary>
+    public const string GetMods = "/narconet/mods";
 }
 
 /// <summary>
@@ -381,6 +386,23 @@ public abstract class NarcoNetApiBase : IHttpListener
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
     protected abstract Task DiscardUploadAsync(HttpContext context, ResolvedProfile profile, string? id, CancellationToken cancellationToken);
 
+    /// <summary>
+    ///     The mods this server serves
+    ///
+    ///     What is installed, grouped into mods, with the versions the game itself would read. Anonymous
+    ///     like the rest of this contract: it says what a client would receive anyway, only arranged so a
+    ///     person can read it.
+    ///
+    ///     Grouping is not always knowledge. NarcoNet knows exactly what it installed itself; for
+    ///     everything else it reads what assemblies declare and falls back to the folders files sit in.
+    ///     Every mod says which of those it came from, so a list that mixes the two cannot be mistaken
+    ///     for one that does not.
+    /// </summary>
+    /// <param name="context">Write the whole response yourself: this operation is not a serialised value.</param>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task GetModsAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken);
+
     /// <inheritdoc />
     public bool CanHandle(HttpContext context)
     {
@@ -534,6 +556,18 @@ public abstract class NarcoNetApiBase : IHttpListener
                     }
 
                     await WriteMethodNotAllowedAsync(context, "POST", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.GetMods:
+                {
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await GetModsAsync(context, profile, requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
                     return;
                 }
 

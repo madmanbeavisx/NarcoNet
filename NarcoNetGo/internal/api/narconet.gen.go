@@ -15,6 +15,51 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for GetMods200JSONResponseBodyModsAttribution.
+const (
+	GetMods200JSONResponseBodyModsAttributionInferred GetMods200JSONResponseBodyModsAttribution = "inferred"
+	GetMods200JSONResponseBodyModsAttributionPartial  GetMods200JSONResponseBodyModsAttribution = "partial"
+	GetMods200JSONResponseBodyModsAttributionRecorded GetMods200JSONResponseBodyModsAttribution = "recorded"
+)
+
+// Valid indicates whether the value is a known member of the GetMods200JSONResponseBodyModsAttribution enum.
+func (e GetMods200JSONResponseBodyModsAttribution) Valid() bool {
+	switch e {
+	case GetMods200JSONResponseBodyModsAttributionInferred:
+		return true
+	case GetMods200JSONResponseBodyModsAttributionPartial:
+		return true
+	case GetMods200JSONResponseBodyModsAttributionRecorded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMods200JSONResponseBodyModsKind.
+const (
+	GetMods200JSONResponseBodyModsKindClient       GetMods200JSONResponseBodyModsKind = "client"
+	GetMods200JSONResponseBodyModsKindMixed        GetMods200JSONResponseBodyModsKind = "mixed"
+	GetMods200JSONResponseBodyModsKindServer       GetMods200JSONResponseBodyModsKind = "server"
+	GetMods200JSONResponseBodyModsKindUnattributed GetMods200JSONResponseBodyModsKind = "unattributed"
+)
+
+// Valid indicates whether the value is a known member of the GetMods200JSONResponseBodyModsKind enum.
+func (e GetMods200JSONResponseBodyModsKind) Valid() bool {
+	switch e {
+	case GetMods200JSONResponseBodyModsKindClient:
+		return true
+	case GetMods200JSONResponseBodyModsKindMixed:
+		return true
+	case GetMods200JSONResponseBodyModsKindServer:
+		return true
+	case GetMods200JSONResponseBodyModsKindUnattributed:
+		return true
+	default:
+		return false
+	}
+}
+
 // ModFile One entry in a hash listing — a file, or a directory that exists but holds nothing.
 type ModFile struct {
 	// Directory True for an empty directory the client should create. Directories holding files are not
@@ -144,6 +189,31 @@ type GetHashesParams struct {
 	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
+
+// GetModsParams defines parameters for GetMods.
+type GetModsParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+}
+
+// GetMods200JSONResponseBodyModsAttribution defines parameters for GetMods.
+type GetMods200JSONResponseBodyModsAttribution string
+
+// GetMods200JSONResponseBodyModsKind defines parameters for GetMods.
+type GetMods200JSONResponseBodyModsKind string
 
 // GetOpenApiDocumentParams defines parameters for GetOpenApiDocument.
 type GetOpenApiDocumentParams struct {
@@ -428,6 +498,20 @@ type ClientInterface interface {
 	// Corresponds with GET /narconet/hashes (the `GetHashes` operationId).
 	GetHashes(ctx context.Context, params *GetHashesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMods The mods this server serves
+	//
+	// What is installed, grouped into mods, with the versions the game itself would read. Anonymous
+	// like the rest of this contract: it says what a client would receive anyway, only arranged so a
+	// person can read it.
+	//
+	// Grouping is not always knowledge. NarcoNet knows exactly what it installed itself; for
+	// everything else it reads what assemblies declare and falls back to the folders files sit in.
+	// Every mod says which of those it came from, so a list that mixes the two cannot be mistaken
+	// for one that does not.
+	//
+	// Corresponds with GET /narconet/mods (the `GetMods` operationId).
+	GetMods(ctx context.Context, params *GetModsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetOpenApiDocument This document
 	//
 	// The contract as the running server understands it, with info.version set to the installed
@@ -573,6 +657,30 @@ func (c *Client) FetchFile(ctx context.Context, filePath string, params *FetchFi
 // Corresponds with GET /narconet/hashes (the `GetHashes` operationId).
 func (c *Client) GetHashes(ctx context.Context, params *GetHashesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetHashesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMods The mods this server serves
+//
+// What is installed, grouped into mods, with the versions the game itself would read. Anonymous
+// like the rest of this contract: it says what a client would receive anyway, only arranged so a
+// person can read it.
+//
+// Grouping is not always knowledge. NarcoNet knows exactly what it installed itself; for
+// everything else it reads what assemblies declare and falls back to the folders files sit in.
+// Every mod says which of those it came from, so a list that mixes the two cannot be mistaken
+// for one that does not.
+//
+// Corresponds with GET /narconet/mods (the `GetMods` operationId).
+func (c *Client) GetMods(ctx context.Context, params *GetModsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetModsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -913,6 +1021,59 @@ func NewGetHashesRequest(server string, params *GetHashesParams) (*http.Request,
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetModsRequest constructs an http.Request for the GetMods method
+func NewGetModsRequest(server string, params *GetModsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/mods")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -1569,6 +1730,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /narconet/hashes (the `GetHashes` operationId).
 	GetHashesWithResponse(ctx context.Context, params *GetHashesParams, reqEditors ...RequestEditorFn) (*GetHashesResponse, error)
 
+	// GetModsWithResponse The mods this server serves
+	//
+	// What is installed, grouped into mods, with the versions the game itself would read. Anonymous
+	// like the rest of this contract: it says what a client would receive anyway, only arranged so a
+	// person can read it.
+	//
+	// Grouping is not always knowledge. NarcoNet knows exactly what it installed itself; for
+	// everything else it reads what assemblies declare and falls back to the folders files sit in.
+	// Every mod says which of those it came from, so a list that mixes the two cannot be mistaken
+	// for one that does not.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /narconet/mods (the `GetMods` operationId).
+	GetModsWithResponse(ctx context.Context, params *GetModsParams, reqEditors ...RequestEditorFn) (*GetModsResponse, error)
+
 	// GetOpenApiDocumentWithResponse This document
 	//
 	// The contract as the running server understands it, with info.version set to the installed
@@ -1809,6 +1986,116 @@ func (r GetHashesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetHashesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetModsResponse200Headers the declared response headers of an HTTP 200 response for GetMods
+type GetModsResponse200Headers struct {
+	NarconetProfileApplied string
+}
+
+type GetModsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Mods []struct {
+			// Attribution 'recorded' — NarcoNet installed all of it and wrote down what it was.
+			// 'inferred' — worked out from assemblies and folders, and may be wrong.
+			// 'partial' — installed here, then added to by hand.
+			Attribution GetMods200JSONResponseBodyModsAttribution `json:"Attribution"`
+
+			// ClientVersion From the assembly's BepInPlugin attribute, which is what the game reads.
+			ClientVersion *string `json:"ClientVersion,omitempty"`
+			Files         []struct {
+				// Path Game-root-relative, forward slashes.
+				Path string `json:"Path"`
+				Size int64  `json:"Size"`
+			} `json:"Files"`
+
+			// Id Stable and unique; what a client routes to for the detail view.
+			Id string `json:"Id"`
+
+			// Kind Which side loads it, and so what a change to it needs restarting.
+			// 'unattributed' is the catch-all for files belonging to no mod.
+			Kind GetMods200JSONResponseBodyModsKind `json:"Kind"`
+
+			// Name What the mod calls itself — a plugin's declared name, a package's name, or
+			// failing both the folder it occupies. Need not match any file name.
+			Name string `json:"Name"`
+
+			// ServerVersion From the server mod's package.json. A mod with both halves reports both,
+			// because they are versioned separately and can drift.
+			ServerVersion *string `json:"ServerVersion,omitempty"`
+			Size          int64   `json:"Size"`
+		} `json:"Mods"`
+	}
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetModsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetModsResponse) GetJSON200() *struct {
+	Mods []struct {
+		// Attribution 'recorded' — NarcoNet installed all of it and wrote down what it was.
+		// 'inferred' — worked out from assemblies and folders, and may be wrong.
+		// 'partial' — installed here, then added to by hand.
+		Attribution GetMods200JSONResponseBodyModsAttribution `json:"Attribution"`
+
+		// ClientVersion From the assembly's BepInPlugin attribute, which is what the game reads.
+		ClientVersion *string `json:"ClientVersion,omitempty"`
+		Files         []struct {
+			// Path Game-root-relative, forward slashes.
+			Path string `json:"Path"`
+			Size int64  `json:"Size"`
+		} `json:"Files"`
+
+		// Id Stable and unique; what a client routes to for the detail view.
+		Id string `json:"Id"`
+
+		// Kind Which side loads it, and so what a change to it needs restarting.
+		// 'unattributed' is the catch-all for files belonging to no mod.
+		Kind GetMods200JSONResponseBodyModsKind `json:"Kind"`
+
+		// Name What the mod calls itself — a plugin's declared name, a package's name, or
+		// failing both the folder it occupies. Need not match any file name.
+		Name string `json:"Name"`
+
+		// ServerVersion From the server mod's package.json. A mod with both halves reports both,
+		// because they are versioned separately and can drift.
+		ServerVersion *string `json:"ServerVersion,omitempty"`
+		Size          int64   `json:"Size"`
+	} `json:"Mods"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetModsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetModsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetModsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetModsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2390,6 +2677,28 @@ func (c *ClientWithResponses) GetHashesWithResponse(ctx context.Context, params 
 	return ParseGetHashesResponse(rsp)
 }
 
+// GetModsWithResponse The mods this server serves
+//
+// What is installed, grouped into mods, with the versions the game itself would read. Anonymous
+// like the rest of this contract: it says what a client would receive anyway, only arranged so a
+// person can read it.
+//
+// Grouping is not always knowledge. NarcoNet knows exactly what it installed itself; for
+// everything else it reads what assemblies declare and falls back to the folders files sit in.
+// Every mod says which of those it came from, so a list that mixes the two cannot be mistaken
+// for one that does not.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /narconet/mods (the `GetMods` operationId).
+func (c *ClientWithResponses) GetModsWithResponse(ctx context.Context, params *GetModsParams, reqEditors ...RequestEditorFn) (*GetModsResponse, error) {
+	rsp, err := c.GetMods(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetModsResponse(rsp)
+}
+
 // GetOpenApiDocumentWithResponse This document
 //
 // The contract as the running server understands it, with info.version set to the installed
@@ -2646,6 +2955,76 @@ func ParseGetHashesResponse(rsp *http.Response) (*GetHashesResponse, error) {
 	switch {
 	case rsp.StatusCode == 200:
 		var headers GetHashesResponse200Headers
+		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetProfileApplied = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetModsResponse parses an HTTP response from a GetModsWithResponse call
+func ParseGetModsResponse(rsp *http.Response) (*GetModsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetModsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Mods []struct {
+				// Attribution 'recorded' — NarcoNet installed all of it and wrote down what it was.
+				// 'inferred' — worked out from assemblies and folders, and may be wrong.
+				// 'partial' — installed here, then added to by hand.
+				Attribution GetMods200JSONResponseBodyModsAttribution `json:"Attribution"`
+
+				// ClientVersion From the assembly's BepInPlugin attribute, which is what the game reads.
+				ClientVersion *string `json:"ClientVersion,omitempty"`
+				Files         []struct {
+					// Path Game-root-relative, forward slashes.
+					Path string `json:"Path"`
+					Size int64  `json:"Size"`
+				} `json:"Files"`
+
+				// Id Stable and unique; what a client routes to for the detail view.
+				Id string `json:"Id"`
+
+				// Kind Which side loads it, and so what a change to it needs restarting.
+				// 'unattributed' is the catch-all for files belonging to no mod.
+				Kind GetMods200JSONResponseBodyModsKind `json:"Kind"`
+
+				// Name What the mod calls itself — a plugin's declared name, a package's name, or
+				// failing both the folder it occupies. Need not match any file name.
+				Name string `json:"Name"`
+
+				// ServerVersion From the server mod's package.json. A mod with both halves reports both,
+				// because they are versioned separately and can drift.
+				ServerVersion *string `json:"ServerVersion,omitempty"`
+				Size          int64   `json:"Size"`
+			} `json:"Mods"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetModsResponse200Headers
 		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
