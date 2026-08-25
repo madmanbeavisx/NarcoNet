@@ -440,6 +440,7 @@ public class NarcoNetHttpListener(
             ["Name"] = staged.Name,
             ["Bytes"] = staged.Bytes,
             ["RestartRequired"] = staged.Plan.RestartRequired,
+            ["GameRunning"] = GameHoldsWhatThisWrites(staged.Plan.Roots),
             ["Roots"] = new JsonArray([.. staged.Plan.Roots.Select(root => JsonValue.Create(root))]),
             ["UnservedRoots"] = new JsonArray(
                 [.. UnservedRoots(staged.Plan.Roots).Select(root => JsonValue.Create(root))]),
@@ -493,6 +494,7 @@ public class NarcoNetHttpListener(
         {
             ["Id"] = staged.Id,
             ["RestartRequired"] = result.RestartRequired,
+            ["GameRunning"] = GameHoldsWhatThisWrites(staged.Plan.Roots),
             ["UnservedRoots"] = new JsonArray(
                 [.. UnservedRoots(staged.Plan.Roots).Select(root => JsonValue.Create(root))]),
             ["RenamedAside"] = new JsonArray(
@@ -558,6 +560,24 @@ public class NarcoNetHttpListener(
 
         return false;
     }
+
+    /// <summary>
+    ///     Whether the game is running on this machine and holds files this archive writes.
+    ///
+    ///     Both halves matter. A server mod is nothing to the game, so an admin mid-session gets no
+    ///     warning about one; a client mod is, and the running game keeps the old copy until they
+    ///     quit — which reads as the upload having done nothing.
+    ///
+    ///     Worth saying on Linux especially, where the writes all succeed and there is no lock error
+    ///     to hint at it.
+    /// </summary>
+    private bool GameHoldsWhatThisWrites(IReadOnlyList<string> roots) =>
+        roots.Any(root => !root.StartsWith(
+            ConfigService.ServerDirName + "/", StringComparison.OrdinalIgnoreCase))
+        && GameIsRunning();
+
+    /// <summary>Looking for the game, so a test can be run with and without one.</summary>
+    internal Func<bool> GameIsRunning { get; set; } = GameProcess.IsRunning;
 
     /// <summary>
     ///     Roots the archive writes into that no enabled sync path covers.

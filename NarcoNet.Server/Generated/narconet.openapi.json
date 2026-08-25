@@ -506,6 +506,7 @@
                     "Name",
                     "Bytes",
                     "RestartRequired",
+                    "GameRunning",
                     "Roots",
                     "UnservedRoots",
                     "Files"
@@ -527,6 +528,10 @@
                     "RestartRequired": {
                       "type": "boolean",
                       "description": "True when the archive writes a server mod. SPT has already loaded the ones it\nis running, so replacing them takes effect on the next server start.\n"
+                    },
+                    "GameRunning": {
+                      "type": "boolean",
+                      "description": "Tarkov is running on the server's own machine and this archive writes files it\nhas open. The install still works, but the running game keeps the old copies\nuntil it is restarted — which looks exactly like the upload having done\nnothing. False for a server mod, which the game does not hold, and false where\nthe server cannot see the host's processes at all.\n"
                     },
                     "Roots": {
                       "type": "array",
@@ -637,6 +642,7 @@
                     "Files",
                     "RenamedAside",
                     "RestartRequired",
+                    "GameRunning",
                     "UnservedRoots"
                   ],
                   "properties": {
@@ -673,6 +679,10 @@
                     "RestartRequired": {
                       "type": "boolean",
                       "description": "Whether anything installed only takes effect after SPT is restarted — server\nmods, and anything that had to be renamed aside.\n"
+                    },
+                    "GameRunning": {
+                      "type": "boolean",
+                      "description": "As on the plan, and repeated here because it can become true between the two.\nOn Windows this shows up as RenamedAside as well; on Linux every write succeeds\nquietly and this is the only sign that the running game still has the old code.\n"
                     },
                     "UnservedRoots": {
                       "type": "array",

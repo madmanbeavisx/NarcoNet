@@ -272,6 +272,58 @@ public class UploadApplyTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Client_Mod_Installed_While_The_Game_Is_Open_Says_So()
+    {
+        // The admin is usually a player hosting for friends, on the box they play on. Mid-session the
+        // running game keeps the old copy, which looks exactly like the upload having done nothing.
+        _listener.GameIsRunning = () => true;
+
+        (int _, JsonElement plan) =
+            await CallAsync(NarcoNetRoutes.UploadArchive, "?name=mod.zip",
+                Zip(("BepInEx/plugins/Mod/Mod.dll", "the new mod")));
+
+        Assert.True(plan.GetProperty("GameRunning").GetBoolean());
+
+        (int _, JsonElement report) = await CallAsync(
+            NarcoNetRoutes.ApplyUpload, $"?id={plan.GetProperty("Id").GetString()}", null);
+
+        // Repeated on the report: on Linux every write succeeds quietly and nothing else hints at it.
+        Assert.True(report.GetProperty("GameRunning").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_Server_Mod_Does_Not_Warn_About_The_Game()
+    {
+        // The game does not hold server mods, so warning about it would be noise.
+        _listener.GameIsRunning = () => true;
+
+        (int _, JsonElement plan) =
+            await CallAsync(NarcoNetRoutes.UploadArchive, "?name=mod.zip",
+                Zip(("SPT_Runtime/user/mods/SomeMod/package.json", "{}")));
+
+        Assert.False(plan.GetProperty("GameRunning").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Nothing_Is_Said_When_The_Game_Is_Not_Running()
+    {
+        _listener.GameIsRunning = () => false;
+
+        (int _, JsonElement plan) =
+            await CallAsync(NarcoNetRoutes.UploadArchive, "?name=mod.zip",
+                Zip(("BepInEx/plugins/Mod/Mod.dll", "the new mod")));
+
+        Assert.False(plan.GetProperty("GameRunning").GetBoolean());
+    }
+
+    [Fact]
+    public void Looking_For_The_Game_Never_Throws()
+    {
+        // A container cannot see the host's processes. Unknown reads as "no warning", never an error.
+        GameProcess.IsRunning();
+    }
+
+    [Fact]
     public void The_Sweep_Clears_Files_Renamed_Aside_On_A_Previous_Run()
     {
         // The other half of the rename: a file replaced while in use is cleared once nothing holds it.

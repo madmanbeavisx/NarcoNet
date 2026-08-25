@@ -377,7 +377,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [Id, Name, Bytes, RestartRequired, Roots, UnservedRoots, Files]
+                required: [Id, Name, Bytes, RestartRequired, GameRunning, Roots, UnservedRoots, Files]
                 properties:
                   Id:
                     type: string
@@ -394,6 +394,14 @@ paths:
                     description: |
                       True when the archive writes a server mod. SPT has already loaded the ones it
                       is running, so replacing them takes effect on the next server start.
+                  GameRunning:
+                    type: boolean
+                    description: |
+                      Tarkov is running on the server's own machine and this archive writes files it
+                      has open. The install still works, but the running game keeps the old copies
+                      until it is restarted — which looks exactly like the upload having done
+                      nothing. False for a server mod, which the game does not hold, and false where
+                      the server cannot see the host's processes at all.
                   Roots:
                     type: array
                     items:
@@ -474,7 +482,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [Id, Files, RenamedAside, RestartRequired, UnservedRoots]
+                required: [Id, Files, RenamedAside, RestartRequired, GameRunning, UnservedRoots]
                 properties:
                   Id:
                     type: string
@@ -503,6 +511,12 @@ paths:
                     description: |
                       Whether anything installed only takes effect after SPT is restarted — server
                       mods, and anything that had to be renamed aside.
+                  GameRunning:
+                    type: boolean
+                    description: |
+                      As on the plan, and repeated here because it can become true between the two.
+                      On Windows this shows up as RenamedAside as well; on Linux every write succeeds
+                      quietly and this is the only sign that the running game still has the old code.
                   UnservedRoots:
                     type: array
                     items:

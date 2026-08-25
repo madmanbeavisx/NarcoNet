@@ -1977,6 +1977,13 @@ type UploadArchiveResponse struct {
 			Size     int64 `json:"Size"`
 		} `json:"Files"`
 
+		// GameRunning Tarkov is running on the server's own machine and this archive writes files it
+		// has open. The install still works, but the running game keeps the old copies
+		// until it is restarted — which looks exactly like the upload having done
+		// nothing. False for a server mod, which the game does not hold, and false where
+		// the server cannot see the host's processes at all.
+		GameRunning bool `json:"GameRunning"`
+
 		// Id Names the staged archive in the steps that follow.
 		Id string `json:"Id"`
 
@@ -2011,6 +2018,13 @@ func (r UploadArchiveResponse) GetJSON202() *struct {
 		Replaces bool  `json:"Replaces"`
 		Size     int64 `json:"Size"`
 	} `json:"Files"`
+
+	// GameRunning Tarkov is running on the server's own machine and this archive writes files it
+	// has open. The install still works, but the running game keeps the old copies
+	// until it is restarted — which looks exactly like the upload having done
+	// nothing. False for a server mod, which the game does not hold, and false where
+	// the server cannot see the host's processes at all.
+	GameRunning bool `json:"GameRunning"`
 
 	// Id Names the staged archive in the steps that follow.
 	Id string `json:"Id"`
@@ -2074,7 +2088,12 @@ type ApplyUploadResponse struct {
 			// Replaced Whether something was already there.
 			Replaced bool `json:"Replaced"`
 		} `json:"Files"`
-		Id string `json:"Id"`
+
+		// GameRunning As on the plan, and repeated here because it can become true between the two.
+		// On Windows this shows up as RenamedAside as well; on Linux every write succeeds
+		// quietly and this is the only sign that the running game still has the old code.
+		GameRunning bool   `json:"GameRunning"`
+		Id          string `json:"Id"`
 
 		// RenamedAside Files that could not be replaced in place because a process had them open, and
 		// were renamed instead. The old copies are swept on a later start. Not an error:
@@ -2099,7 +2118,12 @@ func (r ApplyUploadResponse) GetJSON200() *struct {
 		// Replaced Whether something was already there.
 		Replaced bool `json:"Replaced"`
 	} `json:"Files"`
-	Id string `json:"Id"`
+
+	// GameRunning As on the plan, and repeated here because it can become true between the two.
+	// On Windows this shows up as RenamedAside as well; on Linux every write succeeds
+	// quietly and this is the only sign that the running game still has the old code.
+	GameRunning bool   `json:"GameRunning"`
+	Id          string `json:"Id"`
 
 	// RenamedAside Files that could not be replaced in place because a process had them open, and
 	// were renamed instead. The old copies are swept on a later start. Not an error:
@@ -2781,6 +2805,13 @@ func ParseUploadArchiveResponse(rsp *http.Response) (*UploadArchiveResponse, err
 				Size     int64 `json:"Size"`
 			} `json:"Files"`
 
+			// GameRunning Tarkov is running on the server's own machine and this archive writes files it
+			// has open. The install still works, but the running game keeps the old copies
+			// until it is restarted — which looks exactly like the upload having done
+			// nothing. False for a server mod, which the game does not hold, and false where
+			// the server cannot see the host's processes at all.
+			GameRunning bool `json:"GameRunning"`
+
 			// Id Names the staged archive in the steps that follow.
 			Id string `json:"Id"`
 
@@ -2850,7 +2881,12 @@ func ParseApplyUploadResponse(rsp *http.Response) (*ApplyUploadResponse, error) 
 				// Replaced Whether something was already there.
 				Replaced bool `json:"Replaced"`
 			} `json:"Files"`
-			Id string `json:"Id"`
+
+			// GameRunning As on the plan, and repeated here because it can become true between the two.
+			// On Windows this shows up as RenamedAside as well; on Linux every write succeeds
+			// quietly and this is the only sign that the running game still has the old code.
+			GameRunning bool   `json:"GameRunning"`
+			Id          string `json:"Id"`
 
 			// RenamedAside Files that could not be replaced in place because a process had them open, and
 			// were renamed instead. The old copies are swept on a later start. Not an error:
