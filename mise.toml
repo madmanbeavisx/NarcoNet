@@ -312,16 +312,22 @@ sources = ["styles/**/*.scss"]
 outputs = ["dist/app.css"]
 run = "sass styles/main.scss dist/app.css --style=expanded --no-source-map"
 
+# The window is the one thing here that cannot be a static binary: it links the system GTK and
+# WebKit through cgo. NarcoNetGo/mise.toml turns cgo off for everything else, so these two turn it
+# back on — without it the build fails deep inside wails with "undefined: pointer", which is the
+# cgo-generated type that only exists when cgo is on.
 [tasks."gui:build"]
 description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
 dir = "NarcoNetGo"
+env = { CGO_ENABLED = "1" }
 run = "go build -o bin/narconetgui ./cmd/narconetgui"
 
 [tasks."gui:build:windows"]
 description = "Cross-build the GUI for Windows (-H windowsgui hides the console)"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
 dir = "NarcoNetGo"
+env = { CGO_ENABLED = "1" }
 run = """
 GOOS=windows GOARCH=amd64 go build \
     -ldflags "-H windowsgui -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION:-0.0.0-dev}" \

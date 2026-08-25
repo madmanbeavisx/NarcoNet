@@ -17,6 +17,9 @@ import (
 var assets embed.FS
 
 func main() {
+	// Before anything loads the webview.
+	useBundledWebKit()
+
 	app := application.New(application.Options{
 		Name:        "NarcoNet",
 		Description: "Mods on this server, and a way to add to them",
