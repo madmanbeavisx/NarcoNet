@@ -86,7 +86,7 @@ fi
 # rather than in .golangci.yml, where a path exclusion applies after loading and so too late.
 [tasks.lint]
 description = "Lint the Go sources"
-run = "golangci-lint run ./cmd/narconetsync/... ./internal/..."
+run = "golangci-lint run ./cmd/narconetsync/... ./internal/... ./tools/..."
 
 [tasks.fmt]
 description = "Format the Go sources"

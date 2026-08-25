@@ -312,10 +312,12 @@ sources = ["styles/**/*.scss"]
 outputs = ["dist/app.css"]
 run = "sass styles/main.scss dist/app.css --style=expanded --no-source-map"
 
-# The window is the one thing here that cannot be a static binary: it links the system GTK and
-# WebKit through cgo. NarcoNetGo/mise.toml turns cgo off for everything else, so these two turn it
-# back on — without it the build fails deep inside wails with "undefined: pointer", which is the
-# cgo-generated type that only exists when cgo is on.
+# On Linux the window is the one thing here that cannot be a static binary: it links the system GTK
+# and WebKit through cgo. NarcoNetGo/mise.toml turns cgo off for everything else, so this turns it
+# back on — without it the build fails deep inside wails with "undefined: pointer", the cgo-generated
+# type that only exists when cgo is on.
+#
+# Windows needs none of it: there wails uses WebView2, which is not cgo.
 [tasks."gui:build"]
 description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
@@ -327,9 +329,52 @@ run = "go build -o bin/narconetgui ./cmd/narconetgui"
 description = "Cross-build the GUI for Windows (-H windowsgui hides the console)"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
 dir = "NarcoNetGo"
-env = { CGO_ENABLED = "1" }
 run = """
 GOOS=windows GOARCH=amd64 go build \
     -ldflags "-H windowsgui -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION:-0.0.0-dev}" \
     -o bin/NarcoNetGui.exe ./cmd/narconetgui
+"""
+
+# A wails app links the system GTK and WebKit, so there is no static Linux binary. linuxdeploy
+# bundles those libraries into the AppImage.
+#
+# wails packs an AppImage itself, but the webkit it puts in there is not relocatable: the helper
+# processes are spawned by an absolute path fixed at compile time, which does not exist on a machine
+# without webkit installed. -builddir keeps the AppDir so appimagefix can correct it, then
+# appimagetool packs the corrected one over the top.
+[tasks."gui:appimage"]
+description = "Package the Linux GUI as an AppImage that runs on any distribution"
+depends = ["gui:build"]
+dir = "NarcoNetGo/cmd/narconetgui"
+env = { CGO_ENABLED = "1" }
+run = """
+mkdir -p build
+
+# linuxdeploy resolves the desktop file's Icon= against a file of that name, so the two have to
+# agree. Copied from the repo's own icon rather than kept as a second copy in the tree.
+cp ../../../icon.png build/narconet.png
+
+go run $WAILS3 generate .desktop \
+  -name NarcoNet -exec narconetgui -icon narconet \
+  -comment "Mods on this server, and a way to add to them" -categories "Game;Utility;" \
+  -outputfile build/narconet.desktop
+
+cp ../../bin/narconetgui narconetgui
+
+go run $WAILS3 generate appimage \
+  -binary narconetgui -icon build/narconet.png -desktopfile build/narconet.desktop \
+  -builddir build/appimage -outputdir build
+
+go run ../../tools/appimagefix build/appimage/narconetgui-x86_64.AppDir
+
+if [ ! -x build/appimage/appimagetool ]; then
+  curl -fsSL -o build/appimage/appimagetool \
+    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+  chmod +x build/appimage/appimagetool
+fi
+
+ARCH=x86_64 build/appimage/appimagetool --appimage-extract-and-run \
+  build/appimage/narconetgui-x86_64.AppDir ../../bin/NarcoNet-x86_64.AppImage
+
+rm -f narconetgui
 """

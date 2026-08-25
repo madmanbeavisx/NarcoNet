@@ -45,8 +45,10 @@ go:build:
     - go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../openapi/narconet.yaml
     - git diff --exit-code -- internal/api
         || (echo "Generated Go bindings are stale — run 'mise run api:generate'" && exit 1)
-    - go vet ./...
-    - go test ./...
+    # The window is excluded: it is cgo against GTK and WebKit, which this image has no headers for.
+    # The gui:build job below has them and compiles it there.
+    - go vet ./cmd/narconetsync/... ./internal/... ./tools/...
+    - go test ./cmd/narconetsync/... ./internal/... ./tools/...
     - VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' ')
     - LDFLAGS="-s -w -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${CI_COMMIT_TAG#v}"
     - test -n "$CI_COMMIT_TAG" || LDFLAGS="-s -w -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION}"
@@ -71,7 +73,39 @@ go:lint:
     - cd NarcoNetGo
     - test -z "$(gofmt -l .)"
         || (gofmt -l . && echo "Go sources are not gofmt-clean — run 'mise run go:fmt'" && exit 1)
-    - golangci-lint run
+    # The window is excluded for the same reason as in go:build — this image has no gtk or webkit
+    # headers, and the linter typechecks the cgo inside wails itself.
+    - golangci-lint run ./cmd/narconetsync/... ./internal/... ./tools/...
+
+gui:build:
+  stage: build
+  image: golang:1.26
+  before_script: []
+  needs: []
+  script:
+    # wails is cgo, so a compiler and pkg-config come before the gtk and webkit headers. Without a
+    # compiler go builds with CGO_ENABLED=0 and the failure reads as undefined symbols inside wails.
+    #
+    # binutils, file and desktop-file-utils are linuxdeploy's. Its gtk plugin wants two more:
+    # dpkg-dev for dpkg-architecture, which it aborts without, and libgdk-pixbuf-2.0-0 for
+    # gdk-pixbuf-query-loaders, without which it only warns and ships an AppImage that cannot decode
+    # its own icons.
+    - apt-get update
+    - >
+      apt-get install -y --no-install-recommends
+      gcc libc6-dev pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+      binutils file desktop-file-utils dpkg-dev libgdk-pixbuf-2.0-0
+      curl ca-certificates git
+    - curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+    - eval "$(mise activate bash --shims)"
+    - mise install
+    # Windows first: it needs no cgo, so a failure there is the frontend and not the toolchain.
+    - mise run gui:build:windows
+    - mise run gui:appimage
+  artifacts:
+    paths:
+      - NarcoNetGo/bin/NarcoNetGui.exe
+      - NarcoNetGo/bin/NarcoNet-x86_64.AppImage
 
 test:
   stage: test
