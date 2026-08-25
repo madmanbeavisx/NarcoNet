@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using NarcoNet.Server.Services;
 
 namespace NarcoNet.Server.Utilities;
@@ -381,79 +379,32 @@ internal static class ModInventory
     /// <summary>
     ///     What a server mod says about itself.
     ///
-    ///     Its assembly, because SPT server mods have been .NET assemblies since 4.0 — a package.json
-    ///     is a 3.x thing and there is not one to read. Only the assemblies under the server root are
-    ///     asked, so a mixed mod's client half does not answer for its server half; the two are
-    ///     versioned separately and the whole point of reporting both is that they can disagree.
+    ///     Read the way SPT reads it: every top-level assembly in the folder is looked at, and the one
+    ///     declaring <c>IModMetadata</c> is the mod. Its declared name and version are what the server
+    ///     logs and what a mod page advertises.
     ///
-    ///     Which assembly is the mod matters as much as what it says: a folder holds the libraries the
-    ///     mod vendors as well, and the first one found is as likely to be YamlDotNet as the mod. Only
-    ///     an assembly that identifies itself as the mod answers, and if none does the mod goes
-    ///     unversioned rather than borrowing a dependency's version.
+    ///     Nothing else is consulted, because SPT consults nothing else. The assembly's own version
+    ///     is a different number that most project files never set — betterkeys declares 1.8.0 and
+    ///     builds as 0.0.1 — so falling back to it invents a version SPT would never report, and a
+    ///     wrong number is worse than none.
     /// </summary>
     private static (string? Name, VersionSource? Source) ReadServerMod(
         List<ModFileEntry> files, Func<string, string> toDisk)
     {
-        List<ModFileEntry> assemblies = [.. files.Where(entry => IsAssembly(entry) && IsServerMod(entry.Path))];
-
-        ModFileEntry? mod = assemblies.FirstOrDefault(file => PluginMetadata.DeclaresModMetadata(toDisk(file.Path)))
-                            // A mod whose metadata type is somewhere this cannot see it, so fall back to
-                            // the convention every one of them follows anyway.
-                            ?? assemblies.FirstOrDefault(file => NamesItsFolder(file.Path));
-
-        if (mod != null && PluginMetadata.ReadAssembly(toDisk(mod.Path)) is { } identity)
+        foreach (ModFileEntry file in files.Where(entry => IsAssembly(entry) && IsServerMod(entry.Path)))
         {
-            return (identity.Name, new VersionSource(identity.Version, mod.Path));
-        }
-
-        // A 3.x mod on a server that still carries one.
-        return ReadLegacyPackage(files, toDisk);
-    }
-
-    /// <summary>Whether a file is the one its folder is named after, give or take separators.</summary>
-    private static bool NamesItsFolder(string path)
-    {
-        string? folder = Path.GetDirectoryName(path);
-
-        return folder != null
-               && Simplify(Path.GetFileNameWithoutExtension(path)) == Simplify(LastSegment(folder.Replace('\\', '/')));
-    }
-
-    /// <summary>"NarcoNet.Server" and "NarcoNet-Server" are one name written two ways.</summary>
-    private static string Simplify(string name) =>
-        name.Replace(".", string.Empty).Replace("-", string.Empty).Replace("_", string.Empty).ToLowerInvariant();
-
-    /// <summary>The name and version a server mod used to state, before 4.0 made them assemblies.</summary>
-    private static (string? Name, VersionSource? Source) ReadLegacyPackage(
-        List<ModFileEntry> files, Func<string, string> toDisk)
-    {
-        ModFileEntry? package = files.FirstOrDefault(file =>
-            Path.GetFileName(file.Path).Equals("package.json", StringComparison.OrdinalIgnoreCase));
-
-        if (package == null)
-        {
-            return (null, null);
-        }
-
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(toDisk(package.Path)));
-            JsonElement root = document.RootElement;
-
-            string? version = root.TryGetProperty("version", out JsonElement stated) ? stated.GetString() : null;
+            if (ModMetadataReader.Read(toDisk(file.Path)) is not { } declared)
+            {
+                continue;
+            }
 
             return (
-                root.TryGetProperty("name", out JsonElement name) ? name.GetString() : null,
-                version == null ? null : new VersionSource(version, package.Path));
+                declared.Name,
+                declared.Version == null ? null : new VersionSource(declared.Version, file.Path));
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException
-                                     or InvalidOperationException)
-        {
-            // A mod with a malformed package.json is still a mod; it just cannot say what it is.
-            return (null, null);
-        }
-    }
 
+        return (null, null);
+    }
     /// <summary>
     ///     The directory that owns this file, or nothing when no rule claims it. A loose assembly
     ///     directly under plugins or patchers is its own mod — plenty ship as a single DLL.

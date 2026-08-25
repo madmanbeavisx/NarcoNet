@@ -621,8 +621,9 @@ paths:
                         ServerVersion:
                           type: [string, 'null']
                           description: |
-                            From the server mod's assembly, which is what SPT loads. A mod with both
-                            halves reports both, because they are versioned separately and can drift.
+                            What the mod declares through IModMetadata, which is what SPT loads and
+                            reports. A mod with both halves reports both, because they are versioned
+                            separately and can drift.
                         ServerVersionPath:
                           type: [string, 'null']
                           description: The file ServerVersion was read from, game-root-relative.

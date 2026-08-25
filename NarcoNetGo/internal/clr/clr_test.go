@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/clr"
@@ -51,74 +52,6 @@ func TestAnAssemblyThatIsNotAPluginHasNoIdentity(t *testing.T) {
 	}
 }
 
-func TestAssemblyReportsTheVersionItsAuthorSet(t *testing.T) {
-	identity, err := clr.Assembly(serverModFixture)
-	if err != nil {
-		t.Fatalf("reading the fixture: %v", err)
-	}
-
-	if identity == nil {
-		t.Fatal("the fixture carries assembly attributes and nothing was found")
-	}
-
-	if identity.Name != "Sample Server Mod" {
-		t.Errorf("name = %q, want Sample Server Mod", identity.Name)
-	}
-
-	// The fixture's informational version is "2.3.1+9f2c1ab7deadbeef", its file version 2.3.1.0, and
-	// its AssemblyVersion an untouched 1.0.0.0. Only one of those is the answer.
-	if identity.Version != "2.3.1" {
-		t.Errorf("version = %q, want 2.3.1", identity.Version)
-	}
-}
-
-func TestTheCommitAnAssemblyWasBuiltFromIsNotPartOfItsVersion(t *testing.T) {
-	identity, err := clr.Assembly(serverModFixture)
-	if err != nil || identity == nil {
-		t.Fatalf("reading the fixture: %v", err)
-	}
-
-	for _, at := range identity.Version {
-		if at == '+' {
-			t.Fatalf("version %q still carries its build metadata", identity.Version)
-		}
-	}
-}
-
-func TestAPluginAlsoAnswersAsAnAssembly(t *testing.T) {
-	// Nothing stops a mod shipping one assembly, and the two readers must not disagree about which
-	// files they can read.
-	identity, err := clr.Assembly(pluginFixture)
-	if err != nil {
-		t.Fatalf("reading the fixture: %v", err)
-	}
-
-	if identity == nil || identity.Version != "1.4.0" {
-		t.Fatalf("assembly version = %+v, want 1.4.0", identity)
-	}
-}
-
-func TestServerModsAreToldFromTheLibrariesTheyShip(t *testing.T) {
-	declares, err := clr.DeclaresModMetadata(serverModFixture)
-	if err != nil {
-		t.Fatalf("reading the fixture: %v", err)
-	}
-
-	if !declares {
-		t.Error("the fixture implements IModMetadata and was not recognised")
-	}
-
-	// A plugin stands in for the YamlDotNets of the world: real metadata, no claim to being a mod.
-	declares, err = clr.DeclaresModMetadata(pluginFixture)
-	if err != nil {
-		t.Fatalf("reading the fixture: %v", err)
-	}
-
-	if declares {
-		t.Error("a library a mod ships beside itself must not answer for the mod")
-	}
-}
-
 func TestSomethingThatIsNotAnAssemblyIsRefusedRatherThanGuessedAt(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "native.dll")
 	if err := os.WriteFile(path, []byte{0x4D, 0x5A, 0x01, 0x02, 0x03, 0x04}, 0o600); err != nil {
@@ -155,8 +88,7 @@ func TestATruncatedAssemblyDoesNotPanic(t *testing.T) {
 		}
 
 		_, _ = clr.Plugin(path)
-		_, _ = clr.Assembly(path)
-		_, _ = clr.DeclaresModMetadata(path)
+		_, _ = clr.ModMetadata(path)
 	}
 }
 
@@ -179,6 +111,73 @@ func TestCorruptedMetadataDoesNotPanic(t *testing.T) {
 		}
 
 		_, _ = clr.Plugin(path)
-		_, _ = clr.Assembly(path)
+		_, _ = clr.ModMetadata(path)
+	}
+}
+
+func TestAServerModReportsWhatItDeclaresRatherThanWhatItWasBuiltAs(t *testing.T) {
+	// The fixture declares 2.3.1 and its assembly says 0.0.1, as most real mods' do — betterkeys
+	// declares 1.8.0 and builds as 0.0.1. Reading the easy number is wrong on nearly every mod.
+	declared, err := clr.ModMetadata(serverModFixture)
+	if err != nil {
+		t.Fatalf("reading the fixture: %v", err)
+	}
+
+	if declared == nil {
+		t.Fatal("the fixture declares IModMetadata and nothing was found")
+	}
+
+	if declared.Version != "2.3.1" {
+		t.Errorf("version = %q, want 2.3.1", declared.Version)
+	}
+
+	if declared.Name != "Sample Server Mod" {
+		t.Errorf("name = %q, want Sample Server Mod", declared.Name)
+	}
+
+	if declared.GUID != "sample.server.mod" {
+		t.Errorf("guid = %q", declared.GUID)
+	}
+}
+
+func TestTheVersionIsTheOneBuiltAsASemanticVersion(t *testing.T) {
+	// SptVersion is a Range built from a literal the same way, in the same constructor. Taking the
+	// wrong one reports the SPT version a mod targets as the mod's own.
+	declared, err := clr.ModMetadata(serverModFixture)
+	if err != nil || declared == nil {
+		t.Fatalf("reading the fixture: %v", err)
+	}
+
+	if strings.Contains(declared.Version, "~") {
+		t.Errorf("version = %q, which is the SPT range", declared.Version)
+	}
+}
+
+func TestAnAssemblyDeclaringNoMetadataSaysNothing(t *testing.T) {
+	// A client plugin, and a library a mod ships beside itself, are both this.
+	declared, err := clr.ModMetadata(pluginFixture)
+	if err != nil {
+		t.Fatalf("reading the fixture: %v", err)
+	}
+
+	if declared != nil {
+		t.Errorf("got %+v, want nothing", declared)
+	}
+}
+
+func TestTheTwoReadersAgreeOnWhichFileTheyCanRead(t *testing.T) {
+	// Each side is asked the way the thing that loads it asks, so exactly one of them answers.
+	plugin, _ := clr.Plugin(pluginFixture)
+	declared, _ := clr.ModMetadata(pluginFixture)
+
+	if plugin == nil || declared != nil {
+		t.Errorf("a client plugin should answer as a plugin only")
+	}
+
+	plugin, _ = clr.Plugin(serverModFixture)
+	declared, _ = clr.ModMetadata(serverModFixture)
+
+	if plugin != nil || declared == nil {
+		t.Errorf("a server mod should answer as a mod only")
 	}
 }

@@ -831,7 +831,7 @@
                               "string",
                               "null"
                             ],
-                            "description": "From the server mod's assembly, which is what SPT loads. A mod with both\nhalves reports both, because they are versioned separately and can drift.\n"
+                            "description": "What the mod declares through IModMetadata, which is what SPT loads and\nreports. A mod with both halves reports both, because they are versioned\nseparately and can drift.\n"
                           },
                           "ServerVersionPath": {
                             "type": [

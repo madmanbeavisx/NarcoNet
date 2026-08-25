@@ -68,7 +68,7 @@ suite =
                     { "Id": "abc", "Name": "mod.zip", "Bytes": 2048
                     , "RestartRequired": true, "GameRunning": false
                     , "Roots": ["SPT_Runtime/user/mods"], "UnservedRoots": []
-                    , "Files": [ { "Path": "SPT_Runtime/user/mods/M/package.json"
+                    , "Files": [ { "Path": "SPT_Runtime/user/mods/M/M.dll"
                                  , "Size": 12, "Replaces": true } ] }
                     """
                         |> Result.map (\p -> ( p.id, p.restartRequired, List.length p.files ))

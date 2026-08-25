@@ -57,7 +57,7 @@ public class ArchiveInspectionTests
     {
         ArchivePlan plan = Accept(
             File("BepInEx/plugins/Mixed/Mixed.dll"),
-            File("SPT_Runtime/user/mods/Mixed/package.json"),
+            File("SPT_Runtime/user/mods/Mixed/Mixed.dll"),
             File("EscapeFromTarkov_Data/Managed/Some.dll"));
 
         Assert.Equal(3, plan.Roots.Count);

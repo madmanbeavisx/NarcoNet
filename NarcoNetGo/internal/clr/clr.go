@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 )
 
 // ErrNotManaged is returned for a file with no .NET metadata: a native DLL, or not a PE at all.
@@ -33,17 +32,18 @@ type Identity struct {
 	Version string
 }
 
-// AssemblyIdentity is what an assembly's own attributes say, for the mods that declare no plugin
-// attribute. Server mods are these.
-type AssemblyIdentity struct {
-	Name    string
-	Version string
-}
-
 // image is a parsed metadata section: the heaps, and where each table's rows start.
 type image struct {
 	strings []byte
 	blobs   []byte
+
+	// userStrings is the #US heap, where the literals a method loads with ldstr live.
+	userStrings []byte
+
+	// raw is the whole file, and sections maps a virtual address into it. A method body is found
+	// by its RVA, which is not a file offset and differs per section.
+	raw      []byte
+	sections []sectionRange
 
 	// rows is the row count per table, and starts the file offset of its first row.
 	rows   [tableCount]uint32
@@ -93,7 +93,39 @@ func open(path string) (*image, error) {
 		return nil, err
 	}
 
-	return parse(metadata)
+	img, err := parse(metadata)
+	if err != nil {
+		return nil, err
+	}
+
+	img.raw = raw
+	for _, section := range file.Sections {
+		img.sections = append(img.sections, sectionRange{
+			virtual: section.VirtualAddress,
+			size:    section.VirtualSize,
+			offset:  section.Offset,
+		})
+	}
+
+	return img, nil
+}
+
+// sectionRange maps one section's virtual addresses onto its bytes in the file.
+type sectionRange struct {
+	virtual uint32
+	size    uint32
+	offset  uint32
+}
+
+// atRVA is where a virtual address lands in the file, or -1.
+func (i *image) atRVA(rva uint32) int64 {
+	for _, section := range i.sections {
+		if rva >= section.virtual && rva < section.virtual+section.size {
+			return int64(section.offset + (rva - section.virtual))
+		}
+	}
+
+	return -1
 }
 
 // clrDirectory finds the CLI header's data directory entry, which is the fifteenth.
@@ -187,7 +219,14 @@ func parse(metadata []byte) (*image, error) {
 		}
 	}
 
-	return directory(tables, streams["#Strings"], streams["#Blob"])
+	img, err := directory(tables, streams["#Strings"], streams["#Blob"])
+	if err != nil {
+		return nil, err
+	}
+
+	img.userStrings = streams["#US"]
+
+	return img, nil
 }
 
 // streamName reads a null-terminated name padded to a four-byte boundary.
@@ -620,112 +659,5 @@ func Plugin(path string) (*Identity, error) {
 	return found, nil
 }
 
-// Assembly reads what an assembly's own attributes say about it.
-//
-// For server mods, which carry no attribute of their own — what is left is what the compiler wrote
-// down from the project file, and every mod built by the normal route has it.
-func Assembly(path string) (*AssemblyIdentity, error) {
-	img, err := open(path)
-	if err != nil {
-		return nil, err
-	}
-
-	// Assembly-level attributes are the ones whose parent is row 1 of the Assembly table.
-	const assemblyParent = tableAssembly
-
-	values := map[string]string{}
-
-	img.attributes(func(name string, value []byte, parent uint32) bool {
-		table, number := decode(hasCustomAttribute, parent)
-		if table != assemblyParent || number != 1 {
-			return true
-		}
-
-		if _, seen := values[name]; seen {
-			return true
-		}
-
-		if len(value) < 2 || binary.LittleEndian.Uint16(value) != blobProlog {
-			return true
-		}
-
-		if text, _, ok := serString(value[2:]); ok && text != "" {
-			values[name] = text
-		}
-
-		return true
-	})
-
-	// The informational version is the one an author writes and a player quotes; the file version is
-	// the same number padded to four parts. The assembly version is the last resort, being the one
-	// most often left at a default.
-	version := first(values, "AssemblyInformationalVersionAttribute", "AssemblyFileVersionAttribute")
-	name := first(values, "AssemblyProductAttribute", "AssemblyTitleAttribute")
-
-	if row, ok := img.row(tableAssembly, 1); ok {
-		if version == "" {
-			version = fmt.Sprintf("%d.%d.%d.%d",
-				img.cellAt(tableAssembly, row, 1), img.cellAt(tableAssembly, row, 2),
-				img.cellAt(tableAssembly, row, 3), img.cellAt(tableAssembly, row, 4))
-		}
-
-		if name == "" {
-			name = img.text(img.cellAt(tableAssembly, row, 7))
-		}
-	}
-
-	if version == "" && name == "" {
-		return nil, nil
-	}
-
-	return &AssemblyIdentity{Name: name, Version: release(version)}, nil
-}
-
-// DeclaresModMetadata reports whether an assembly is a server mod rather than something a server mod
-// ships beside itself.
-//
-// A mod folder holds the mod and every library it vendors as top-level DLLs, and nothing in the
-// layout separates the two. SPT tells them apart by the type implementing IModMetadata, and so does
-// this — the values on that type are set in a constructor and cannot be read this way, but which
-// assembly declares it can.
-func DeclaresModMetadata(path string) (bool, error) {
-	img, err := open(path)
-	if err != nil {
-		return false, err
-	}
-
-	for number := uint32(1); number <= img.rows[tableInterfaceImpl]; number++ {
-		row, ok := img.row(tableInterfaceImpl, number)
-		if !ok {
-			break
-		}
-
-		table, index := decode(typeDefOrRef, img.cellAt(tableInterfaceImpl, row, 1))
-		if img.typeName(table, index) == "IModMetadata" {
-			return true, nil
-		}
-	}
-
-	return false, nil
-}
-
-// first is the first of these attributes that carries anything.
-func first(values map[string]string, names ...string) string {
-	for _, name := range names {
-		if value, ok := values[name]; ok && strings.TrimSpace(value) != "" {
-			return value
-		}
-	}
-
-	return ""
-}
-
 // release drops the build metadata a semantic version carries after a plus. "1.0.4+f27d58af…" is
 // one version, not two, and the commit it came from makes every build look different.
-func release(version string) string {
-	if plus := strings.IndexByte(version, '+'); plus >= 0 {
-		return version[:plus]
-	}
-
-	return version
-}

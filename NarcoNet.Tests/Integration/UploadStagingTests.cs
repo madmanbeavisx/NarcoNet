@@ -263,7 +263,7 @@ public class UploadStagingTests : IDisposable
         (NarcoNetHttpListener listener, string key) = Build();
 
         (int _, string body, BodySizeFeature _) = await PostAsync(
-            listener, key, "servermod.zip", Zip("SPT_Runtime/user/mods/SomeMod/package.json"));
+            listener, key, "servermod.zip", Zip("SPT_Runtime/user/mods/SomeMod/SomeMod.dll"));
 
         JsonElement plan = JsonDocument.Parse(body).RootElement;
 
@@ -274,7 +274,7 @@ public class UploadStagingTests : IDisposable
         Assert.Equal(1, plan.GetProperty("UnservedRoots").GetArrayLength());
 
         JsonElement file = plan.GetProperty("Files")[0];
-        Assert.Equal("SPT_Runtime/user/mods/SomeMod/package.json", file.GetProperty("Path").GetString());
+        Assert.Equal("SPT_Runtime/user/mods/SomeMod/SomeMod.dll", file.GetProperty("Path").GetString());
         Assert.False(file.GetProperty("Replaces").GetBoolean());
     }
 

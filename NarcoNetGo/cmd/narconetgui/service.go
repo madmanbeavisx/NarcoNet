@@ -278,16 +278,17 @@ func (s *NarcoNetService) Versions(paths []string) (LocalVersions, error) {
 // declaredVersion is what one file says its version is, or "" for one that is missing, unreadable,
 // or says nothing.
 //
-// The plugin attribute first: a client plugin's [BepInPlugin] version is what the game reads and
-// what a player quotes, and it can differ from the assembly's. A server mod has no such attribute,
-// so it falls through to what the compiler wrote down.
+// Each side asked the way the thing that loads it asks. A client plugin's version is the one in its
+// [BepInPlugin], which is what BepInEx reads; a server mod's is the one in its IModMetadata, which is
+// what SPT reads. Neither falls back to the assembly's own version, because that is a third number
+// that agrees with neither and that most project files never set.
 func declaredVersion(path string) string {
 	if plugin, err := clr.Plugin(path); err == nil && plugin != nil {
 		return plugin.Version
 	}
 
-	if assembly, err := clr.Assembly(path); err == nil && assembly != nil {
-		return assembly.Version
+	if declared, err := clr.ModMetadata(path); err == nil && declared != nil {
+		return declared.Version
 	}
 
 	return ""

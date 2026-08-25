@@ -47,14 +47,18 @@ public class ModsEndpointTests : IDisposable
         return relative;
     }
 
-    private string CopyPlugin(string relative)
+    private string CopyPlugin(string relative) => CopyFixture("sample-plugin.dll", relative);
+
+    private string CopyServerMod(string relative) => CopyFixture("sample-server-mod.dll", relative);
+
+    private string CopyFixture(string name, string relative)
     {
         string directory = AppContext.BaseDirectory;
         string? fixture = null;
 
         for (int up = 0; up < 8 && directory.Length > 0 && fixture == null; up++)
         {
-            string candidate = Path.Combine(directory, "testdata", "sample-plugin.dll");
+            string candidate = Path.Combine(directory, "testdata", name);
             fixture = File.Exists(candidate) ? candidate : null;
             directory = Path.GetDirectoryName(directory) ?? string.Empty;
         }
@@ -112,19 +116,20 @@ public class ModsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task A_Server_Mod_Is_Listed_From_Its_Package()
+    public async Task A_Server_Mod_Is_Listed_From_What_It_Declares()
     {
-        Write("SPT_Runtime/user/mods/realism/package.json", """{"name":"SPT-Realism","version":"4.0.2"}""");
+        // What SPT loads and reports: the IModMetadata the mod declares.
+        CopyServerMod("SPT_Runtime/user/mods/sample/sample.dll");
 
         JsonElement mods = await ModsAsync(Build("SPT_Runtime/user/mods"));
 
-        JsonElement mod = Named(mods, "SPT-Realism");
-        Assert.Equal("4.0.2", mod.GetProperty("ServerVersion").GetString());
+        JsonElement mod = Named(mods, "Sample Server Mod");
+        Assert.Equal("2.3.1", mod.GetProperty("ServerVersion").GetString());
         Assert.Equal("server", mod.GetProperty("Kind").GetString());
         Assert.True(mod.GetProperty("ClientVersion").ValueKind == JsonValueKind.Null);
 
         Assert.Equal(
-            "SPT_Runtime/user/mods/realism/package.json",
+            "SPT_Runtime/user/mods/sample/sample.dll",
             mod.GetProperty("ServerVersionPath").GetString());
 
         // Nothing to point at on the side that states nothing.

@@ -31,7 +31,7 @@ public class FileWatcherDiagnosticsTests : IDisposable
         _watcher = new FileWatcherService(NullLogger<FileWatcherService>.Instance, _syncService, paths);
 
         Directory.CreateDirectory(Path.Combine(ModsDir, "SomeMod"));
-        File.WriteAllText(Path.Combine(ModsDir, "SomeMod", "package.json"), "{}");
+        File.WriteAllText(Path.Combine(ModsDir, "SomeMod", "SomeMod.dll"), "{}");
 
         // The mod folder exists before the server starts — SPT loaded the mod out of it. Only the
         // data folder inside it is NarcoNet's to create.

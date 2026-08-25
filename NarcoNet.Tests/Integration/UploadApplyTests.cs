@@ -163,7 +163,7 @@ public class UploadApplyTests : IDisposable
     [Fact]
     public async Task A_Server_Mod_Reports_That_A_Restart_Is_Needed()
     {
-        string id = await StageAsync(("SPT_Runtime/user/mods/SomeMod/package.json", "{}"));
+        string id = await StageAsync(("SPT_Runtime/user/mods/SomeMod/SomeMod.dll", "{}"));
 
         (int _, JsonElement report) = await CallAsync(NarcoNetRoutes.ApplyUpload, $"?id={id}", null);
 
@@ -272,7 +272,7 @@ public class UploadApplyTests : IDisposable
 
         (int _, JsonElement plan) =
             await CallAsync(NarcoNetRoutes.UploadArchive, "?name=mod.zip",
-                Zip(("SPT_Runtime/user/mods/SomeMod/package.json", "{}")));
+                Zip(("SPT_Runtime/user/mods/SomeMod/SomeMod.dll", "{}")));
 
         Assert.False(plan.GetProperty("GameRunning").GetBoolean());
     }

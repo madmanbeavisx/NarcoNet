@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 using NarcoNet.Server.Utilities;
 
 namespace NarcoNet.Tests.Services;
@@ -32,9 +30,6 @@ public class ModInventoryTests : IDisposable
 
         return new ModFileEntry(path, content.Length);
     }
-
-    private ModFileEntry Package(string path, string name, string version) =>
-        Real(path, JsonSerializer.Serialize(new { name, version }));
 
     /// <summary>The committed plugin, copied wherever a test needs a real assembly to read.</summary>
     private ModFileEntry Plugin(string path) => Copy(Fixture("sample-plugin.dll"), path);
@@ -120,10 +115,10 @@ public class ModInventoryTests : IDisposable
     }
 
     [Fact]
-    public void A_Server_Mod_Takes_Its_Name_And_Version_From_Its_Assembly()
+    public void A_Server_Mod_Takes_Its_Name_And_Version_From_What_It_Declares()
     {
-        // Which is all there is to read: server mods have been .NET assemblies since SPT 4.0, so a
-        // folder holding one and nothing else is the ordinary case, not a degraded one.
+        // From IModMetadata, which is what SPT loads and reports. The fixture's assembly says 0.0.1,
+        // as most real mods' do, so a reader taking that number fails here.
         InstalledMod mod = Assert.Single(Build(
         [
             ServerMod("SPT_Runtime/user/mods/some-folder/some-folder.dll"),
@@ -133,6 +128,7 @@ public class ModInventoryTests : IDisposable
         Assert.Equal("Sample Server Mod", mod.Name);
         Assert.Equal("2.3.1", mod.Version);
         Assert.Equal("2.3.1", mod.ServerVersion);
+        Assert.NotEqual("0.0.1", mod.ServerVersion);
         Assert.Equal(ModKind.Server, mod.Kind);
     }
 
@@ -163,19 +159,6 @@ public class ModInventoryTests : IDisposable
     }
 
     [Fact]
-    public void An_Assembly_Named_After_Its_Folder_Answers_When_Nothing_Declares_Itself()
-    {
-        // The convention every mod follows, for the ones this cannot read a metadata type out of.
-        InstalledMod mod = Assert.Single(Build(
-        [
-            Plugin("SPT_Runtime/user/mods/flir.enemymarkers/flir.enemymarkers.dll"),
-            Plugin("SPT_Runtime/user/mods/flir.enemymarkers/Vendored.dll"),
-        ]));
-
-        Assert.Equal("1.4.0", mod.Version);
-    }
-
-    [Fact]
     public void A_Server_Mod_That_Is_Only_Data_Has_No_Version()
     {
         // Config-only packs exist and there is nothing in them to ask.
@@ -188,8 +171,8 @@ public class ModInventoryTests : IDisposable
     [Fact]
     public void The_Two_Halves_Of_A_Mixed_Mod_Are_Versioned_Apart()
     {
-        // DynamicMaps ships a 1.2.1 plugin against a 1.0.4 server mod. Reporting one number for both
-        // would have to pick, and either pick is wrong somewhere.
+        // Halves genuinely can drift — a client updated and a server half that was not — so each is
+        // read from its own side rather than one number being reported for both.
         InstalledMod mod = Assert.Single(Build(
         [
             Plugin("BepInEx/plugins/some-folder/DynamicMaps.dll"),
@@ -209,7 +192,7 @@ public class ModInventoryTests : IDisposable
         InstalledMod mod = Assert.Single(Build(
         [
             Plugin("BepInEx/plugins/Fika/Fika.Core.dll"),
-            Package("SPT_Runtime/user/mods/Fika/package.json", "fika-server", "1.1.7"),
+            ServerMod("SPT_Runtime/user/mods/Fika/Fika.dll"),
         ]));
 
         Assert.Equal(ModKind.Mixed, mod.Kind);
@@ -227,36 +210,13 @@ public class ModInventoryTests : IDisposable
     }
 
     [Fact]
-    public void A_Server_Mod_Takes_Its_Name_And_Version_From_Its_Package()
-    {
-        InstalledMod mod = Assert.Single(Build(
-        [
-            Package("SPT_Runtime/user/mods/some-folder/package.json", "SPT-Realism", "4.0.2"),
-            Listed("SPT_Runtime/user/mods/some-folder/src/mod.js"),
-        ]));
-
-        Assert.Equal("SPT-Realism", mod.Name);
-        Assert.Equal("4.0.2", mod.Version);
-        Assert.Equal(ModKind.Server, mod.Kind);
-    }
-
-    [Fact]
-    public void A_Server_Mod_With_A_Broken_Package_Is_Still_A_Mod()
-    {
-        InstalledMod mod = Assert.Single(Build([Real("SPT_Runtime/user/mods/Broken/package.json", "{ not json")]));
-
-        Assert.Equal("Broken", mod.Name);
-        Assert.Null(mod.Version);
-    }
-
-    [Fact]
     public void The_Same_Folder_Name_In_Both_Roots_Is_One_Mixed_Mod()
     {
         // The one cross-root link that is convention rather than guesswork.
         InstalledMod mod = Assert.Single(Build(
         [
             Plugin("BepInEx/plugins/Fika/Fika.Core.dll"),
-            Package("SPT_Runtime/user/mods/Fika/package.json", "fika-server", "1.1.7"),
+            ServerMod("SPT_Runtime/user/mods/Fika/Fika.dll"),
         ]));
 
         Assert.Equal(ModKind.Mixed, mod.Kind);
@@ -264,7 +224,7 @@ public class ModInventoryTests : IDisposable
 
         // Both halves, each from its own source. They are versioned independently.
         Assert.Equal("1.4.0", mod.ClientVersion);
-        Assert.Equal("1.1.7", mod.ServerVersion);
+        Assert.Equal("2.3.1", mod.ServerVersion);
 
         // And the plugin's leads, because that is the one players quote at each other.
         Assert.Equal("1.4.0", mod.Version);
@@ -278,12 +238,12 @@ public class ModInventoryTests : IDisposable
         InstalledMod mod = Assert.Single(Build(
         [
             Plugin("BepInEx/plugins/Fika/Fika.Core.dll"),
-            Package("SPT_Runtime/user/mods/Fika/package.json", "fika-server", "1.1.6"),
+            ServerMod("SPT_Runtime/user/mods/Fika/Fika.dll"),
         ]));
 
         Assert.NotEqual(mod.ClientVersion, mod.ServerVersion);
         Assert.Equal("1.4.0", mod.ClientVersion);
-        Assert.Equal("1.1.6", mod.ServerVersion);
+        Assert.Equal("2.3.1", mod.ServerVersion);
     }
 
     [Fact]
@@ -299,10 +259,10 @@ public class ModInventoryTests : IDisposable
     public void A_Server_Mod_Has_No_Client_Version_To_Report()
     {
         InstalledMod mod = Assert.Single(Build(
-            [Package("SPT_Runtime/user/mods/Solo/package.json", "Solo", "2.0.0")]));
+            [ServerMod("SPT_Runtime/user/mods/Solo/Solo.dll")]));
 
         Assert.Null(mod.ClientVersion);
-        Assert.Equal("2.0.0", mod.ServerVersion);
+        Assert.Equal("2.3.1", mod.ServerVersion);
     }
 
     [Fact]
@@ -311,15 +271,15 @@ public class ModInventoryTests : IDisposable
         InstalledMod mod = Assert.Single(Build(
         [
             Real("BepInEx/plugins/Fika/Fika.Core.dll", "not an assembly"),
-            Package("SPT_Runtime/user/mods/Fika/package.json", "fika-server", "1.1.7"),
+            ServerMod("SPT_Runtime/user/mods/Fika/Fika.dll"),
         ]));
 
         Assert.Equal(ModKind.Mixed, mod.Kind);
 
         // Nothing to read from the client half, so the server's is what there is.
         Assert.Null(mod.ClientVersion);
-        Assert.Equal("1.1.7", mod.ServerVersion);
-        Assert.Equal("1.1.7", mod.Version);
+        Assert.Equal("2.3.1", mod.ServerVersion);
+        Assert.Equal("2.3.1", mod.Version);
     }
 
     [Fact]
@@ -329,7 +289,7 @@ public class ModInventoryTests : IDisposable
         IReadOnlyList<InstalledMod> mods = Build(
         [
             Real("BepInEx/plugins/ClientThing/ClientThing.dll", "x"),
-            Package("SPT_Runtime/user/mods/ServerThing/package.json", "ServerThing", "1.0.0"),
+            ServerMod("SPT_Runtime/user/mods/ServerThing/ServerThing.dll"),
         ]);
 
         Assert.Equal(2, mods.Count);

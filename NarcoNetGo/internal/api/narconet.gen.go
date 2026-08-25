@@ -2032,8 +2032,9 @@ type GetModsResponse struct {
 			// failing both the folder it occupies. Need not match any file name.
 			Name string `json:"Name"`
 
-			// ServerVersion From the server mod's assembly, which is what SPT loads. A mod with both
-			// halves reports both, because they are versioned separately and can drift.
+			// ServerVersion What the mod declares through IModMetadata, which is what SPT loads and
+			// reports. A mod with both halves reports both, because they are versioned
+			// separately and can drift.
 			ServerVersion *string `json:"ServerVersion,omitempty"`
 
 			// ServerVersionPath The file ServerVersion was read from, game-root-relative.
@@ -2077,8 +2078,9 @@ func (r GetModsResponse) GetJSON200() *struct {
 		// failing both the folder it occupies. Need not match any file name.
 		Name string `json:"Name"`
 
-		// ServerVersion From the server mod's assembly, which is what SPT loads. A mod with both
-		// halves reports both, because they are versioned separately and can drift.
+		// ServerVersion What the mod declares through IModMetadata, which is what SPT loads and
+		// reports. A mod with both halves reports both, because they are versioned
+		// separately and can drift.
 		ServerVersion *string `json:"ServerVersion,omitempty"`
 
 		// ServerVersionPath The file ServerVersion was read from, game-root-relative.
@@ -3030,8 +3032,9 @@ func ParseGetModsResponse(rsp *http.Response) (*GetModsResponse, error) {
 				// failing both the folder it occupies. Need not match any file name.
 				Name string `json:"Name"`
 
-				// ServerVersion From the server mod's assembly, which is what SPT loads. A mod with both
-				// halves reports both, because they are versioned separately and can drift.
+				// ServerVersion What the mod declares through IModMetadata, which is what SPT loads and
+				// reports. A mod with both halves reports both, because they are versioned
+				// separately and can drift.
 				ServerVersion *string `json:"ServerVersion,omitempty"`
 
 				// ServerVersionPath The file ServerVersion was read from, game-root-relative.
