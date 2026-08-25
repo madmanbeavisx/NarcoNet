@@ -5,6 +5,9 @@ dotnet = "10.0"
 elm = "0.19.2"
 node = "22"
 "npm:sass" = "1.102.0"
+# Pinned rather than latest: elm-test carries the Elm version it targets, and the one npm calls
+# latest-0.19.1 writes an elm.json claiming 0.19.1 and then refuses to compile against 0.19.2.
+"npm:elm-test" = "0.19.2-1"
 # For towncrier, which assembles CHANGELOG.md from the fragments in changes/.
 # Nothing in the mod build depends on Python.
 python = "3.12"
@@ -318,6 +321,12 @@ run = "sass styles/main.scss dist/app.css --style=expanded --no-source-map"
 # type that only exists when cgo is on.
 #
 # Windows needs none of it: there wails uses WebView2, which is not cgo.
+[tasks."gui:test"]
+description = "Run the Elm tests"
+dir = "NarcoNetGo/cmd/narconetgui/frontend"
+# --compiler because elm-test looks for `elm` on PATH, which mise puts elsewhere.
+run = "elm-test --compiler $(mise which elm)"
+
 [tasks."gui:build"]
 description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]

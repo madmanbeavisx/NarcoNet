@@ -99,7 +99,10 @@ gui:build:
     - curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
     - eval "$(mise activate bash --shims)"
     - mise install
-    # Windows first: it needs no cgo, so a failure there is the frontend and not the toolchain.
+    # The frontend before either binary: a decoder that no longer matches the contract is cheaper to
+    # learn about here than from a window that renders nothing.
+    - mise run gui:test
+    # Windows next: it needs no cgo, so a failure there is the frontend and not the toolchain.
     - mise run gui:build:windows
     - mise run gui:appimage
   artifacts:

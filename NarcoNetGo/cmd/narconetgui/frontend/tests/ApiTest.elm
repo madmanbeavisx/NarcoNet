@@ -1,0 +1,94 @@
+module ApiTest exposing (suite)
+
+{-| Decoding the mod list.
+
+The JSON here is written the way the server writes it, so a change to the
+contract that this does not follow shows up as a failure rather than as an
+empty screen.
+
+-}
+
+import Api exposing (Attribution(..), Kind(..))
+import Expect
+import Json.Decode as D
+import Test exposing (Test, describe, test)
+
+
+decode : String -> Result String (List Api.Mod)
+decode json =
+    D.decodeString Api.decodeMods json |> Result.mapError D.errorToString
+
+
+one : String -> Result String Api.Mod
+one json =
+    decode json |> Result.andThen (List.head >> Result.fromMaybe "no mods decoded")
+
+
+mixed : String
+mixed =
+    """
+    { "Mods": [ { "Id": "BepInEx/plugins/Fika"
+                , "Name": "Fika"
+                , "ClientVersion": "1.1.7"
+                , "ServerVersion": "1.1.6"
+                , "Kind": "mixed"
+                , "Attribution": "inferred"
+                , "Size": 1024
+                , "Files": [ { "Path": "BepInEx/plugins/Fika/Fika.Core.dll", "Size": 1024 } ] } ] }
+    """
+
+
+suite : Test
+suite =
+    describe "Api"
+        [ test "a mod arrives whole" <|
+            \_ ->
+                one mixed
+                    |> Result.map (\mod -> ( mod.name, mod.kind, List.length mod.files ))
+                    |> Expect.equal (Ok ( "Fika", Mixed, 1 ))
+        , test "both versions survive, because they can disagree" <|
+            \_ ->
+                one mixed
+                    |> Result.map (\mod -> ( mod.clientVersion, mod.serverVersion ))
+                    |> Expect.equal (Ok ( Just "1.1.7", Just "1.1.6" ))
+        , test "a missing version is absent rather than a failure" <|
+            \_ ->
+                one """
+                { "Mods": [ { "Id": "x", "Name": "Quiet", "ClientVersion": null, "ServerVersion": null
+                            , "Kind": "client", "Attribution": "recorded", "Size": 0, "Files": [] } ] }
+                """
+                    |> Result.map .clientVersion
+                    |> Expect.equal (Ok Nothing)
+        , test "a kind this build has never heard of is not a failure" <|
+            -- A newer server naming a kind should cost one odd badge, not an empty screen.
+            \_ ->
+                one """
+                { "Mods": [ { "Id": "x", "Name": "Future", "ClientVersion": null, "ServerVersion": null
+                            , "Kind": "something-new", "Attribution": "recorded", "Size": 0, "Files": [] } ] }
+                """
+                    |> Result.map .kind
+                    |> Expect.equal (Ok Unattributed)
+        , test "an unknown attribution is treated as worked out, not as known" <|
+            -- The safe direction: claiming knowledge NarcoNet does not have is the worse mistake.
+            \_ ->
+                one """
+                { "Mods": [ { "Id": "x", "Name": "Future", "ClientVersion": null, "ServerVersion": null
+                            , "Kind": "client", "Attribution": "something-new", "Size": 0, "Files": [] } ] }
+                """
+                    |> Result.map .attribution
+                    |> Expect.equal (Ok Inferred)
+        , test "an empty server decodes to no mods" <|
+            \_ -> decode """{ "Mods": [] }""" |> Expect.equal (Ok [])
+        , test "a missing field fails rather than defaulting" <|
+            \_ ->
+                one """{ "Mods": [ { "Id": "x", "Name": "Half" } ] }"""
+                    |> Expect.err
+        , describe "attributionLabel"
+            [ test "says nothing about a mod NarcoNet installed" <|
+                \_ -> Api.attributionLabel Recorded |> Expect.equal Nothing
+            , test "marks one it worked out" <|
+                \_ -> Api.attributionLabel Inferred |> Expect.equal (Just "inferred")
+            , test "marks one it half worked out" <|
+                \_ -> Api.attributionLabel Partial |> Expect.equal (Just "partly inferred")
+            ]
+        ]

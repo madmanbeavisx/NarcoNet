@@ -1,0 +1,116 @@
+module UploadTest exposing (suite)
+
+{-| The warnings, and the two shapes the server answers an upload with.
+
+Every warning here is a case where installing worked and looks as though it did
+not, so a missing one is an evening lost rather than a wrong pixel.
+
+-}
+
+import Expect
+import Json.Decode as D
+import Test exposing (Test, describe, test)
+import Upload
+
+
+plan : String -> Result String Upload.Plan
+plan json =
+    D.decodeString Upload.decodePlan json |> Result.mapError D.errorToString
+
+
+quiet : Upload.Plan
+quiet =
+    { id = "abc"
+    , bytes = 1024
+    , restartRequired = False
+    , gameRunning = False
+    , roots = [ "BepInEx/plugins" ]
+    , unservedRoots = []
+    , files = []
+    }
+
+
+suite : Test
+suite =
+    describe "Upload"
+        [ describe "warnings"
+            [ test "an ordinary client mod needs no caveat" <|
+                \_ -> Upload.warnings quiet |> Expect.equal []
+            , test "a running game is worth saying" <|
+                -- The install worked; the game keeps the old copy until restarted.
+                \_ ->
+                    Upload.warnings { quiet | gameRunning = True }
+                        |> List.length
+                        |> Expect.equal 1
+            , test "a server mod says to restart the server" <|
+                \_ ->
+                    Upload.warnings { quiet | restartRequired = True }
+                        |> List.head
+                        |> Maybe.map (String.contains "SPT server")
+                        |> Expect.equal (Just True)
+            , test "files nothing syncs are named, not merely counted" <|
+                \_ ->
+                    Upload.warnings { quiet | unservedRoots = [ "EscapeFromTarkov_Data/Managed" ] }
+                        |> List.head
+                        |> Maybe.map (String.contains "EscapeFromTarkov_Data/Managed")
+                        |> Expect.equal (Just True)
+            , test "all three at once are all three" <|
+                \_ ->
+                    Upload.warnings
+                        { quiet | gameRunning = True, restartRequired = True, unservedRoots = [ "x" ] }
+                        |> List.length
+                        |> Expect.equal 3
+            ]
+        , describe "decodePlan"
+            [ test "a plan arrives whole" <|
+                \_ ->
+                    plan """
+                    { "Id": "abc", "Name": "mod.zip", "Bytes": 2048
+                    , "RestartRequired": true, "GameRunning": false
+                    , "Roots": ["SPT_Runtime/user/mods"], "UnservedRoots": []
+                    , "Files": [ { "Path": "SPT_Runtime/user/mods/M/package.json"
+                                 , "Size": 12, "Replaces": true } ] }
+                    """
+                        |> Result.map (\p -> ( p.id, p.restartRequired, List.length p.files ))
+                        |> Expect.equal (Ok ( "abc", True, 1 ))
+            , test "a plan missing a warning field fails rather than reading as safe" <|
+                -- Defaulting GameRunning to false would silently drop a warning.
+                \_ ->
+                    plan """{ "Id": "abc", "Bytes": 1, "RestartRequired": false }"""
+                        |> Expect.err
+            ]
+        , describe "decodeReport"
+            [ test "a successful install has no failure" <|
+                \_ ->
+                    D.decodeString Upload.decodeReport """
+                    { "Id": "abc", "RestartRequired": false, "GameRunning": false
+                    , "UnservedRoots": [], "RenamedAside": []
+                    , "Files": [ { "Path": "a", "Replaced": false } ] }
+                    """
+                        |> Result.map (\r -> ( r.installed, r.failure ))
+                        |> Expect.equal (Ok ( 1, Nothing ))
+            , test "one that stopped part way says so and still says what it wrote" <|
+                -- An install is not a transaction, and hiding a half-installed mod is worse.
+                \_ ->
+                    D.decodeString Upload.decodeReport """
+                    { "Id": "abc", "RestartRequired": false, "GameRunning": false
+                    , "UnservedRoots": [], "RenamedAside": []
+                    , "Files": [ { "Path": "a", "Replaced": false } ]
+                    , "Failure": "could not write 'b'" }
+                    """
+                        |> Result.map (\r -> ( r.installed, r.failure ))
+                        |> Expect.equal (Ok ( 1, Just "could not write 'b'" ))
+            ]
+        , describe "queued"
+            [ test "names a job after the file, not its path" <|
+                \_ ->
+                    Upload.queued "/home/someone/mods/SAIN-3.2.1.zip"
+                        |> .name
+                        |> Expect.equal "SAIN-3.2.1.zip"
+            , test "a windows path is a path too" <|
+                \_ ->
+                    Upload.queued "C:\\Users\\someone\\SAIN.zip"
+                        |> .name
+                        |> Expect.equal "SAIN.zip"
+            ]
+        ]

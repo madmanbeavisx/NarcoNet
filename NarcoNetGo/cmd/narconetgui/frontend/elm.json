@@ -1,6 +1,8 @@
 {
     "type": "application",
-    "source-directories": ["src"],
+    "source-directories": [
+        "src"
+    ],
     "elm-version": "0.19.2",
     "dependencies": {
         "direct": {
@@ -19,5 +21,12 @@
             "elm/virtual-dom": "1.0.3"
         }
     },
-    "test-dependencies": { "direct": {}, "indirect": {} }
+    "test-dependencies": {
+        "direct": {
+            "elm-explorations/test": "2.2.1"
+        },
+        "indirect": {
+            "elm/random": "1.0.0"
+        }
+    }
 }
