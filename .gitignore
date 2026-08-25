@@ -7,6 +7,9 @@ TODO/
 # DLL Files - ignore all DLLs everywhere
 *.dll
 
+# Except the test fixtures, which are the input the code under test exists to read.
+!testdata/*.dll
+
 # User-specific files
 mise.local.toml
 *.rsuser
