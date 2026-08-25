@@ -40,6 +40,46 @@ type Reporter interface {
 	Result(result apply.Result)
 }
 
+// Confirmer approves a plan before any of it is carried out.
+//
+// Its own interface for the same reason Chooser is not part of Reporter: telling, asking which, and
+// asking whether are three different things, and a front end may be able to do one and not another.
+// A scripted run tells and cannot ask; a window can do all three.
+//
+// Called once the plan is known and before anything is touched, so the whole install is walked and
+// hashed once. Asking by running twice — a dry run, then the real thing — would hash it twice.
+type Confirmer interface {
+	Confirm(ctx context.Context, plan syncplan.Plan, deleteRemoved bool) (Decision, error)
+}
+
+// Decision is what to do with a plan that has been put to someone.
+//
+// Shaped after the question the in-game client already asks (NarcoNet.UI/UpdateWindow.cs), so a
+// player meets one set of choices rather than two dialects of the same one: CONTINUE, SKIP UPDATE —
+// which applies what the server pins rather than nothing at all — and a "keep deleted files" box
+// that spares the removals the server has not pinned.
+type Decision struct {
+	// Proceed is false for a run that should stop having asked.
+	Proceed bool
+
+	// EnforcedOnly keeps just the paths the server marks Enforced. What the in-game client calls
+	// SKIP UPDATE: the optional changes are declined, the pinned ones still happen.
+	EnforcedOnly bool
+
+	// KeepDeleted leaves removals alone. Enforced paths delete regardless, which is what the
+	// in-game checkbox promises with "Enforced deletions will still be applied."
+	KeepDeleted bool
+}
+
+// Always answers yes without asking, for a front end that has no way to ask and for the console
+// client, whose answer has always been yes.
+type Always struct{}
+
+// Confirm accepts the plan as it stands.
+func (Always) Confirm(context.Context, syncplan.Plan, bool) (Decision, error) {
+	return Decision{Proceed: true}, nil
+}
+
 // Chooser answers the questions a run cannot answer for itself.
 //
 // Separate from Reporter because asking is not telling: a headless run has plenty to report and

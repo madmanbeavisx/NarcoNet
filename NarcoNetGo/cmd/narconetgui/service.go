@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -24,26 +24,48 @@ const FilesDroppedEvent = "narconet:files-dropped"
 // this only ever fetches something or performs one operation.
 type NarcoNetService struct {
 	keys *secret.Store
+
+	// options is the command line, environment and NarcoNet_Data/NarcoNetSync.ini, resolved once at
+	// start-up exactly as the console client resolves them. This is what makes a per-server shortcut
+	// pointing at the window work at all.
+	options runner.Options
+
+	// chosen is the server picked in the window this session, by ServerID. Never written to disk:
+	// a shortcut is how a choice is made to last.
+	chosen string
+
+	// app is how a long-running call reports progress: a sync says what it is doing as it goes,
+	// rather than only when it is over.
+	app *application.App
+
+	// One sync at a time. Two over one install would race each other over every file they both
+	// wanted.
+	running sync.Mutex
+	syncing bool
+	cancel  context.CancelFunc
+
+	// answers carries the window's reply to a run that stopped to ask. Buffered by one so an answer
+	// that arrives a moment before the run waits for it is not lost.
+	answers chan runner.Decision
 }
 
-// Server names the server this install syncs against, for the window to show.
+// Server names the server this window is looking at, for the chrome to show.
 //
-// Nothing to choose between here: where a launcher lists several and has not recorded which was
-// played last, the window says so rather than picking one behind the player's back.
+// Servers() is what settles which one that is; this only puts a name to it.
 func (s *NarcoNetService) Server() (string, error) {
-	install := gameroot.Install{}
+	choice := s.Servers()
 
-	server, err := install.SelectServer("")
-	if err != nil {
-		var ambiguous *gameroot.AmbiguousServerError
-		if errors.As(err, &ambiguous) {
-			return "", fmt.Errorf("this launcher knows several servers and has not recorded which was played last")
+	for _, server := range choice.Servers {
+		if server.ID == choice.Chosen {
+			return server.Label, nil
 		}
-
-		return "", err
 	}
 
-	return server.String(), nil
+	if choice.Reason != "" {
+		return "", errors.New(choice.Reason)
+	}
+
+	return "", errors.New("no server settled yet")
 }
 
 // Mods is what the server has installed, as JSON the frontend decodes itself.
@@ -51,14 +73,12 @@ func (s *NarcoNetService) Server() (string, error) {
 // Passed through rather than re-modelled in Go: the shape is the contract's, and a struct here would
 // be a third copy of it to keep in step with the spec and the Elm.
 func (s *NarcoNetService) Mods() (json.RawMessage, error) {
-	install := gameroot.Install{}
-
-	server, err := install.SelectServer("")
+	server, err := s.selected()
 	if err != nil {
 		return nil, err
 	}
 
-	api, err := client.New(client.Options{ServerURL: server.URL(), Version: runner.Version})
+	api, err := client.New(client.Options{ServerURL: server, Version: runner.Version})
 	if err != nil {
 		return nil, err
 	}
@@ -182,19 +202,17 @@ func (s *NarcoNetService) store() *secret.Store {
 
 // connect resolves the server and builds a client for it.
 func (s *NarcoNetService) connect() (*client.Client, string, error) {
-	install := gameroot.Install{}
-
-	server, err := install.SelectServer("")
+	server, err := s.selected()
 	if err != nil {
 		return nil, "", err
 	}
 
-	api, err := client.New(client.Options{ServerURL: server.URL(), Version: runner.Version})
+	api, err := client.New(client.Options{ServerURL: server, Version: runner.Version})
 	if err != nil {
 		return nil, "", err
 	}
 
-	return api, server.URL(), nil
+	return api, server, nil
 }
 
 // authorised is connect plus the key, for the calls that cannot be made without one.
@@ -231,7 +249,7 @@ type LocalVersions struct {
 // never has to work out which file holds a mod's version, only what the file it is handed says.
 // That keeps the whole mod-grouping question on the server, where it is already solved and tested.
 func (s *NarcoNetService) Versions(paths []string) (LocalVersions, error) {
-	root, err := gameroot.Locate("")
+	root, err := gameroot.Locate(s.options.GameDir)
 	if err != nil {
 		// Not an error to report: the window is useful without an install, and running it from
 		// anywhere else is a supported way to look at a server.

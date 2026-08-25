@@ -2,8 +2,10 @@ module View.Explain exposing (clientSide, kind, serverSide, versions)
 
 {-| Hover text.
 
-Everything here describes what the server holds, not what this machine does.
-A listed file may never have been synced here, so nothing may say what the game
+Labels, not sentences: this appears in a small popup that nobody wants to read.
+
+Everything here describes what the server holds, not what this machine does. A
+listed file may never have been synced here, so nothing may say what the game
 loads — only what is on the other end, and which half of a mod it is.
 -}
 
@@ -16,22 +18,22 @@ versions : Mod -> String
 versions mod =
     case List.filterMap identity [ Maybe.map (half plugin) mod.clientVersion, Maybe.map (half serverMod) mod.serverVersion ] of
         [] ->
-            "Nothing here states a version."
+            "No version stated"
 
         lines ->
-            String.join "\n" ("Your server has:" :: lines)
+            String.join "\n" ("Server files:" :: lines)
 
 
 {-| One half, for a view that already shows the two apart.
 -}
 clientSide : Version -> String
-clientSide version =
-    "Your server has a " ++ half plugin version
+clientSide =
+    half plugin
 
 
 serverSide : Version -> String
-serverSide version =
-    "Your server has a " ++ half serverMod version
+serverSide =
+    half serverMod
 
 
 {-| Which half a mod is, in a fragment rather than a sentence.
@@ -40,16 +42,16 @@ kind : Kind -> String
 kind value =
     case value of
         Client ->
-            "A client plugin, for the game to load once synced."
+            "Client plugin — the game loads it."
 
         Server ->
-            "A server mod, loaded by SPT itself."
+            "Server mod — SPT loads it."
 
         Mixed ->
-            "A client plugin and a server mod, versioned apart."
+            "Client plugin + server mod, versioned apart."
 
         Unattributed ->
-            "Served files belonging to no mod anything here could name."
+            "Served files belonging to no mod."
 
 
 plugin : String

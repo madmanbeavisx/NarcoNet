@@ -8,6 +8,8 @@ it without one importing the other.
 type Screen
     = Mods
     | ModDetail String
+    | Sync
+    | Servers
     | Upload
     | Login
 
@@ -23,6 +25,12 @@ label screen =
 
         ModDetail _ ->
             "Mods"
+
+        Sync ->
+            "Sync"
+
+        Servers ->
+            "Server"
 
         Upload ->
             "Upload"

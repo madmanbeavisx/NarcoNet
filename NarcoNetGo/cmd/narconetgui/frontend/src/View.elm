@@ -13,6 +13,8 @@ import Screen exposing (Screen(..))
 import View.ModDetail
 import View.Mods
 import View.Login
+import View.Servers
+import View.Sync
 import View.Upload
 
 
@@ -29,9 +31,14 @@ chrome model =
     header [ class "chrome" ]
         [ div [ class "chrome-top" ]
             [ span [ class "brand" ] [ text "NarcoNet" ]
-            , span [ class "server" ] [ text (Maybe.withDefault "no server" model.server) ]
+            , Html.button
+                [ class "server"
+                , onClick (Show Servers)
+                , Html.Attributes.title "Which server this window is looking at"
+                ]
+                [ text (Maybe.withDefault "no server" model.server) ]
             ]
-        , div [ class "tabs" ] (List.map (tab model.screen) [ Mods, Upload ])
+        , div [ class "tabs" ] (List.map (tab model.screen) [ Mods, Sync, Upload ])
         ]
 
 
@@ -56,6 +63,12 @@ screen model =
 
         ModDetail id ->
             View.ModDetail.view id model
+
+        Sync ->
+            View.Sync.view model
+
+        Servers ->
+            View.Servers.view model
 
         Upload ->
             View.Upload.view model

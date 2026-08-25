@@ -3,9 +3,10 @@ module Msg exposing (Msg(..))
 {-| Everything that can happen. One type, so `Update` is a single case.
 -}
 
-import Api exposing (Local, Mod)
+import Api exposing (Choice, Local, Mod)
 import Json.Decode as D
 import Screen exposing (Screen)
+import Sync
 import Upload
 
 
@@ -15,6 +16,21 @@ type Msg
     | ModsLoaded (Result String (List Mod))
     | VersionsLoaded Local
     | ServerResolved (Maybe String)
+      -- Which server
+    | ServersLoaded Choice
+    | ReloadServers
+    | ChooseServer String
+    | MakeShortcut
+    | ShortcutOffered { question : String, noun : String, use : String }
+    | ShortcutMade (Result String String)
+    | DismissShortcut
+      -- Syncing
+    | StartSync
+    | SyncEvent Sync.Event
+    | AnswerSync Bool Bool
+    | KeepDeletedChanged Bool
+    | SyncFinished (Result String ())
+    | ClearSync
     | Reload
       -- Signing in
     | KeyChanged String

@@ -118,7 +118,7 @@ version local mod =
         , classList
             [ ( "is-split", split )
             , ( "is-absent", stated == Nothing )
-            , ( "is-drifted", drift /= Drift.Same && drift /= Drift.Unknown )
+            , ( "is-drifted", Drift.notable drift )
             ]
         , title (Explain.versions mod ++ appended (Drift.tooltip drift))
         ]

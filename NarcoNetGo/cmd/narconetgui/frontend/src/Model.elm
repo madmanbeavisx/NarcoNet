@@ -1,11 +1,12 @@
-module Model exposing (Auth(..), Model, Remote(..), init, modById, updateJob, visibleMods)
+module Model exposing (Auth(..), Model, Remote(..), Shortcut(..), init, modById, updateJob, visibleMods)
 
 {-| The state, and the few questions the views ask of it.
 -}
 
-import Api exposing (Local, Mod)
+import Api exposing (Choice, Local, Mod)
 import Dict
 import Screen exposing (Screen(..))
+import Sync
 import Upload exposing (Job)
 
 
@@ -29,10 +30,26 @@ type Auth
     | SignedIn { durable : Bool }
 
 
+{-| Whether a launcher for the server in use has been offered, made, or is not
+worth offering.
+-}
+type Shortcut
+    = NoOffer
+    | Offered { question : String, noun : String, use : String }
+    | Made String
+    | NotMade String
+
+
 type alias Model =
     { screen : Screen
     , mods : Remote (List Mod)
     , local : Local
+    , servers : Choice
+    , shortcut : Shortcut
+    , sync : Sync.State
+    , plan : Maybe Sync.Plan
+    , syncLog : List Sync.Line
+    , keepDeleted : Bool
     , search : String
     , server : Maybe String
     , auth : Auth
@@ -46,6 +63,12 @@ init =
     { screen = Mods
     , mods = Loading
     , local = { found = False, versions = Dict.empty }
+    , servers = { installFound = False, root = "", servers = [], chosen = "", pinned = False, reason = "" }
+    , shortcut = NoOffer
+    , sync = Sync.Idle
+    , plan = Nothing
+    , syncLog = []
+    , keepDeleted = False
     , search = ""
     , server = Nothing
     , auth = Checking

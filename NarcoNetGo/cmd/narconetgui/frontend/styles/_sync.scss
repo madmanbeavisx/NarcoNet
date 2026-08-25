@@ -1,0 +1,134 @@
+@use "tokens" as *;
+
+.sync {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sync-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.sync-waiting {
+  color: var(--muted);
+}
+
+// The question, laid out the way the in-game client lays it out: what is wrong,
+// what is being asked, then the changes, then the buttons.
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.confirm-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.confirm-message {
+  color: var(--muted);
+}
+
+.confirm-summary {
+  font: 12px/1 $mono;
+  color: var(--muted);
+}
+
+.confirm-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  // A first sync can be thousands of files. Bounded and scrollable beats a page
+  // that grows until the buttons are off the bottom.
+  max-height: 40vh;
+  overflow-y: auto;
+
+  ul {
+    list-style: none;
+    font: 12px/1.6 $mono;
+  }
+
+  li {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.confirm-heading {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.confirm-keep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sync-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sync-progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.sync-progress-path {
+  font: 12px/1 $mono;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+
+// What the run said, as a transcript rather than a status line: a sync that went
+// wrong is read afterwards, and only the last line would survive otherwise.
+.sync-log {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.sync-line {
+  font: 12px/1.5 $mono;
+  color: var(--muted);
+
+  &.is-heading {
+    color: var(--text);
+  }
+
+  &.is-warn {
+    color: var(--warn);
+  }
+}

@@ -4,9 +4,15 @@ port module Ports exposing
     , checkAuth
     , discard
     , fromGo
+    , answerSync
+    , chooseServer
     , loadMods
+    , loadServers
+    , makeShortcut
     , loadVersions
     , resolveServer
+    , shortcutFor
+    , startSync
     , signIn
     , signOut
     , upload
@@ -44,6 +50,50 @@ read from — so nothing here has to work out which file holds a mod's version.
 loadVersions : List String -> Cmd msg
 loadVersions paths =
     with "versions" [ ( "paths", E.list E.string paths ) ]
+
+
+{-| Ask which servers this install could sync against, and which is settled.
+-}
+loadServers : Cmd msg
+loadServers =
+    request "servers"
+
+
+chooseServer : String -> Cmd msg
+chooseServer id =
+    with "chooseServer" [ ( "id", E.string id ) ]
+
+
+{-| What a launcher for this server would be called, without making one.
+-}
+shortcutFor : String -> Cmd msg
+shortcutFor id =
+    with "shortcutFor" [ ( "id", E.string id ) ]
+
+
+makeShortcut : String -> Cmd msg
+makeShortcut id =
+    with "makeShortcut" [ ( "id", E.string id ) ]
+
+
+{-| Start a run. It reports as it goes on the sync event, and the reply here
+arrives only once it is over.
+-}
+startSync : Cmd msg
+startSync =
+    with "sync" [ ( "dryRun", E.bool False ) ]
+
+
+{-| Answer the question a run stopped to ask: whether to go on, and whether to
+take only what the server enforces.
+-}
+answerSync : Bool -> Bool -> Bool -> Cmd msg
+answerSync proceed enforcedOnly keepDeleted =
+    with "confirmSync"
+        [ ( "proceed", E.bool proceed )
+        , ( "enforcedOnly", E.bool enforcedOnly )
+        , ( "keepDeleted", E.bool keepDeleted )
+        ]
 
 
 {-| Ask which server this install syncs against, so the window can say.

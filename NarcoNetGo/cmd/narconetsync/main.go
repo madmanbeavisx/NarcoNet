@@ -37,7 +37,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := runner.Run(ctx, options, console.NewReporter(options.Quiet), console.Chooser{}); err != nil {
+	if err := runner.Run(ctx, options, console.NewReporter(options.Quiet), console.Chooser{}, runner.Always{}); err != nil {
 		fail(options, err)
 	}
 

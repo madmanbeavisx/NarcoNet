@@ -10,6 +10,7 @@ one knows the shapes, this knows how they arrive.
 import Api
 import Dict
 import Json.Decode as D
+import Sync
 import Msg exposing (Msg(..))
 
 
@@ -24,6 +25,19 @@ decode value =
 
         Err error ->
             ModsLoaded (Err (D.errorToString error))
+
+
+emptyChoice : Api.Choice
+emptyChoice =
+    { installFound = False, servers = [], chosen = "", pinned = False, root = "", reason = "" }
+
+
+offer : D.Decoder { question : String, noun : String, use : String }
+offer =
+    D.map3 (\question noun use -> { question = question, noun = noun, use = use })
+        (D.field "question" D.string)
+        (D.field "noun" D.string)
+        (D.field "use" D.string)
 
 
 envelope : D.Decoder Msg
@@ -42,6 +56,25 @@ body reply =
             -- it showed before there was a local side at all.
             payload (D.map VersionsLoaded Api.decodeLocal)
                 (always (VersionsLoaded { found = False, versions = Dict.empty }))
+
+        "servers" ->
+            payload (D.map ServersLoaded Api.decodeChoice) (always (ServersLoaded emptyChoice))
+
+        "chooseServer" ->
+            -- The answer is the new state of things, so ask for it rather than guess.
+            D.succeed ReloadServers
+
+        "shortcutFor" ->
+            payload (D.map ShortcutOffered offer) (always DismissShortcut)
+
+        "makeShortcut" ->
+            payload (D.map (ShortcutMade << Ok) D.string) (ShortcutMade << Err)
+
+        "sync" ->
+            payload (D.map (always (SyncFinished (Ok ()))) D.value) (SyncFinished << Err)
+
+        "syncEvent" ->
+            D.field "value" (D.map SyncEvent Sync.decodeEvent)
 
         "server" ->
             payload (D.map ServerResolved (D.nullable D.string)) (always (ServerResolved Nothing))

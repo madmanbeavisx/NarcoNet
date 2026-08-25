@@ -6,8 +6,11 @@ package main
 
 import (
 	"embed"
+	"errors"
 	"log"
+	"os"
 
+	flags "github.com/jessevdk/go-flags"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
@@ -22,11 +25,27 @@ func main() {
 	useBundledWebKit()
 	allowWebViewToStart()
 
+	// The same options the console client resolves, from the same three places. This is what makes
+	// a per-server shortcut work here: "narconetgui --server-name Friends" comes up on Friends.
+	options, err := runner.ParseOptions(os.Args[1:])
+	if err != nil {
+		var help *flags.Error
+		if errors.As(err, &help) && errors.Is(help.Type, flags.ErrHelp) {
+			return
+		}
+
+		// Fatal rather than shown in the window: every later step reads these, so a window opened
+		// on options that would not parse would be showing something nobody asked for.
+		log.Fatalln("narconetgui:", err)
+	}
+
+	narconet := &NarcoNetService{options: options, answers: make(chan runner.Decision, 1)}
+
 	app := application.New(application.Options{
 		Name:        "NarcoNet",
 		Description: "Mods on this server, and a way to add to them",
 		Services: []application.Service{
-			application.NewService(&NarcoNetService{}),
+			application.NewService(narconet),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -45,6 +64,8 @@ func main() {
 		// Dropping a handful of archives on the window is the whole point of the upload screen.
 		EnableFileDrop: true,
 	})
+
+	narconet.app = app
 
 	// Forwarded as an event rather than returned from a call, because nothing asked for it: the
 	// files arrive when the person lets go of the mouse.

@@ -9,6 +9,13 @@ const app = Elm.Main.init({ node: document.getElementById("app") });
 const calls = {
   mods: () => NarcoNetService.Mods(),
   versions: ({ paths }) => NarcoNetService.Versions(paths),
+  servers: () => NarcoNetService.Servers(),
+  chooseServer: ({ id }) => NarcoNetService.ChooseServer(id),
+  shortcutFor: ({ id }) => NarcoNetService.ShortcutFor(id),
+  makeShortcut: ({ id }) => NarcoNetService.MakeShortcut(id),
+  sync: ({ dryRun }) => NarcoNetService.Sync(dryRun),
+  confirmSync: ({ proceed, enforcedOnly, keepDeleted }) =>
+    NarcoNetService.ConfirmSync(proceed, enforcedOnly, keepDeleted),
   server: () => NarcoNetService.Server(),
   auth: () => NarcoNetService.SignedIn(),
   signIn: ({ key }) => NarcoNetService.Authenticate(key),
@@ -45,6 +52,14 @@ app.ports.toGo.subscribe(async (request) => {
 for (const name of ["dragenter", "dragover", "drop"]) {
   window.addEventListener(name, (event) => event.preventDefault(), false);
 }
+
+// A sync says what it is doing as it goes, so its commentary arrives as events while the call that
+// started it is still outstanding.
+Events.On("narconet:sync", (event) => {
+  for (const value of [event.data].flat()) {
+    app.ports.fromGo.send({ reply: "syncEvent", value });
+  }
+});
 
 // Files dropped on the window arrive unasked-for, so they come as an event rather than as a reply.
 Events.On("narconet:files-dropped", (event) => {

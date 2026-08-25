@@ -13,6 +13,7 @@ import (
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/shortcut"
 )
 
 // Chooser asks the person at the terminal, when there is one.
@@ -79,7 +80,13 @@ func confirmChoice(ctx context.Context, server gameroot.Server) {
 		name = server.ServerID
 	}
 
-	say := platformWords(name)
+	target := shortcut.Target{
+		Label:       "NarcoNet Sync",
+		ServerName:  name,
+		Description: "Sync NarcoNet against " + name + " before starting the game",
+	}
+
+	say := shortcut.Say(target)
 
 	fmt.Printf("\nSyncing against %s.\n\n", server)
 	fmt.Printf("NarcoNetSync can use every server — %s is how you pick\n", say.Noun)
@@ -99,7 +106,9 @@ func confirmChoice(ctx context.Context, server gameroot.Server) {
 		return
 	}
 
-	path, err := createShortcut(ctx, executable, name)
+	target.Executable = executable
+
+	path, err := shortcut.Create(ctx, target)
 	if err != nil {
 		fmt.Printf("  Could not create it: %v\n", err)
 		fmt.Println("  Make one by hand and add the flag above to its Target.")

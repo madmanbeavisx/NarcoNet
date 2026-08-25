@@ -1,4 +1,4 @@
-package console
+package shortcut
 
 import (
 	"os"
@@ -7,22 +7,53 @@ import (
 	"testing"
 )
 
+// sync is the console client's launcher, which is what these tests were written against and what
+// must keep coming out byte for byte.
+func sync(serverName string) Target {
+	return Target{
+		Label:       "NarcoNet Sync",
+		Executable:  "narconetsync",
+		ServerName:  serverName,
+		Description: "Sync NarcoNet against " + serverName + " before starting the game",
+	}
+}
+
 func TestShortcutNameNamesTheServer(t *testing.T) {
 	// It is what the player reads to tell two of them apart.
-	if got := shortcutName("Friends"); got != "NarcoNet Sync (Friends)" {
+	if got := Name(sync("Friends")); got != "NarcoNet Sync (Friends)" {
 		t.Errorf("got %q", got)
 	}
 }
 
+func TestTheLabelIsWhatChangesBetweenClients(t *testing.T) {
+	// The window and the console client each make their own, and a player may hold both.
+	window := Target{Label: "NarcoNet", ServerName: "Friends"}
+
+	if got := Name(window); got != "NarcoNet (Friends)" {
+		t.Errorf("got %q, want NarcoNet (Friends)", got)
+	}
+
+	if Name(window) == Name(sync("Friends")) {
+		t.Error("the two clients' launchers must not collide")
+	}
+
+	if ScriptName(window) == ScriptName(sync("Friends")) {
+		t.Errorf("both wrote %q", ScriptName(window))
+	}
+}
+
 func TestAShellLauncherRunsTheExecutableForOneServer(t *testing.T) {
-	if isWindows() {
+	if IsWindows() {
 		t.Skip("shell launchers are the fallback for platforms without .lnk files")
 	}
 
 	directory := t.TempDir()
 	executable := filepath.Join(directory, "narconetsync")
 
-	path, err := createShellLauncher(executable, "Friends")
+	target := sync("Friends")
+	target.Executable = executable
+
+	path, err := Create(t.Context(), target)
 	if err != nil {
 		t.Fatalf("creating the launcher: %v", err)
 	}
@@ -61,8 +92,8 @@ func TestALauncherNameSurvivesAwkwardServerNames(t *testing.T) {
 	}
 
 	for name, expected := range cases {
-		if got := shellLauncherName(name); got != expected {
-			t.Errorf("shellLauncherName(%q) = %q, want %q", name, got, expected)
+		if got := ScriptName(sync(name)); got != expected {
+			t.Errorf("ScriptName(%q) = %q, want %q", name, got, expected)
 		}
 	}
 }
@@ -79,14 +110,16 @@ func TestQuotingKeepsAServerNameFromEscapingTheScript(t *testing.T) {
 }
 
 func TestAShellLauncherQuotesWhatItRuns(t *testing.T) {
-	if isWindows() {
+	if IsWindows() {
 		t.Skip("shell launchers are the fallback for platforms without .lnk files")
 	}
 
 	directory := t.TempDir()
-	executable := filepath.Join(directory, "narconetsync")
 
-	path, err := createShellLauncher(executable, `Bob's; rm -rf /`)
+	target := sync(`Bob's; rm -rf /`)
+	target.Executable = filepath.Join(directory, "narconetsync")
+
+	path, err := Create(t.Context(), target)
 	if err != nil {
 		t.Fatalf("creating the launcher: %v", err)
 	}
@@ -107,7 +140,10 @@ func TestAShellLauncherQuotesWhatItRuns(t *testing.T) {
 
 func TestTheWindowsScriptBuildsTheShortcutWeMean(t *testing.T) {
 	// Not runnable here, so assert on what would be handed to PowerShell.
-	script := windowsShortcutScript(`C:\Game\BepInEx\plugins\MadManBeavis-NarcoNet\NarcoNetSync.exe`, "Friends")
+	target := sync("Friends")
+	target.Executable = `C:\Game\BepInEx\plugins\MadManBeavis-NarcoNet\NarcoNetSync.exe`
+
+	script := WindowsScript(target)
 
 	for _, expected := range []string{
 		`[Environment]::GetFolderPath('Desktop')`,
@@ -125,22 +161,24 @@ func TestTheWindowsScriptBuildsTheShortcutWeMean(t *testing.T) {
 }
 
 func TestTheWindowsScriptQuotesAnAwkwardServerName(t *testing.T) {
-	script := windowsShortcutScript(`C:\NarcoNetSync.exe`, `Bob's'; Remove-Item C:\ -Recurse`)
+	target := sync(`Bob's'; Remove-Item C:\ -Recurse`)
+	target.Executable = `C:\NarcoNetSync.exe`
 
-	// A quote that closed the string would let the rest run as code.
-	if strings.Contains(script, `Remove-Item C:\ -Recurse'`+"\n") {
-		t.Errorf("the server name escaped its quoting:\n%s", script)
-	}
+	script := WindowsScript(target)
 
-	if !strings.Contains(script, `Bob''s''; Remove-Item`) {
-		t.Errorf("single quotes should be doubled, got:\n%s", script)
+	// The arguments are where a name that closed its quoting would become code, so assert on that
+	// line exactly rather than on the script as a whole — a looser check passes or fails on the
+	// wording of the description, which has nothing to do with quoting.
+	quoted := `$link.Arguments = '--server-name "Bob''s''; Remove-Item C:\ -Recurse"'`
+	if !strings.Contains(script, quoted) {
+		t.Errorf("the server name should reach the arguments doubled and quoted, got:\n%s", script)
 	}
 }
 
 func TestThePromptWordsMatchWhatIsActuallyCreated(t *testing.T) {
-	say := platformWords("Friends")
+	say := Say(sync("Friends"))
 
-	if isWindows() {
+	if IsWindows() {
 		if !strings.Contains(say.Holds, "Target") {
 			t.Errorf("Windows wording should talk about a shortcut Target, got %q", say.Holds)
 		}
@@ -158,11 +196,12 @@ func TestThePromptWordsMatchWhatIsActuallyCreated(t *testing.T) {
 
 func TestThePromptNamesTheFileItWillCreate(t *testing.T) {
 	// Promising one name and writing another is how a player loses track of what they clicked.
-	say := platformWords("Friends")
+	target := sync("Friends")
+	say := Say(target)
 
-	expected := shellLauncherName("Friends")
-	if isWindows() {
-		expected = shortcutName("Friends")
+	expected := ScriptName(target)
+	if IsWindows() {
+		expected = Name(target)
 	}
 
 	if !strings.Contains(say.Question, expected) {

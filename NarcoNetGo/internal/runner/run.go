@@ -31,7 +31,7 @@ var Version = "0.0.0-dev"
 //
 // The reporter is told what is happening and the chooser is asked what cannot be worked out, so the
 // same run drives a terminal or a window without knowing which it has.
-func Run(ctx context.Context, options Options, out Reporter, ask Chooser) error {
+func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confirm Confirmer) error {
 	install := gameroot.Install{Root: options.GameDir}
 
 	out.Headingf("NarcoNetSync %s", Version)
@@ -254,6 +254,32 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser) error 
 		return nil
 	}
 
+	decision, err := confirm.Confirm(ctx, plan, deleteRemoved)
+	if err != nil {
+		return err
+	}
+
+	if !decision.Proceed {
+		out.Heading("Nothing was changed.")
+		return nil
+	}
+
+	if decision.KeepDeleted {
+		deleteRemoved = false
+	}
+
+	if decision.EnforcedOnly {
+		// Filtered rather than compared again: the walk and the hashing are the expensive part and
+		// they have already happened. Everything the decision can change is a subset of this plan.
+		plan = enforcedOnly(plan)
+		out.Detail("only the paths the server enforces will be changed")
+	}
+
+	if plan.Empty(deleteRemoved) {
+		out.Heading("Nothing left to do once your choices were applied.")
+		return nil
+	}
+
 	applier.OnProgress = out.Progress
 
 	result, err := applier.Apply(ctx, plan, deleteRemoved)
@@ -279,6 +305,20 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser) error 
 // about; or the server retired one, advertising it deliberately empty. A path NarcoNet has never
 // synced is in neither list — there is nothing of ours under it, and a mod the player installed by
 // hand is not ours to remove just because the admin never offered it.
+// enforcedOnly drops every path the server does not pin, which is what declining the optional half
+// of an update leaves behind.
+func enforcedOnly(plan syncplan.Plan) syncplan.Plan {
+	kept := make([]syncplan.PathPlan, 0, len(plan.Paths))
+
+	for _, path := range plan.Paths {
+		if path.SyncPath.Enforced {
+			kept = append(kept, path)
+		}
+	}
+
+	return syncplan.Plan{Paths: kept}
+}
+
 func pathsToUninstall(syncPaths, enabled []api.SyncPath, record *installed.Record) []api.SyncPath {
 	active := pathSet(enabled)
 

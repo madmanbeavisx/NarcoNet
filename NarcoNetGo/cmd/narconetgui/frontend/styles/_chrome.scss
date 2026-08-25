@@ -20,6 +20,10 @@
 }
 
 .server {
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
   color: var(--muted);
   font: 12px/1 $mono;
 }

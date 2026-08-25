@@ -9,6 +9,7 @@ import Model exposing (Auth(..), Model, Remote(..))
 import Msg exposing (Msg(..))
 import Ports
 import Screen exposing (Screen(..))
+import Sync
 import Upload exposing (State(..))
 
 
@@ -28,6 +29,55 @@ update msg model =
 
         VersionsLoaded local ->
             ( { model | local = local }, Cmd.none )
+
+        ServersLoaded choice ->
+            settled choice model
+
+        ReloadServers ->
+            ( { model | shortcut = Model.NoOffer }, Ports.loadServers )
+
+        ChooseServer id ->
+            ( model, Ports.chooseServer id )
+
+        MakeShortcut ->
+            ( model, Ports.makeShortcut model.servers.chosen )
+
+        ShortcutOffered say ->
+            ( { model | shortcut = Model.Offered say }, Cmd.none )
+
+        ShortcutMade (Ok path) ->
+            ( { model | shortcut = Model.Made path }, Cmd.none )
+
+        ShortcutMade (Err reason) ->
+            ( { model | shortcut = Model.NotMade reason }, Cmd.none )
+
+        DismissShortcut ->
+            ( { model | shortcut = Model.NoOffer }, Cmd.none )
+
+        StartSync ->
+            ( { model | sync = Sync.Running, syncLog = [], plan = Nothing, screen = Screen.Sync }, Ports.startSync )
+
+        SyncEvent event ->
+            ( arrived event model, Cmd.none )
+
+        AnswerSync proceed enforcedOnly ->
+            ( { model | sync = Sync.Running }
+            , Ports.answerSync proceed enforcedOnly model.keepDeleted
+            )
+
+        KeepDeletedChanged keep ->
+            ( { model | keepDeleted = keep }, Cmd.none )
+
+        SyncFinished (Ok ()) ->
+            -- What actually changed is in the result event; this only says the run is over. The mod
+            -- list and the local versions are both stale now either way.
+            ( model, Cmd.batch [ Ports.loadMods, Ports.resolveServer ] )
+
+        SyncFinished (Err reason) ->
+            ( { model | sync = Sync.Stopped reason }, Cmd.none )
+
+        ClearSync ->
+            ( { model | sync = Sync.Idle, syncLog = [] }, Cmd.none )
 
         ModsLoaded (Err reason) ->
             ( { model | mods = Failed reason }, Cmd.none )
@@ -93,6 +143,71 @@ update msg model =
 
         Forget path ->
             ( forget path model, Cmd.none )
+
+
+{-| A settled server is what everything else waits on: the mod list is the
+server's, and the local comparison is against it.
+-}
+settled : Api.Choice -> Model -> ( Model, Cmd Msg )
+settled choice model =
+    let
+        next : Model
+        next =
+            { model | servers = choice }
+    in
+    if String.isEmpty choice.chosen then
+        -- Nothing has decided, so ask before fetching anything that depends on the answer.
+        ( { next | screen = Screen.Servers }, Cmd.none )
+
+    else if choice.chosen /= model.servers.chosen then
+        ( next
+        , Cmd.batch
+            [ Ports.loadMods
+            , Ports.resolveServer
+            , Ports.checkAuth
+            , if choice.pinned then
+                Cmd.none
+
+              else
+                Ports.shortcutFor choice.chosen
+            ]
+        )
+
+    else
+        ( next, Cmd.none )
+
+
+{-| Where a run has got to, from what it just said.
+-}
+arrived : Sync.Event -> Model -> Model
+arrived event model =
+    case event of
+        Sync.Said note ->
+            if String.isEmpty note.text then
+                model
+
+            else
+                { model | syncLog = model.syncLog ++ [ note ] }
+
+        Sync.Planned plan ->
+            -- Kept rather than shown: the plan arrives before the run is ready to be answered, and
+            -- a window asking early would take an answer nothing is waiting for.
+            { model | plan = Just plan }
+
+        Sync.Asking ->
+            case model.plan of
+                Just plan ->
+                    { model | sync = Sync.Confirming plan }
+
+                Nothing ->
+                    model
+
+        Sync.Progressed progress ->
+            { model | sync = Sync.Applying progress }
+
+        Sync.Finished result ->
+            { model | sync = Sync.Done result }
+
 
 
 {-| One at a time. The server refuses a second upload while one is in flight,

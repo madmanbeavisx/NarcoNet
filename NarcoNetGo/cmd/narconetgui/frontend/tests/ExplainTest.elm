@@ -38,7 +38,7 @@ suite =
                         (Just (Version "1.1.6" (Just "SPT_Runtime/user/mods/Fika/Fika.dll")))
                         |> Explain.versions
                         |> Expect.equal
-                            ("Your server has:\n"
+                            ("Server files:\n"
                                 ++ "client plugin 1.1.7 — BepInEx/plugins/Fika/Fika.Core.dll\n"
                                 ++ "server mod 1.1.6 — SPT_Runtime/user/mods/Fika/Fika.dll"
                             )
@@ -47,25 +47,25 @@ suite =
                 \_ ->
                     mod (Just (Version "1.1.7" (Just "BepInEx/plugins/Fika/Fika.Core.dll"))) Nothing
                         |> Explain.versions
-                        |> Expect.equal "Your server has:\nclient plugin 1.1.7 — BepInEx/plugins/Fika/Fika.Core.dll"
+                        |> Expect.equal "Server files:\nclient plugin 1.1.7 — BepInEx/plugins/Fika/Fika.Core.dll"
             , test "a version with nowhere to point at still says the number" <|
                 \_ ->
                     mod (Just (Version "1.1.7" Nothing)) Nothing
                         |> Explain.versions
-                        |> Expect.equal "Your server has:\nclient plugin 1.1.7"
+                        |> Expect.equal "Server files:\nclient plugin 1.1.7"
             , test "a mod stating no version says so rather than hovering blank" <|
                 \_ ->
                     mod Nothing Nothing
                         |> Explain.versions
-                        |> Expect.equal "Nothing here states a version."
+                        |> Expect.equal "No version stated"
             ]
         , describe "kind"
             [ test "says which half a mod is" <|
                 \_ ->
                     [ Explain.kind Client, Explain.kind Server ]
                         |> Expect.equal
-                            [ "A client plugin, for the game to load once synced."
-                            , "A server mod, loaded by SPT itself."
+                            [ "Client plugin — the game loads it."
+                            , "Server mod — SPT loads it."
                             ]
             , test "every kind has something to say" <|
                 \_ ->
@@ -74,9 +74,9 @@ suite =
                         |> Expect.equal [ False, False, False, False ]
             ]
         , describe "one half at a time"
-            [ test "says the server holds it, for the page that labels the sides itself" <|
+            [ test "names the half and its file, for the page that labels the sides itself" <|
                 \_ ->
                     Explain.serverSide (Version "1.1.6" (Just "SPT_Runtime/user/mods/Fika/Fika.dll"))
-                        |> Expect.equal "Your server has a server mod 1.1.6 — SPT_Runtime/user/mods/Fika/Fika.dll"
+                        |> Expect.equal "server mod 1.1.6 — SPT_Runtime/user/mods/Fika/Fika.dll"
             ]
         ]

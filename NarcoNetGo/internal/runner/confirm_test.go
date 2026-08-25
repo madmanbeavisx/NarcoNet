@@ -1,0 +1,85 @@
+package runner
+
+import (
+	"testing"
+
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/syncplan"
+)
+
+func path(name string, enforced bool, added ...string) syncplan.PathPlan {
+	return syncplan.PathPlan{
+		SyncPath: api.SyncPath{Path: name, Name: name, Enabled: true, Enforced: enforced},
+		Added:    added,
+	}
+}
+
+func TestSkippingAnUpdateStillAppliesWhatTheServerPins(t *testing.T) {
+	// What the in-game client's SKIP UPDATE does. Declining the optional half must not decline the
+	// enforced half — an admin who pinned a path is relying on it landing.
+	plan := syncplan.Plan{Paths: []syncplan.PathPlan{
+		path("BepInEx/plugins", false, "BepInEx/plugins/Optional.dll"),
+		path("BepInEx/config", true, "BepInEx/config/Pinned.json"),
+	}}
+
+	kept := enforcedOnly(plan)
+
+	if len(kept.Paths) != 1 {
+		t.Fatalf("kept %d paths, want 1", len(kept.Paths))
+	}
+
+	if kept.Paths[0].SyncPath.Path != "BepInEx/config" {
+		t.Errorf("kept %q, want the enforced path", kept.Paths[0].SyncPath.Path)
+	}
+}
+
+func TestSkippingWhenEverythingIsPinnedChangesNothing(t *testing.T) {
+	// The in-game client hides SKIP UPDATE here, but nothing may depend on the UI for correctness.
+	plan := syncplan.Plan{Paths: []syncplan.PathPlan{
+		path("BepInEx/config", true, "BepInEx/config/Pinned.json"),
+	}}
+
+	if got := len(enforcedOnly(plan).Paths); got != 1 {
+		t.Errorf("kept %d paths, want the plan unchanged", got)
+	}
+}
+
+func TestSkippingAWhollyOptionalUpdateLeavesNothingToDo(t *testing.T) {
+	plan := syncplan.Plan{Paths: []syncplan.PathPlan{
+		path("BepInEx/plugins", false, "BepInEx/plugins/Optional.dll"),
+	}}
+
+	kept := enforcedOnly(plan)
+
+	if !kept.Empty(true) {
+		t.Errorf("want an empty plan, got %d paths", len(kept.Paths))
+	}
+}
+
+func TestKeepingDeletedFilesStillDeletesOnPinnedPaths(t *testing.T) {
+	// The promise the in-game checkbox makes: "Enforced deletions will still be applied."
+	optional := path("BepInEx/plugins", false)
+	optional.Removed = []string{"BepInEx/plugins/Gone.dll"}
+
+	pinned := path("BepInEx/config", true)
+	pinned.Removed = []string{"BepInEx/config/Gone.json"}
+
+	plan := syncplan.Plan{Paths: []syncplan.PathPlan{optional, pinned}}
+
+	deletions := plan.Deletions(false)
+
+	if len(deletions) != 1 || deletions[0] != "BepInEx/config/Gone.json" {
+		t.Errorf("deletions = %v, want only the enforced one", deletions)
+	}
+}
+
+func TestAConsoleRunAnswersYesWithoutAsking(t *testing.T) {
+	decision, err := Always{}.Confirm(t.Context(), syncplan.Plan{}, true)
+	if err != nil {
+		t.Fatalf("confirming: %v", err)
+	}
+
+	if !decision.Proceed || decision.EnforcedOnly || decision.KeepDeleted {
+		t.Errorf("got %+v, want a plain yes so console behaviour is unchanged", decision)
+	}
+}

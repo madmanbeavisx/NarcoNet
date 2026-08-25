@@ -1,54 +1,67 @@
-module View.Drift exposing (State(..), of_, shown, tooltip)
+module View.Drift exposing (State(..), notable, of_, shown, tooltip)
 
 {-| This machine's copy against the server's.
 
-Only ever shown when the two disagree. A list that annotated every row with
-"in sync" would be mostly noise, and the rows worth finding are the handful
-that are not.
+Three ways of not knowing, kept apart, because they read as the same "no" and
+are not: no install here, no file to look at, and a file that is simply not
+there. Only the last is anything the reader did or did not do.
 -}
 
 import Api exposing (Local, Mod, Version)
+import Dict
 
 
 {-| What is worth saying about a mod's local copy, if anything.
 -}
 type State
-    = -- No install here, so nothing to compare against and nothing claimed.
-      Unknown
+    = -- Not running inside a game install, so there is nothing here to compare
+      -- against and nothing is claimed about it.
+      NoInstall
+    | -- The server did not say which file it read its version from, so nothing
+      -- was looked up. An older server does this.
+      Unchecked
     | Same
     | Differs { local : String, server : String }
-      -- The server has it and this machine does not. Only ever said where an
-      -- install was found, since otherwise every mod would look missing.
+      -- An install was found and the file is not in it.
     | Absent
 
 
 {-| The client half if there is one, else the server half.
 
 One state per row rather than one per half: the row has a single version cell,
-and a mod whose halves drift differently is rare enough to leave to its own
-page.
+and a mod whose halves drift differently is rare enough to leave to its page.
 -}
 of_ : Local -> Mod -> State
 of_ local mod =
     case pick mod of
         Nothing ->
-            Unknown
+            Unchecked
 
         Just version ->
             if not local.found then
-                Unknown
+                NoInstall
 
             else
-                case Api.localVersion local (Just version) of
-                    Nothing ->
-                        Absent
+                lookUp local version
 
-                    Just here ->
-                        if here == version.number then
-                            Same
 
-                        else
-                            Differs { local = here, server = version.number }
+lookUp : Local -> Version -> State
+lookUp local version =
+    case version.path of
+        Nothing ->
+            Unchecked
+
+        Just at ->
+            case Dict.get at local.versions of
+                Nothing ->
+                    Absent
+
+                Just here ->
+                    if here == version.number then
+                        Same
+
+                    else
+                        Differs { local = here, server = version.number }
 
 
 pick : Mod -> Maybe Version
@@ -59,6 +72,22 @@ pick mod =
 
         Nothing ->
             mod.serverVersion
+
+
+{-| Whether the row should be marked. Only a real difference is: a row that
+could not be checked has nothing wrong with it.
+-}
+notable : State -> Bool
+notable state =
+    case state of
+        Differs _ ->
+            True
+
+        Absent ->
+            True
+
+        _ ->
+            False
 
 
 {-| What the version cell reads, given what the server said.
@@ -79,14 +108,17 @@ so a caller can join it without testing.
 tooltip : State -> String
 tooltip state =
     case state of
-        Unknown ->
+        Unchecked ->
             ""
 
+        NoInstall ->
+            "No game data here"
+
         Same ->
-            "You have the same."
+            "Local files: same"
 
         Differs { local } ->
-            "You have " ++ local ++ "."
+            "Local files: " ++ local
 
         Absent ->
-            "You do not have this."
+            "Local files: none"

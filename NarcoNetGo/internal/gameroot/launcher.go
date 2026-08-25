@@ -48,6 +48,14 @@ type launcherSettings struct {
 	PreferredProfile *preferredProfile `json:"PreferredProfile"`
 }
 
+// LocalServer is the built-in one, which is a candidate whether or not a launcher has ever run.
+//
+// Exported for a caller with no install to read a launcher out of: it must not fall back to reading
+// one from wherever it happens to have been started.
+func LocalServer() Server {
+	return localServer
+}
+
 // Servers lists what the launcher offers: the built-in local server, then the player's own. Matches
 // ConfigHelper.GetServers.
 func (i Install) Servers() ([]Server, error) {

@@ -58,16 +58,23 @@ suite =
             \_ ->
                 Drift.of_ (install []) onServer
                     |> Expect.equal Drift.Absent
-        , test "no install here claims nothing at all" <|
+        , test "no install here claims nothing about the files" <|
             -- The window runs from anywhere. Absent and unknown are not the same answer, and
-            -- treating them alike would mark every mod as missing.
+            -- treating them alike would mark every mod as missing at once.
             \_ ->
                 Drift.of_ { found = False, versions = Dict.empty } onServer
-                    |> Expect.equal Drift.Unknown
+                    |> Expect.equal Drift.NoInstall
+        , test "a version the server gave no file for was never looked for" <|
+            -- An older server sends the number without the path. Calling that missing would accuse
+            -- the reader of not having a file nothing ever went looking for.
+            \_ ->
+                mod (Just (Version "1.1.7" Nothing)) Nothing
+                    |> Drift.of_ (install [ ( clientPath, "1.1.6" ) ])
+                    |> Expect.equal Drift.Unchecked
         , test "a mod the server states no version for cannot drift" <|
             \_ ->
                 Drift.of_ (install [ ( clientPath, "1.1.6" ) ]) (mod Nothing Nothing)
-                    |> Expect.equal Drift.Unknown
+                    |> Expect.equal Drift.Unchecked
         , test "a server-only mod is compared on its server half" <|
             \_ ->
                 mod Nothing (Just (Version "1.0.4" (Just "SPT_Runtime/user/mods/Fika/Fika.dll")))
@@ -80,18 +87,34 @@ suite =
                         |> Expect.equal "1.1.6 → 1.1.7"
             , test "says only the server's when there is nothing to add" <|
                 \_ ->
-                    [ Drift.Same, Drift.Unknown, Drift.Absent ]
+                    [ Drift.Same, Drift.NoInstall, Drift.Absent ]
                         |> List.map (\state -> Drift.shown state "1.1.7")
                         |> Expect.equal [ "1.1.7", "1.1.7", "1.1.7" ]
             ]
         , describe "the line added to the hover text"
-            [ test "says nothing where there is no install to speak for" <|
-                \_ -> Drift.tooltip Drift.Unknown |> Expect.equal ""
+            [ test "says there is no game data rather than blaming the reader" <|
+                -- "You do not have this" about a machine that is not a game install at all is both
+                -- wrong and said about every mod at once.
+                \_ -> Drift.tooltip Drift.NoInstall |> Expect.equal "No game data here"
+            , test "adds nothing where nothing was looked up" <|
+                \_ -> Drift.tooltip Drift.Unchecked |> Expect.equal ""
             , test "names this machine's version when it differs" <|
                 \_ ->
                     Drift.tooltip (Drift.Differs { local = "1.1.6", server = "1.1.7" })
-                        |> Expect.equal "You have 1.1.6."
+                        |> Expect.equal "Local files: 1.1.6"
             , test "says plainly when the file is not here" <|
-                \_ -> Drift.tooltip Drift.Absent |> Expect.equal "You do not have this."
+                \_ -> Drift.tooltip Drift.Absent |> Expect.equal "Local files: none"
+            ]
+        , describe "which rows get marked"
+            [ test "only a real difference is worth marking" <|
+                \_ ->
+                    [ Drift.Differs { local = "1", server = "2" }, Drift.Absent ]
+                        |> List.map Drift.notable
+                        |> Expect.equal [ True, True ]
+            , test "not knowing is not something wrong with the row" <|
+                \_ ->
+                    [ Drift.Same, Drift.NoInstall, Drift.Unchecked ]
+                        |> List.map Drift.notable
+                        |> Expect.equal [ False, False, False ]
             ]
         ]

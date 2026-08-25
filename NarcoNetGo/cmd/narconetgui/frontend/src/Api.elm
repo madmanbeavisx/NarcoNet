@@ -1,14 +1,16 @@
 module Api exposing
     ( Attribution(..)
+    , Choice
     , Kind(..)
     , Local
     , Mod
     , ModFile
     , Version
     , attributionLabel
+    , Candidate
+    , decodeChoice
     , decodeLocal
     , decodeMods
-    , localVersion
     , versionPaths
     , kindLabel
     )
@@ -22,7 +24,7 @@ arrives is decoded here and everything downstream works on Elm values.
 
 import Dict exposing (Dict)
 import Json.Decode as D
-import Json.Decode.Pipeline exposing (custom, required)
+import Json.Decode.Pipeline exposing (custom, optional, required)
 
 
 {-| Which side loads a mod, and so what a change to it needs restarting.
@@ -214,8 +216,49 @@ readFrom =
     Maybe.andThen .path
 
 
-{-| What this machine has where the server read that version, if anything.
+
+{-| One server this window could look at.
 -}
-localVersion : Local -> Maybe Version -> Maybe String
-localVersion local version =
-    readFrom version |> Maybe.andThen (\at -> Dict.get at local.versions)
+type alias Candidate =
+    { id : String
+    , name : String
+    , label : String
+    , url : String
+    }
+
+
+{-| Which servers there are, and which is settled.
+
+`pinned` means a flag or the config file decided — what a per-server shortcut
+creates. The window shows it and does not offer a choice, because overriding
+what the shortcut said would make the shortcut a lie.
+
+-}
+type alias Choice =
+    { installFound : Bool
+    , root : String
+    , servers : List Candidate
+    , chosen : String
+    , pinned : Bool
+    , reason : String
+    }
+
+
+decodeChoice : D.Decoder Choice
+decodeChoice =
+    D.succeed Choice
+        |> required "installFound" D.bool
+        |> optional "root" D.string ""
+        |> optional "servers" (D.list decodeCandidate) []
+        |> optional "chosen" D.string ""
+        |> optional "pinned" D.bool False
+        |> optional "reason" D.string ""
+
+
+decodeCandidate : D.Decoder Candidate
+decodeCandidate =
+    D.succeed Candidate
+        |> required "id" D.string
+        |> optional "name" D.string ""
+        |> required "label" D.string
+        |> optional "url" D.string ""
