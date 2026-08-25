@@ -376,35 +376,48 @@ description = "Run the Elm tests"
 dir = "NarcoNetGo/cmd/narconetgui/frontend"
 # --compiler because elm-test looks for `elm` on PATH, which mise puts elsewhere.
 run = "elm-test --compiler $(mise which elm)"
+# Stamping the version, read from Directory.Build.props exactly as NarcoNetGo's own `ldflags` task
+# reads it.
+#
+# Not an environment variable with a fallback: nothing sets one for an ordinary `mise run package`,
+# so every local build came out 0.0.0-dev. The server compares this and serves a client below its
+# floor nothing but the NarcoNet plugin — so an unstamped window installs, syncs no mods, and
+# proposes to delete the ones already there.
+[tasks."gui:ldflags"]
+description = "Linker flags stamping the version into the window"
+hide = true
+run = '''
+VERSION="${VERSION:-$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' \t')}"
+printf -- '-X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=%s' "${VERSION:-0.0.0-dev}"
+'''
 
 [tasks."gui:build"]
 description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
 dir = "NarcoNetGo"
 env = { CGO_ENABLED = "1" }
-# Stamped like every other shipped binary. The version is not decoration: the server compares it and
-# serves a client older than it expects nothing but the plugin, so an unstamped build syncs no mods.
-run = """
-go build     -ldflags "-X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION:-0.0.0-dev}"     -o bin/narconetgui ./cmd/narconetgui
-"""
-
+run = 'go build -ldflags "$(mise run --quiet gui:ldflags)" -o bin/narconetgui ./cmd/narconetgui'
 [tasks."gui:build:windows"]
 description = "Cross-build the GUI for Windows (-H windowsgui hides the console)"
-depends = ["gui:bindings", "gui:elm", "gui:styles"]
+depends = ["gui:bindings", "gui:elm", "gui:styles", "gui:resource:windows"]
 dir = "NarcoNetGo"
-run = """
-GOOS=windows GOARCH=amd64 go build \
-    -ldflags "-H windowsgui -X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION:-0.0.0-dev}" \
-    -o bin/NarcoNetGui.exe ./cmd/narconetgui
-"""
+run = 'GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui $(mise run --quiet gui:ldflags)" -o bin/NarcoNetGui.exe ./cmd/narconetgui'
 
-# A wails app links the system GTK and WebKit, so there is no static Linux binary. linuxdeploy
-# bundles those libraries into the AppImage.
-#
-# wails packs an AppImage itself, but the webkit it puts in there is not relocatable: the helper
-# processes are spawned by an absolute path fixed at compile time, which does not exist on a machine
-# without webkit installed. -builddir keeps the AppDir so appimagefix can correct it, then
-# appimagetool packs the corrected one over the top.
+# The icon and the properties Windows shows in the file's details, mirroring what narconetsync
+# already does. Go links a *_windows_amd64.syso into Windows builds only, so it never reaches the
+# Linux one.
+[tasks."gui:resource:windows"]
+description = "Build the Windows resource object giving the window its icon and properties"
+dir = "NarcoNetGo"
+run = '''
+VERSION=$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' ../Directory.Build.props | tr -d ' \t')
+VERSION=${VERSION:-0.0.0}
+cd cmd/narconetgui
+go tool goversioninfo -o resource_windows_amd64.syso \
+    -file-version "$VERSION" -product-version "$VERSION" -propagate-ver-strings \
+    versioninfo.json
+'''
+
 [tasks."gui:appimage"]
 description = "Package the Linux GUI as an AppImage that runs on any distribution"
 depends = ["gui:build"]

@@ -83,3 +83,44 @@ func TestAConsoleRunAnswersYesWithoutAsking(t *testing.T) {
 		t.Errorf("got %+v, want a plain yes so console behaviour is unchanged", decision)
 	}
 }
+
+func TestAGatedClientProposesNoDeletions(t *testing.T) {
+	// A server that finds this client too old serves NarcoNet's own files and nothing else. Every
+	// other mod is then missing from the listing, and calling that a removal deletes it — silently,
+	// on the console client, which never asks.
+	plugins := path("BepInEx/plugins", false, "NarcoNet.dll")
+	plugins.Removed = []string{"BepInEx/plugins/SAIN/SAIN.dll"}
+
+	pinned := path("SPT_Runtime/user/mods", true)
+	pinned.Removed = []string{"SPT_Runtime/user/mods/fika-server/database"}
+
+	kept := withoutRemovals(syncplan.Plan{Paths: []syncplan.PathPlan{plugins, pinned}})
+
+	if got := kept.Deletions(true); len(got) != 0 {
+		t.Errorf("deletions = %v, want none", got)
+	}
+
+	// Even the pinned path, since the listing is incomplete rather than authoritative.
+	if got := kept.Deletions(false); len(got) != 0 {
+		t.Errorf("enforced deletions = %v, want none", got)
+	}
+
+	// What it is served still lands, which is the whole point: it can update itself.
+	if got := len(kept.Downloads()); got != 1 {
+		t.Errorf("downloads = %d, want the one file it was offered", got)
+	}
+}
+
+func TestOnlyAnOldClientIsGated(t *testing.T) {
+	for _, version := range []string{"1.5.0", "1.5.2", "2.0.0"} {
+		if tooOldForServer(version) {
+			t.Errorf("%s should not be gated", version)
+		}
+	}
+
+	for _, version := range []string{"0.0.0-dev", "1.4.9", "1.0.0"} {
+		if !tooOldForServer(version) {
+			t.Errorf("%s should be gated", version)
+		}
+	}
+}

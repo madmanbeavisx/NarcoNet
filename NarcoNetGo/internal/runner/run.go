@@ -120,11 +120,12 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	// This binary cannot replace itself — it protects its own executable, and the in-game client is
 	// what swaps it out — so unlike the plugin it does not become current by running. Say what to do
 	// about it rather than letting it gate every run from here on.
-	if tooOldForServer(Version) {
+	gated := tooOldForServer(Version)
+	if gated {
 		out.Warnf(
 			"this client is %s, older than the %s the server expects: it is being served the NarcoNet "+
-				"plugin only, so no mods will sync. Start the game once to let the in-game client replace "+
-				"%s, or update it by hand.",
+				"plugin only, so no mods will sync and nothing will be removed. Start the game once to let "+
+				"the in-game client replace %s, or update it by hand.",
 			Version, minimumCompatibleClient, filepath.Base(selfExecutable()))
 	} else if serverVersion != Version {
 		out.Warnf("the server runs NarcoNet %s and this client is %s", serverVersion, Version)
@@ -242,6 +243,17 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		Installed:          record,
 	})
 
+	if gated {
+		// The server narrowed what it serves to NarcoNet's own files, so everything it did not
+		// mention is withheld rather than gone. Comparing against a deliberately partial list and
+		// calling the difference a removal deletes every other mod on the install — which is what
+		// this did until an unversioned build made it visible.
+		//
+		// Enforced paths are dropped too: the list is incomplete, not authoritative, so nothing in
+		// it can license a deletion.
+		plan = withoutRemovals(plan)
+	}
+
 	out.Plan(plan, deleteRemoved)
 
 	if plan.Empty(deleteRemoved) {
@@ -291,9 +303,14 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 
 	// Written only once the work is done, so a run that failed partway leaves the previous record
 	// standing rather than claiming files it never installed.
-	updateInstalledRecord(record, plan, remote, deleteRemoved)
-	if err := installed.Save(recordPath, record, applier); err != nil {
-		out.Warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
+	// Not rewritten from a narrowed listing. The record is what licenses a later removal, and one
+	// rebuilt from NarcoNet's own files alone would forget every other mod it had installed — so the
+	// updated client that comes next would refuse to clean up after them.
+	if !gated {
+		updateInstalledRecord(record, plan, remote, deleteRemoved)
+		if err := installed.Save(recordPath, record, applier); err != nil {
+			out.Warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
+		}
 	}
 
 	return nil
@@ -305,6 +322,21 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 // about; or the server retired one, advertising it deliberately empty. A path NarcoNet has never
 // synced is in neither list — there is nothing of ours under it, and a mod the player installed by
 // hand is not ours to remove just because the admin never offered it.
+// withoutRemovals keeps the downloads and drops every deletion.
+//
+// For a plan built against a file list the server deliberately narrowed, where a file's absence says
+// nothing about whether it should still be on disk.
+func withoutRemovals(plan syncplan.Plan) syncplan.Plan {
+	kept := make([]syncplan.PathPlan, 0, len(plan.Paths))
+
+	for _, path := range plan.Paths {
+		path.Removed = nil
+		kept = append(kept, path)
+	}
+
+	return syncplan.Plan{Paths: kept}
+}
+
 // enforcedOnly drops every path the server does not pin, which is what declining the optional half
 // of an update leaves behind.
 func enforcedOnly(plan syncplan.Plan) syncplan.Plan {
