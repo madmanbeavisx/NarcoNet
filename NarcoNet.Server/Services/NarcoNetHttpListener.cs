@@ -30,7 +30,8 @@ public class NarcoNetHttpListener(
     MimeTypeHelper mimeTypeHelper,
     ServerPathService paths,
     UploadKeyService uploadKeys,
-    UploadStagingService uploadStaging)
+    UploadStagingService uploadStaging,
+    UploadApplyService uploadApply)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -393,22 +394,8 @@ public class NarcoNetHttpListener(
     protected override async Task GetUploadCapabilitiesAsync(
         HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
     {
-        if (!uploadKeys.Enabled)
+        if (await RefuseUnlessAuthorisedAsync(context, cancellationToken))
         {
-            await WriteUploadRefusalAsync(context, 403,
-                "NarcoNet: this server does not accept uploads. An admin enables them with 'upload.enabled' "
-                + "in config.yaml.", cancellationToken);
-
-            return;
-        }
-
-        if (!uploadKeys.Matches(context.Request.Headers[NarcoNetHeaders.UploadKey].FirstOrDefault()))
-        {
-            await WriteUploadRefusalAsync(context, 401,
-                $"NarcoNet: that is not this server's upload key. It is in "
-                + $"{NarcoNetConstants.ServerDataDirectoryName}/{UploadKeyService.FileName} on the server.",
-                cancellationToken);
-
             return;
         }
 
@@ -433,22 +420,8 @@ public class NarcoNetHttpListener(
     protected override async Task UploadArchiveAsync(
         HttpContext context, ResolvedProfile profile, string? name, CancellationToken cancellationToken)
     {
-        if (!uploadKeys.Enabled)
+        if (await RefuseUnlessAuthorisedAsync(context, cancellationToken))
         {
-            await WriteUploadRefusalAsync(context, 403,
-                "NarcoNet: this server does not accept uploads. An admin enables them with 'upload.enabled' "
-                + "in config.yaml.", cancellationToken);
-
-            return;
-        }
-
-        if (!uploadKeys.Matches(context.Request.Headers[NarcoNetHeaders.UploadKey].FirstOrDefault()))
-        {
-            await WriteUploadRefusalAsync(context, 401,
-                $"NarcoNet: that is not this server's upload key. It is in "
-                + $"{NarcoNetConstants.ServerDataDirectoryName}/{UploadKeyService.FileName} on the server.",
-                cancellationToken);
-
             return;
         }
 
@@ -484,6 +457,106 @@ public class NarcoNetHttpListener(
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = outcome.Status;
         await context.Response.WriteAsync(accepted.ToJsonString(), cancellationToken);
+    }
+
+    /// <summary>
+    ///     Install a staged archive. The step the admin agrees to after reading the plan, and the
+    ///     first point at which anything outside NarcoNet's data folder changes.
+    /// </summary>
+    protected override async Task ApplyUploadAsync(
+        HttpContext context, ResolvedProfile profile, string? id, CancellationToken cancellationToken)
+    {
+        if (await RefuseUnlessAuthorisedAsync(context, cancellationToken))
+        {
+            return;
+        }
+
+        UploadOutcome reopened = uploadStaging.Reopen(id);
+        if (reopened.Staged is not { } staged)
+        {
+            await WriteUploadRefusalAsync(context, reopened.Status, reopened.Message, cancellationToken);
+
+            return;
+        }
+
+        ApplyResult result = uploadApply.Apply(staged.Path, staged.Plan.Files);
+
+        // Whatever happened, the archive has served its purpose — a half-applied one is not something
+        // to retry blindly, and the admin has the report to act on.
+        uploadStaging.DiscardStaged(staged.Id);
+
+        // The hashes clients compare against are now stale, and the watcher may not see a burst of
+        // writes it was not watching for.
+        syncService.InvalidateHashCache();
+
+        var report = new JsonObject
+        {
+            ["Id"] = staged.Id,
+            ["RestartRequired"] = result.RestartRequired,
+            ["UnservedRoots"] = new JsonArray(
+                [.. UnservedRoots(staged.Plan.Roots).Select(root => JsonValue.Create(root))]),
+            ["RenamedAside"] = new JsonArray(
+                [.. result.Files.Where(f => f.RenamedAside).Select(f => JsonValue.Create(f.Path))]),
+            ["Files"] = new JsonArray(
+            [
+                .. result.Files.Select(file => (JsonNode)new JsonObject
+                {
+                    ["Path"] = file.Path,
+                    ["Replaced"] = file.Replaced,
+                }),
+            ]),
+        };
+
+        if (result.Failure != null)
+        {
+            report["Failure"] = result.Failure;
+        }
+
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = result.Failure == null ? 200 : 500;
+        await context.Response.WriteAsync(report.ToJsonString(), cancellationToken);
+    }
+
+    /// <summary>For an admin who reads the plan and says no.</summary>
+    protected override async Task DiscardUploadAsync(
+        HttpContext context, ResolvedProfile profile, string? id, CancellationToken cancellationToken)
+    {
+        if (await RefuseUnlessAuthorisedAsync(context, cancellationToken))
+        {
+            return;
+        }
+
+        uploadStaging.DiscardStaged(id);
+
+        context.Response.StatusCode = 204;
+    }
+
+    /// <summary>
+    ///     The two refusals every upload endpoint shares. True when one was written and the caller
+    ///     should stop.
+    /// </summary>
+    private async Task<bool> RefuseUnlessAuthorisedAsync(HttpContext context, CancellationToken cancellationToken)
+    {
+        if (!uploadKeys.Enabled)
+        {
+            await WriteUploadRefusalAsync(context, 403,
+                "NarcoNet: this server does not accept uploads. An admin enables them with 'upload.enabled' "
+                + "in config.yaml.", cancellationToken);
+
+            return true;
+        }
+
+        if (!uploadKeys.Matches(context.Request.Headers[NarcoNetHeaders.UploadKey].FirstOrDefault()))
+        {
+            await WriteUploadRefusalAsync(context, 401,
+                $"NarcoNet: that is not this server's upload key. It is in "
+                + $"{NarcoNetConstants.ServerDataDirectoryName}/{UploadKeyService.FileName} on the server.",
+                cancellationToken);
+
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>

@@ -80,6 +80,16 @@ public static class NarcoNetRoutes
     ///     Send a mod archive to the server
     /// </summary>
     public const string UploadArchive = "/narconet/upload";
+
+    /// <summary>
+    ///     Install a staged archive
+    /// </summary>
+    public const string ApplyUpload = "/narconet/upload/apply";
+
+    /// <summary>
+    ///     Throw away a staged archive
+    /// </summary>
+    public const string DiscardUpload = "/narconet/upload/discard";
 }
 
 /// <summary>
@@ -338,6 +348,39 @@ public abstract class NarcoNetApiBase : IHttpListener
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
     protected abstract Task UploadArchiveAsync(HttpContext context, ResolvedProfile profile, string? name, CancellationToken cancellationToken);
 
+    /// <summary>
+    ///     Install a staged archive
+    ///
+    ///     Unpacks a staged archive into the game root. This is the step the admin agrees to after
+    ///     reading the plan, and the first point at which anything outside NarcoNet&apos;s data folder
+    ///     changes.
+    ///
+    ///     Files are merged, not swapped: a mod that keeps its own files beside the ones it ships keeps
+    ///     them. A file the running server or a running game holds open is renamed aside rather than
+    ///     overwritten, and the copy left behind is swept on a later start.
+    ///
+    ///     The archive is checked again here. It has not changed, but the game root may have, and the
+    ///     checks are cheap next to the cost of being wrong about them.
+    /// </summary>
+    /// <param name="context">Write the whole response yourself: this operation is not a serialised value.</param>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="id">The Id the upload was staged under.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task ApplyUploadAsync(HttpContext context, ResolvedProfile profile, string? id, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Throw away a staged archive
+    ///
+    ///     For an admin who reads the plan and says no. Staging is also cleared when the server starts
+    ///     and when a much older upload is still sitting there, so forgetting to call this costs disk
+    ///     until the next restart rather than forever.
+    /// </summary>
+    /// <param name="context">Write the whole response yourself: this operation is not a serialised value.</param>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="id">The Id the upload was staged under.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task DiscardUploadAsync(HttpContext context, ResolvedProfile profile, string? id, CancellationToken cancellationToken);
+
     /// <inheritdoc />
     public bool CanHandle(HttpContext context)
     {
@@ -461,6 +504,32 @@ public abstract class NarcoNetApiBase : IHttpListener
                     {
                         string? name = context.Request.Query["name"].FirstOrDefault();
                         await UploadArchiveAsync(context, profile, name, requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "POST", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.ApplyUpload:
+                {
+                    if (HttpMethods.IsPost(context.Request.Method))
+                    {
+                        string? id = context.Request.Query["id"].FirstOrDefault();
+                        await ApplyUploadAsync(context, profile, id, requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "POST", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.DiscardUpload:
+                {
+                    if (HttpMethods.IsPost(context.Request.Method))
+                    {
+                        string? id = context.Request.Query["id"].FirstOrDefault();
+                        await DiscardUploadAsync(context, profile, id, requestToken);
                         return;
                     }
 

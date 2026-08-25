@@ -49,7 +49,8 @@ public class NarcoNetServer(
     SyncService syncService,
     ServerPathService serverPaths,
     UploadKeyService uploadKeys,
-    UploadStagingService uploadStaging)
+    UploadStagingService uploadStaging,
+    UploadApplyService uploadApply)
     : IOnLoad
 {
     private static bool _loadFailed;
@@ -103,6 +104,9 @@ public class NarcoNetServer(
 
             // Nothing can be in flight while the server is starting, so anything here is debris.
             uploadStaging.SweepAbandoned();
+
+            // Startup is the one moment nothing holds these open.
+            uploadApply.SweepRenamedAside(config.SyncPaths.Select(syncPath => syncPath.Path));
 
             LogConfiguredProfiles(config);
 

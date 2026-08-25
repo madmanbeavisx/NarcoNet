@@ -229,8 +229,60 @@ type UploadArchiveParams struct {
 	NarconetUploadKey *UploadKey `json:"narconet-upload-key,omitempty"`
 }
 
+// ApplyUploadParams defines parameters for ApplyUpload.
+type ApplyUploadParams struct {
+	// Id The Id the upload was staged under.
+	Id string `form:"id" json:"id"`
+
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+
+	// NarconetUploadKey The key from data/upload-key.txt on the server, which the server prints once when it mints
+	// it. Only the upload endpoints look at it; everything else on this contract is anonymous.
+	NarconetUploadKey *UploadKey `json:"narconet-upload-key,omitempty"`
+}
+
 // GetUploadCapabilitiesParams defines parameters for GetUploadCapabilities.
 type GetUploadCapabilitiesParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+
+	// NarconetUploadKey The key from data/upload-key.txt on the server, which the server prints once when it mints
+	// it. Only the upload endpoints look at it; everything else on this contract is anonymous.
+	NarconetUploadKey *UploadKey `json:"narconet-upload-key,omitempty"`
+}
+
+// DiscardUploadParams defines parameters for DiscardUpload.
+type DiscardUploadParams struct {
+	// Id The Id the upload was staged under.
+	Id string `form:"id" json:"id"`
+
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
 	// decides what a client may download. An unknown name falls back to the base configuration.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
@@ -423,6 +475,22 @@ type ClientInterface interface {
 	// Corresponds with POST /narconet/upload (the `UploadArchive` operationId).
 	UploadArchiveWithBody(ctx context.Context, params *UploadArchiveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ApplyUpload Install a staged archive
+	//
+	// Unpacks a staged archive into the game root. This is the step the admin agrees to after
+	// reading the plan, and the first point at which anything outside NarcoNet's data folder
+	// changes.
+	//
+	// Files are merged, not swapped: a mod that keeps its own files beside the ones it ships keeps
+	// them. A file the running server or a running game holds open is renamed aside rather than
+	// overwritten, and the copy left behind is swept on a later start.
+	//
+	// The archive is checked again here. It has not changed, but the game root may have, and the
+	// checks are cheap next to the cost of being wrong about them.
+	//
+	// Corresponds with POST /narconet/upload/apply (the `ApplyUpload` operationId).
+	ApplyUpload(ctx context.Context, params *ApplyUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetUploadCapabilities What this server will accept from an upload
 	//
 	// Lets a client check its key and learn the limits before sending an archive that may be
@@ -435,6 +503,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
 	GetUploadCapabilities(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiscardUpload Throw away a staged archive
+	//
+	// For an admin who reads the plan and says no. Staging is also cleared when the server starts
+	// and when a much older upload is still sitting there, so forgetting to call this costs disk
+	// until the next restart rather than forever.
+	//
+	// Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
+	DiscardUpload(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetVersion Server mod version
 	//
@@ -593,6 +670,32 @@ func (c *Client) UploadArchiveWithBody(ctx context.Context, params *UploadArchiv
 	return c.Client.Do(req)
 }
 
+// ApplyUpload Install a staged archive
+//
+// Unpacks a staged archive into the game root. This is the step the admin agrees to after
+// reading the plan, and the first point at which anything outside NarcoNet's data folder
+// changes.
+//
+// Files are merged, not swapped: a mod that keeps its own files beside the ones it ships keeps
+// them. A file the running server or a running game holds open is renamed aside rather than
+// overwritten, and the copy left behind is swept on a later start.
+//
+// The archive is checked again here. It has not changed, but the game root may have, and the
+// checks are cheap next to the cost of being wrong about them.
+//
+// Corresponds with POST /narconet/upload/apply (the `ApplyUpload` operationId).
+func (c *Client) ApplyUpload(ctx context.Context, params *ApplyUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewApplyUploadRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetUploadCapabilities What this server will accept from an upload
 //
 // Lets a client check its key and learn the limits before sending an archive that may be
@@ -606,6 +709,25 @@ func (c *Client) UploadArchiveWithBody(ctx context.Context, params *UploadArchiv
 // Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
 func (c *Client) GetUploadCapabilities(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetUploadCapabilitiesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DiscardUpload Throw away a staged archive
+//
+// For an admin who reads the plan and says no. Staging is also cleared when the server starts
+// and when a much older upload is still sitting there, so forgetting to call this costs disk
+// until the next restart rather than forever.
+//
+// Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
+func (c *Client) DiscardUpload(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiscardUploadRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1075,6 +1197,93 @@ func NewUploadArchiveRequestWithBody(server string, params *UploadArchiveParams,
 	return req, nil
 }
 
+// NewApplyUploadRequest constructs an http.Request for the ApplyUpload method
+func NewApplyUploadRequest(server string, params *ApplyUploadParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/upload/apply")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+		if params.NarconetUploadKey != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "narconet-upload-key", *params.NarconetUploadKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-upload-key", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetUploadCapabilitiesRequest constructs an http.Request for the GetUploadCapabilities method
 func NewGetUploadCapabilitiesRequest(server string, params *GetUploadCapabilitiesParams) (*http.Request, error) {
 	var err error
@@ -1095,6 +1304,93 @@ func NewGetUploadCapabilitiesRequest(server string, params *GetUploadCapabilitie
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+		if params.NarconetUploadKey != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "narconet-upload-key", *params.NarconetUploadKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-upload-key", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDiscardUploadRequest constructs an http.Request for the DiscardUpload method
+func NewDiscardUploadRequest(server string, params *DiscardUploadParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/upload/discard")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "id", params.Id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1326,6 +1622,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /narconet/upload (the `UploadArchive` operationId).
 	UploadArchiveWithBodyWithResponse(ctx context.Context, params *UploadArchiveParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UploadArchiveResponse, error)
 
+	// ApplyUploadWithResponse Install a staged archive
+	//
+	// Unpacks a staged archive into the game root. This is the step the admin agrees to after
+	// reading the plan, and the first point at which anything outside NarcoNet's data folder
+	// changes.
+	//
+	// Files are merged, not swapped: a mod that keeps its own files beside the ones it ships keeps
+	// them. A file the running server or a running game holds open is renamed aside rather than
+	// overwritten, and the copy left behind is swept on a later start.
+	//
+	// The archive is checked again here. It has not changed, but the game root may have, and the
+	// checks are cheap next to the cost of being wrong about them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /narconet/upload/apply (the `ApplyUpload` operationId).
+	ApplyUploadWithResponse(ctx context.Context, params *ApplyUploadParams, reqEditors ...RequestEditorFn) (*ApplyUploadResponse, error)
+
 	// GetUploadCapabilitiesWithResponse What this server will accept from an upload
 	//
 	// Lets a client check its key and learn the limits before sending an archive that may be
@@ -1340,6 +1654,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /narconet/upload/capabilities (the `GetUploadCapabilities` operationId).
 	GetUploadCapabilitiesWithResponse(ctx context.Context, params *GetUploadCapabilitiesParams, reqEditors ...RequestEditorFn) (*GetUploadCapabilitiesResponse, error)
+
+	// DiscardUploadWithResponse Throw away a staged archive
+	//
+	// For an admin who reads the plan and says no. Staging is also cleared when the server starts
+	// and when a much older upload is still sitting there, so forgetting to call this costs disk
+	// until the next restart rather than forever.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
+	DiscardUploadWithResponse(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*DiscardUploadResponse, error)
 
 	// GetVersionWithResponse Server mod version
 	//
@@ -1737,6 +2062,89 @@ func (r UploadArchiveResponse) ContentType() string {
 	return ""
 }
 
+type ApplyUploadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		// Files Every file written, in the order they were written.
+		Files []struct {
+			Path string `json:"Path"`
+
+			// Replaced Whether something was already there.
+			Replaced bool `json:"Replaced"`
+		} `json:"Files"`
+		Id string `json:"Id"`
+
+		// RenamedAside Files that could not be replaced in place because a process had them open, and
+		// were renamed instead. The old copies are swept on a later start. Not an error:
+		// the new file is in place, the old code simply keeps running until a restart.
+		RenamedAside []string `json:"RenamedAside"`
+
+		// RestartRequired Whether anything installed only takes effect after SPT is restarted — server
+		// mods, and anything that had to be renamed aside.
+		RestartRequired bool `json:"RestartRequired"`
+
+		// UnservedRoots Roots no enabled sync path covers, repeated from the plan.
+		UnservedRoots []string `json:"UnservedRoots"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ApplyUploadResponse) GetJSON200() *struct {
+	// Files Every file written, in the order they were written.
+	Files []struct {
+		Path string `json:"Path"`
+
+		// Replaced Whether something was already there.
+		Replaced bool `json:"Replaced"`
+	} `json:"Files"`
+	Id string `json:"Id"`
+
+	// RenamedAside Files that could not be replaced in place because a process had them open, and
+	// were renamed instead. The old copies are swept on a later start. Not an error:
+	// the new file is in place, the old code simply keeps running until a restart.
+	RenamedAside []string `json:"RenamedAside"`
+
+	// RestartRequired Whether anything installed only takes effect after SPT is restarted — server
+	// mods, and anything that had to be renamed aside.
+	RestartRequired bool `json:"RestartRequired"`
+
+	// UnservedRoots Roots no enabled sync path covers, repeated from the plan.
+	UnservedRoots []string `json:"UnservedRoots"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r ApplyUploadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ApplyUploadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ApplyUploadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ApplyUploadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetUploadCapabilitiesResponse200Headers the declared response headers of an HTTP 200 response for GetUploadCapabilities
 type GetUploadCapabilitiesResponse200Headers struct {
 	NarconetProfileApplied string
@@ -1815,6 +2223,40 @@ func (r GetUploadCapabilitiesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetUploadCapabilitiesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiscardUploadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DiscardUploadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DiscardUploadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiscardUploadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiscardUploadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2001,6 +2443,30 @@ func (c *ClientWithResponses) UploadArchiveWithBodyWithResponse(ctx context.Cont
 	return ParseUploadArchiveResponse(rsp)
 }
 
+// ApplyUploadWithResponse Install a staged archive
+//
+// Unpacks a staged archive into the game root. This is the step the admin agrees to after
+// reading the plan, and the first point at which anything outside NarcoNet's data folder
+// changes.
+//
+// Files are merged, not swapped: a mod that keeps its own files beside the ones it ships keeps
+// them. A file the running server or a running game holds open is renamed aside rather than
+// overwritten, and the copy left behind is swept on a later start.
+//
+// The archive is checked again here. It has not changed, but the game root may have, and the
+// checks are cheap next to the cost of being wrong about them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /narconet/upload/apply (the `ApplyUpload` operationId).
+func (c *ClientWithResponses) ApplyUploadWithResponse(ctx context.Context, params *ApplyUploadParams, reqEditors ...RequestEditorFn) (*ApplyUploadResponse, error) {
+	rsp, err := c.ApplyUpload(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseApplyUploadResponse(rsp)
+}
+
 // GetUploadCapabilitiesWithResponse What this server will accept from an upload
 //
 // Lets a client check its key and learn the limits before sending an archive that may be
@@ -2020,6 +2486,23 @@ func (c *ClientWithResponses) GetUploadCapabilitiesWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseGetUploadCapabilitiesResponse(rsp)
+}
+
+// DiscardUploadWithResponse Throw away a staged archive
+//
+// For an admin who reads the plan and says no. Staging is also cleared when the server starts
+// and when a much older upload is still sitting there, so forgetting to call this costs disk
+// until the next restart rather than forever.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
+func (c *ClientWithResponses) DiscardUploadWithResponse(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*DiscardUploadResponse, error) {
+	rsp, err := c.DiscardUpload(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiscardUploadResponse(rsp)
 }
 
 // GetVersionWithResponse Server mod version
@@ -2344,6 +2827,68 @@ func ParseUploadArchiveResponse(rsp *http.Response) (*UploadArchiveResponse, err
 	return response, nil
 }
 
+// ParseApplyUploadResponse parses an HTTP response from a ApplyUploadWithResponse call
+func ParseApplyUploadResponse(rsp *http.Response) (*ApplyUploadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ApplyUploadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			// Files Every file written, in the order they were written.
+			Files []struct {
+				Path string `json:"Path"`
+
+				// Replaced Whether something was already there.
+				Replaced bool `json:"Replaced"`
+			} `json:"Files"`
+			Id string `json:"Id"`
+
+			// RenamedAside Files that could not be replaced in place because a process had them open, and
+			// were renamed instead. The old copies are swept on a later start. Not an error:
+			// the new file is in place, the old code simply keeps running until a restart.
+			RenamedAside []string `json:"RenamedAside"`
+
+			// RestartRequired Whether anything installed only takes effect after SPT is restarted — server
+			// mods, and anything that had to be renamed aside.
+			RestartRequired bool `json:"RestartRequired"`
+
+			// UnservedRoots Roots no enabled sync path covers, repeated from the plan.
+			UnservedRoots []string `json:"UnservedRoots"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	case rsp.StatusCode == 422:
+		break // No content-type
+
+	case rsp.StatusCode == 500:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
 // ParseGetUploadCapabilitiesResponse parses an HTTP response from a GetUploadCapabilitiesWithResponse call
 func ParseGetUploadCapabilitiesResponse(rsp *http.Response) (*GetUploadCapabilitiesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -2402,6 +2947,22 @@ func ParseGetUploadCapabilitiesResponse(rsp *http.Response) (*GetUploadCapabilit
 			headers.NarconetProfileApplied = value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDiscardUploadResponse parses an HTTP response from a DiscardUploadWithResponse call
+func ParseDiscardUploadResponse(rsp *http.Response) (*DiscardUploadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiscardUploadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil

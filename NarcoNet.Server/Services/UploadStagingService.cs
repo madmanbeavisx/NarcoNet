@@ -214,6 +214,44 @@ public class UploadStagingService(ILogger<UploadStagingService> logger)
         return new UploadOutcome(202, "staged", new StagedArchive(id, name, archivePath, bytes, plan));
     }
 
+    /// <summary>
+    ///     Find a staged archive by the Id it was accepted under, and re-check it.
+    ///
+    ///     Checked again rather than trusting the plan from the upload: the archive has not changed,
+    ///     but the game root may have, and re-reading a listing costs nothing next to installing the
+    ///     wrong thing.
+    /// </summary>
+    internal UploadOutcome Reopen(string? id)
+    {
+        if (StagingRoot == null || string.IsNullOrWhiteSpace(id) || id != Path.GetFileName(id))
+        {
+            return new UploadOutcome(404, "NarcoNet: nothing is staged under that id.");
+        }
+
+        string directory = Path.Combine(StagingRoot, id);
+        string? archive = Directory.Exists(directory)
+            ? Directory.EnumerateFiles(directory).FirstOrDefault(ArchiveReader.IsSupported)
+            : null;
+
+        if (archive == null)
+        {
+            return new UploadOutcome(404, "NarcoNet: nothing is staged under that id.");
+        }
+
+        return Inspect(id, Path.GetFileName(archive), archive, new FileInfo(archive).Length);
+    }
+
+    /// <summary>Throw a staged archive away, whether or not it is there.</summary>
+    internal void DiscardStaged(string? id)
+    {
+        if (StagingRoot == null || string.IsNullOrWhiteSpace(id) || id != Path.GetFileName(id))
+        {
+            return;
+        }
+
+        Discard(Path.Combine(StagingRoot, id));
+    }
+
     /// <summary>Where NarcoNet itself lives, game-root-relative, so an archive cannot overwrite it.</summary>
     internal string ModFolderRelative { get; set; } = string.Empty;
 

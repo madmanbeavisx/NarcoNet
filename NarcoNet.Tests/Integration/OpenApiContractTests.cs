@@ -39,7 +39,8 @@ public class OpenApiContractTests
             paths,
             // Uninitialised means upload is off, which is what every test that does not care wants.
             uploadKeys ?? new UploadKeyService(NullLogger<UploadKeyService>.Instance),
-            new UploadStagingService(NullLogger<UploadStagingService>.Instance));
+            new UploadStagingService(NullLogger<UploadStagingService>.Instance),
+            new UploadApplyService(NullLogger<UploadApplyService>.Instance, paths));
 
         if (initialize)
         {

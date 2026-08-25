@@ -44,7 +44,8 @@ public class UploadCapabilitiesTests : IDisposable
             new MimeTypeHelper(),
             paths,
             keys,
-            new UploadStagingService(NullLogger<UploadStagingService>.Instance));
+            new UploadStagingService(NullLogger<UploadStagingService>.Instance),
+            new UploadApplyService(NullLogger<UploadApplyService>.Instance, paths));
 
         listener.Initialize(
             new NarcoNetConfig

@@ -53,6 +53,44 @@ internal static class ArchiveReader
             : ListZip(archivePath);
     }
 
+    /// <summary>
+    ///     Walk every file entry once, handing each to <paramref name="visit"/> with a stream over its
+    ///     contents.
+    ///
+    ///     One pass rather than an open-per-entry: a 7z is solid-compressed, so seeking back for each
+    ///     file in turn would decompress the whole archive again every time.
+    /// </summary>
+    public static void ForEachFile(string archivePath, Action<string, Stream> visit)
+    {
+        string extension = System.IO.Path.GetExtension(archivePath);
+
+        if (extension.Equals(".7z", StringComparison.OrdinalIgnoreCase))
+        {
+            using var archive = (SevenZipArchive)SevenZipArchive.OpenArchive(archivePath, new ReaderOptions());
+
+            foreach (SevenZipArchiveEntry entry in archive.Entries.Where(e => !e.IsDirectory))
+            {
+                using Stream stream = entry.OpenEntryStream();
+                visit(entry.Key ?? string.Empty, stream);
+            }
+
+            return;
+        }
+
+        using ZipArchive zip = ZipFile.OpenRead(archivePath);
+
+        foreach (ZipArchiveEntry entry in zip.Entries)
+        {
+            if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
+            {
+                continue;
+            }
+
+            using Stream stream = entry.Open();
+            visit(entry.FullName, stream);
+        }
+    }
+
     private static List<ArchiveEntry> ListZip(string archivePath)
     {
         using ZipArchive archive = ZipFile.OpenRead(archivePath);

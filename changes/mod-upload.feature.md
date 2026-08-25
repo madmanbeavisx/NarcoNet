@@ -1,0 +1,1 @@
+Mods can be installed from the NarcoNet client instead of scp: enable `upload` in the server config, and the server mints a key, checks each archive it is sent, and reports what it would write before anything is installed.

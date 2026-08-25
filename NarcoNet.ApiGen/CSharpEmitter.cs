@@ -216,7 +216,10 @@ internal static class CSharpEmitter
 
             foreach (QueryParameterModel query in operation.QueryParameters)
             {
-                EmitParamDoc(output, 1, query.ParameterName, query.Description);
+                // Falls back to the wire name rather than emitting nothing: a parameter the spec left
+                // undescribed would otherwise document every parameter but one, which is CS1573.
+                EmitParamDoc(output, 1, query.ParameterName,
+                    query.Description ?? $"The '{query.WireName}' query parameter.");
                 parameters.Add($"{query.ClrType} {query.ParameterName}");
             }
 

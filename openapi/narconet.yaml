@@ -439,6 +439,117 @@ paths:
             the game root, a symbolic link, something outside the allowed roots, two entries
             differing only in case, or a compression ratio no mod file has.
 
+  /narconet/upload/apply:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+      - $ref: '#/components/parameters/UploadKey'
+    post:
+      operationId: applyUpload
+      tags: [upload]
+      x-narconet-raw: true
+      summary: Install a staged archive
+      description: |
+        Unpacks a staged archive into the game root. This is the step the admin agrees to after
+        reading the plan, and the first point at which anything outside NarcoNet's data folder
+        changes.
+
+        Files are merged, not swapped: a mod that keeps its own files beside the ones it ships keeps
+        them. A file the running server or a running game holds open is renamed aside rather than
+        overwritten, and the copy left behind is swept on a later start.
+
+        The archive is checked again here. It has not changed, but the game root may have, and the
+        checks are cheap next to the cost of being wrong about them.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: The Id the upload was staged under.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Installed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Id, Files, RenamedAside, RestartRequired, UnservedRoots]
+                properties:
+                  Id:
+                    type: string
+                  Files:
+                    type: array
+                    description: Every file written, in the order they were written.
+                    items:
+                      type: object
+                      required: [Path, Replaced]
+                      properties:
+                        Path:
+                          type: string
+                        Replaced:
+                          type: boolean
+                          description: Whether something was already there.
+                  RenamedAside:
+                    type: array
+                    items:
+                      type: string
+                    description: |
+                      Files that could not be replaced in place because a process had them open, and
+                      were renamed instead. The old copies are swept on a later start. Not an error:
+                      the new file is in place, the old code simply keeps running until a restart.
+                  RestartRequired:
+                    type: boolean
+                    description: |
+                      Whether anything installed only takes effect after SPT is restarted — server
+                      mods, and anything that had to be renamed aside.
+                  UnservedRoots:
+                    type: array
+                    items:
+                      type: string
+                    description: Roots no enabled sync path covers, repeated from the plan.
+        '401':
+          description: Upload is enabled, but the key is missing or wrong.
+        '403':
+          description: This server does not accept uploads.
+        '404':
+          description: No archive is staged under that Id.
+        '422':
+          description: The archive no longer passes its checks and was not installed.
+        '500':
+          description: |
+            Installing failed part way. The body says what was written before it stopped: an install
+            is not a transaction, and pretending otherwise would hide a half-installed mod.
+
+  /narconet/upload/discard:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+      - $ref: '#/components/parameters/UploadKey'
+    post:
+      operationId: discardUpload
+      tags: [upload]
+      x-narconet-raw: true
+      summary: Throw away a staged archive
+      description: |
+        For an admin who reads the plan and says no. Staging is also cleared when the server starts
+        and when a much older upload is still sitting there, so forgetting to call this costs disk
+        until the next restart rather than forever.
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: The Id the upload was staged under.
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Gone, or was never there.
+        '401':
+          description: Upload is enabled, but the key is missing or wrong.
+        '403':
+          description: This server does not accept uploads.
+
 components:
 
   headers:
