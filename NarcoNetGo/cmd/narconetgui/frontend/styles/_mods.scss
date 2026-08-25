@@ -34,10 +34,11 @@
   gap: 2px;
 }
 
-// One grid so every row's columns line up, however wide a name or version is.
+// Fixed tracks rather than auto: every row is its own grid, so `auto` sizes each row to its own
+// content and the columns march about. Widths are in rem, which the webview's zoom scales with.
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto auto 12px;
+  grid-template-columns: minmax(0, 1fr) 7.5rem 4.5rem 7.5rem 5rem 5rem 12px;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -62,6 +63,10 @@
 .row-version {
   font: 12px/1 $mono;
   color: var(--muted);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 
   // Halves that disagree are worth a second look, not a warning: plenty of mods
   // number their two sides differently on purpose.
@@ -74,18 +79,23 @@
   }
 }
 
+// Right-aligned so the digits line up down the list rather than the words.
 .row-files,
 .row-size {
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+  text-align: right;
 }
 
 .row-chevron {
   color: var(--muted);
 }
 
+// A badge sits in a fixed track, so it fills neither more nor less than its column and the ones
+// after it stay put.
 .badge {
+  justify-self: center;
   font-size: 11px;
   line-height: 1;
   padding: 4px 7px;
@@ -111,6 +121,12 @@
 .badge-other {
   background: tint(var(--muted), 16%);
   color: var(--muted);
+}
+
+// Nothing to say, but the column is still there: an absent element would pull every later column
+// left on that row alone.
+.badge-empty {
+  visibility: hidden;
 }
 
 // Said only when the grouping was worked out rather than known.

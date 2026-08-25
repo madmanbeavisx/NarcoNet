@@ -104,4 +104,6 @@ caveat mod =
             span [ class "badge badge-inferred" ] [ text label ]
 
         Nothing ->
-            text ""
+            -- An empty cell rather than no cell: the row is a grid, and a missing element moves
+            -- everything after it.
+            span [ class "badge badge-empty" ] [ text "-" ]

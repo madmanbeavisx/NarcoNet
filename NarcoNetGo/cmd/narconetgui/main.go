@@ -18,8 +18,9 @@ import (
 var assets embed.FS
 
 func main() {
-	// Before anything loads the webview.
+	// Both before anything loads the webview.
 	useBundledWebKit()
+	allowWebViewToStart()
 
 	app := application.New(application.Options{
 		Name:        "NarcoNet",
@@ -44,7 +45,13 @@ func main() {
 	// Forwarded as an event rather than returned from a call, because nothing asked for it: the
 	// files arrive when the person lets go of the mouse.
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
-		app.Event.Emit(FilesDroppedEvent, event.Context().DroppedFiles())
+		files := event.Context().DroppedFiles()
+
+		// Logged because a drop crosses GTK, wails and the webview before it reaches Elm, and
+		// without this the only symptom is that nothing happens anywhere along the way.
+		log.Printf("narconet: %d file(s) dropped: %v", len(files), files)
+
+		app.Event.Emit(FilesDroppedEvent, files)
 	})
 
 	if err := app.Run(); err != nil {

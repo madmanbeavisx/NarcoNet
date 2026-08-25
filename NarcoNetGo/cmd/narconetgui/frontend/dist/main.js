@@ -38,7 +38,14 @@ app.ports.toGo.subscribe(async (request) => {
   }
 });
 
+// The webview handles a dropped file itself unless told not to — by navigating to it, which
+// replaces the whole app with the contents of a zip. Refusing both events leaves the drop to GTK,
+// which is what Wails listens on.
+for (const name of ["dragenter", "dragover", "drop"]) {
+  window.addEventListener(name, (event) => event.preventDefault(), false);
+}
+
 // Files dropped on the window arrive unasked-for, so they come as an event rather than as a reply.
 Events.On("narconet:files-dropped", (event) => {
-  app.ports.fromGo.send({ reply: "filesDropped", value: event.data?.flat() ?? [] });
+  app.ports.fromGo.send({ reply: "filesDropped", value: (event.data ?? []).flat() });
 });

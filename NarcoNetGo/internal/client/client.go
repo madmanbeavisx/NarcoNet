@@ -220,8 +220,12 @@ func (c *Client) getJSON(ctx context.Context, what string, into any, send func()
 
 	c.captureAppliedProfile(response)
 
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("asking the server for %s: %w", what, statusError(what, response))
+	// Any success, not only 200: staging an upload answers 202, because the archive has been taken
+	// and checked but nothing installed. Treating that as a failure is how a working upload came
+	// back reported as refused, with the plan it had just produced as the error text.
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		// Not wrapped: statusError already names what was asked for, and wrapping said it twice.
+		return statusError(what, response)
 	}
 
 	if err := json.NewDecoder(response.Body).Decode(into); err != nil {

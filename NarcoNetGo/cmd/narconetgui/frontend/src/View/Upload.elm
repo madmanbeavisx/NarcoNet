@@ -6,7 +6,7 @@ list rather than a stack of dialogs.
 -}
 
 import Html exposing (Html, button, div, p, span, text)
-import Html.Attributes exposing (class)
+import Html.Attributes exposing (attribute, class)
 import Html.Events exposing (onClick)
 import Model exposing (Auth(..), Model)
 import Msg exposing (Msg(..))
@@ -28,9 +28,13 @@ view model =
             View.Login.view model
 
 
+{-| `data-file-drop-target` is not decoration: the Wails runtime looks up the
+element under the cursor and throws the drop away unless it finds that
+attribute on it or an ancestor. Without it nothing reaches Go at all.
+-}
 dropZone : Html Msg
 dropZone =
-    button [ class "drop", onClick ChooseFiles ]
+    button [ class "drop", attribute "data-file-drop-target" "", onClick ChooseFiles ]
         [ p [] [ text "Drop .zip or .7z archives here" ]
         , p [ class "muted" ] [ text "or click to browse" ]
         ]
