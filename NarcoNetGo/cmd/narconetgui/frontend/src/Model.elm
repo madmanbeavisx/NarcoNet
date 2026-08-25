@@ -1,10 +1,11 @@
-module Model exposing (Model, Remote(..), init, modById, visibleMods)
+module Model exposing (Auth(..), Model, Remote(..), init, modById, updateJob, visibleMods)
 
 {-| The state, and the few questions the views ask of it.
 -}
 
 import Api exposing (Mod)
 import Screen exposing (Screen(..))
+import Upload exposing (Job)
 
 
 {-| Something fetched from the server. Failure carries what went wrong, because
@@ -17,11 +18,24 @@ type Remote a
     | Failed String
 
 
+{-| Whether this window may install anything. `Checking` is the moment at
+start-up where a stored key is being tried, and is not the same as being
+signed out — showing the sign-in form during it would flash it at everyone.
+-}
+type Auth
+    = Checking
+    | SignedOut (Maybe String)
+    | SignedIn { durable : Bool }
+
+
 type alias Model =
     { screen : Screen
     , mods : Remote (List Mod)
     , search : String
     , server : Maybe String
+    , auth : Auth
+    , key : String
+    , jobs : List Job
     }
 
 
@@ -31,6 +45,28 @@ init =
     , mods = Loading
     , search = ""
     , server = Nothing
+    , auth = Checking
+    , key = ""
+    , jobs = []
+    }
+
+
+{-| Replace one job in the queue, matched on the path it came in under —
+several archives are in flight at once and replies arrive in any order.
+-}
+updateJob : String -> (Job -> Job) -> Model -> Model
+updateJob path change model =
+    { model
+        | jobs =
+            List.map
+                (\job ->
+                    if job.path == path then
+                        change job
+
+                    else
+                        job
+                )
+                model.jobs
     }
 
 

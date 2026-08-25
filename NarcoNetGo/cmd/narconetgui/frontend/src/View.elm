@@ -12,7 +12,8 @@ import Msg exposing (Msg(..))
 import Screen exposing (Screen(..))
 import View.ModDetail
 import View.Mods
-import View.Placeholder
+import View.Login
+import View.Upload
 
 
 view : Model -> Html Msg
@@ -57,7 +58,7 @@ screen model =
             View.ModDetail.view id model
 
         Upload ->
-            View.Placeholder.view "Upload" "Dropping archives here comes next."
+            View.Upload.view model
 
         Login ->
-            View.Placeholder.view "Sign in" "The key goes here, once there is somewhere to keep it."
+            View.Login.view model

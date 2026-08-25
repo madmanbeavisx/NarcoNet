@@ -6,16 +6,24 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/client"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/secret"
 )
+
+// FilesDroppedEvent is what the frontend listens on for archives dropped onto the window.
+const FilesDroppedEvent = "narconet:files-dropped"
 
 // NarcoNetService is what the Elm frontend calls.
 //
 // A thin shell over what the console client already does: every decision belongs to the frontend, so
 // this only ever fetches something or performs one operation.
-type NarcoNetService struct{}
+type NarcoNetService struct {
+	keys *secret.Store
+}
 
 // Server names the server this install syncs against, for the window to show.
 //
@@ -55,4 +63,150 @@ func (s *NarcoNetService) Mods() (json.RawMessage, error) {
 	}
 
 	return api.Mods(context.Background())
+}
+
+// Authenticate checks a key against the server and remembers it if the server accepts it.
+//
+// Checked before storing, so a mistyped key is refused at the moment it is typed rather than at the
+// next upload. Returns whether it will survive a restart: a Linux desktop with no Secret Service
+// running keeps it for the session only, and being told beats finding out.
+func (s *NarcoNetService) Authenticate(key string) (map[string]any, error) {
+	api, server, err := s.connect()
+	if err != nil {
+		return nil, err
+	}
+
+	capabilities, err := api.Capabilities(context.Background(), key)
+	if err != nil {
+		return nil, err
+	}
+
+	s.store().Set(server, key)
+
+	return map[string]any{
+		"capabilities": capabilities,
+		"durable":      s.store().Durable(),
+	}, nil
+}
+
+// SignedIn reports whether a key is already held for this server, and checks it still works.
+//
+// A key can be rotated on the server between one run and the next, so a stored one is worth no more
+// than the server's word that it is still the right one.
+func (s *NarcoNetService) SignedIn() (map[string]any, error) {
+	api, server, err := s.connect()
+	if err != nil {
+		return nil, err
+	}
+
+	key, held := s.store().Get(server)
+	if !held {
+		return map[string]any{"signedIn": false}, nil
+	}
+
+	capabilities, err := api.Capabilities(context.Background(), key)
+	if err != nil {
+		// Whatever it was, this key is no use. Dropped rather than left to fail every later call.
+		s.store().Forget(server)
+
+		return map[string]any{"signedIn": false, "reason": err.Error()}, nil
+	}
+
+	return map[string]any{
+		"signedIn":     true,
+		"capabilities": capabilities,
+		"durable":      s.store().Durable(),
+	}, nil
+}
+
+// SignOut forgets the key for this server.
+func (s *NarcoNetService) SignOut() error {
+	_, server, err := s.connect()
+	if err != nil {
+		return err
+	}
+
+	s.store().Forget(server)
+
+	return nil
+}
+
+// Choose opens the native picker, which is how an admin who would rather not drag files finds them.
+func (s *NarcoNetService) Choose() ([]string, error) {
+	return application.Get().Dialog.OpenFile().
+		CanChooseFiles(true).
+		CanChooseDirectories(false).
+		SetTitle("Mod archives to install").
+		AddFilter("Mod archives", "*.zip;*.7z").
+		PromptForMultipleSelection()
+}
+
+// Upload stages an archive and returns the plan the admin agrees to. Nothing is installed here.
+func (s *NarcoNetService) Upload(path string) (json.RawMessage, error) {
+	api, _, key, err := s.authorised()
+	if err != nil {
+		return nil, err
+	}
+
+	return api.Upload(context.Background(), path, key)
+}
+
+// Apply installs a staged archive, after the admin has read what it would do.
+func (s *NarcoNetService) Apply(id string) (json.RawMessage, error) {
+	api, _, key, err := s.authorised()
+	if err != nil {
+		return nil, err
+	}
+
+	return api.Apply(context.Background(), id, key)
+}
+
+// Discard throws a staged archive away.
+func (s *NarcoNetService) Discard(id string) error {
+	api, _, key, err := s.authorised()
+	if err != nil {
+		return err
+	}
+
+	return api.Discard(context.Background(), id, key)
+}
+
+func (s *NarcoNetService) store() *secret.Store {
+	if s.keys == nil {
+		s.keys = secret.New()
+	}
+
+	return s.keys
+}
+
+// connect resolves the server and builds a client for it.
+func (s *NarcoNetService) connect() (*client.Client, string, error) {
+	install := gameroot.Install{}
+
+	server, err := install.SelectServer("")
+	if err != nil {
+		return nil, "", err
+	}
+
+	api, err := client.New(client.Options{ServerURL: server.URL(), Version: runner.Version})
+	if err != nil {
+		return nil, "", err
+	}
+
+	return api, server.URL(), nil
+}
+
+// authorised is connect plus the key, for the calls that cannot be made without one.
+func (s *NarcoNetService) authorised() (*client.Client, string, string, error) {
+	api, server, err := s.connect()
+	if err != nil {
+		return nil, "", "", err
+	}
+
+	key, held := s.store().Get(server)
+	if !held {
+		return nil, "", "", errors.New("no key is held for this server; sign in first")
+	}
+
+	return api, server, key, nil
 }

@@ -21,7 +21,7 @@ import View
 main : Program () Model Msg
 main =
     Browser.element
-        { init = \_ -> ( Model.init, Cmd.batch [ Ports.loadMods, Ports.resolveServer ] )
+        { init = \_ -> ( Model.init, Cmd.batch [ Ports.loadMods, Ports.resolveServer, Ports.checkAuth ] )
         , update = Update.update
         , view = View.view
         , subscriptions = \_ -> Ports.fromGo Incoming.decode

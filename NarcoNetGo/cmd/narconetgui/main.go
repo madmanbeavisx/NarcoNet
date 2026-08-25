@@ -9,6 +9,7 @@ import (
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
 )
@@ -31,10 +32,19 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "NarcoNet " + runner.Version,
 		Width:  1000,
 		Height: 720,
+
+		// Dropping a handful of archives on the window is the whole point of the upload screen.
+		EnableFileDrop: true,
+	})
+
+	// Forwarded as an event rather than returned from a call, because nothing asked for it: the
+	// files arrive when the person lets go of the mouse.
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+		app.Event.Emit(FilesDroppedEvent, event.Context().DroppedFiles())
 	})
 
 	if err := app.Run(); err != nil {

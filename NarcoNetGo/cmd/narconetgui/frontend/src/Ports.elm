@@ -1,4 +1,15 @@
-port module Ports exposing (fromGo, loadMods, resolveServer)
+port module Ports exposing
+    ( apply
+    , chooseFiles
+    , checkAuth
+    , discard
+    , fromGo
+    , loadMods
+    , resolveServer
+    , signIn
+    , signOut
+    , upload
+    )
 
 {-| The bridge to Go.
 
@@ -31,6 +42,56 @@ resolveServer =
     request "server"
 
 
+{-| Try the key already held for this server, if there is one.
+-}
+checkAuth : Cmd msg
+checkAuth =
+    request "auth"
+
+
+{-| Offer the key the admin just typed. The reply says whether the server took
+it, and whether it will still be there next time.
+-}
+signIn : String -> Cmd msg
+signIn key =
+    with "signIn" [ ( "key", E.string key ) ]
+
+
+signOut : Cmd msg
+signOut =
+    request "signOut"
+
+
+{-| Open the native picker, for an admin who would rather not drag files.
+-}
+chooseFiles : Cmd msg
+chooseFiles =
+    request "chooseFiles"
+
+
+{-| Send one archive. Tagged with its path, because several are in flight and
+the replies come back in whatever order the server finishes them.
+-}
+upload : String -> Cmd msg
+upload path =
+    with "upload" [ ( "path", E.string path ) ]
+
+
+apply : String -> String -> Cmd msg
+apply path id =
+    with "apply" [ ( "path", E.string path ), ( "id", E.string id ) ]
+
+
+discard : String -> String -> Cmd msg
+discard path id =
+    with "discard" [ ( "path", E.string path ), ( "id", E.string id ) ]
+
+
 request : String -> Cmd msg
 request name =
-    toGo (E.object [ ( "request", E.string name ) ])
+    with name []
+
+
+with : String -> List ( String, E.Value ) -> Cmd msg
+with name fields =
+    toGo (E.object (( "request", E.string name ) :: fields))

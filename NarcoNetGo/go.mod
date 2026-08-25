@@ -11,15 +11,18 @@ require (
 	github.com/jessevdk/go-flags v1.6.1
 	github.com/oapi-codegen/runtime v1.7.0
 	github.com/wailsapp/wails/v3 v3.0.0-beta.10
+	github.com/zalando/go-keyring v0.2.6
 	golang.org/x/sync v0.22.0
 	golang.org/x/term v0.45.0
 )
 
 require (
+	al.essio.dev/pkg/shellescape v1.6.0 // indirect
 	github.com/adrg/xdg v0.5.3 // indirect
 	github.com/akavel/rsrc v0.10.2 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
+	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dprotaso/go-yit v0.0.0-20220510233725-9ba8df137936 // indirect
 	github.com/getkin/kin-openapi v0.142.0 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect

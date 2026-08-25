@@ -235,6 +235,20 @@ func (c *Client) captureAppliedProfile(response *http.Response) {
 	c.applied = response.Header.Get(profileAppliedHeader)
 }
 
+// StatusError is a server answering with something other than success.
+//
+// A type rather than a formatted string so a caller can tell one refusal from another — an upload
+// key being wrong reads differently from a server that does not do uploads at all.
+type StatusError struct {
+	What string
+	Code int
+	Body string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("%s: server answered %d: %s", e.What, e.Code, e.Body)
+}
+
 func statusError(what string, response *http.Response) error {
 	body, _ := io.ReadAll(io.LimitReader(response.Body, 2048))
 
@@ -243,5 +257,5 @@ func statusError(what string, response *http.Response) error {
 		message = response.Status
 	}
 
-	return fmt.Errorf("%s: server answered %d: %s", what, response.StatusCode, message)
+	return &StatusError{What: what, Code: response.StatusCode, Body: message}
 }

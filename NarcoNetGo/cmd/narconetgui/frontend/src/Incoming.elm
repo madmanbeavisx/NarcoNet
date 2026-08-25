@@ -39,8 +39,67 @@ body reply =
         "server" ->
             payload (D.map ServerResolved (D.nullable D.string)) (always (ServerResolved Nothing))
 
+        "auth" ->
+            authenticated
+
+        "signIn" ->
+            authenticated
+
+        "signOut" ->
+            D.succeed (AuthChecked { signedIn = False, durable = True, reason = Nothing })
+
+        "chooseFiles" ->
+            payload (D.map FilesPicked (D.list D.string)) (always (FilesPicked []))
+
+        "filesDropped" ->
+            D.field "value" (D.map FilesPicked (D.list D.string))
+
+        "upload" ->
+            tagged UploadStaged
+
+        "apply" ->
+            tagged UploadInstalled
+
+        "discard" ->
+            D.field "path" D.string |> D.map Discarded
+
         unknown ->
             D.succeed (ModsLoaded (Err ("the server sent a '" ++ unknown ++ "' reply this build does not know")))
+
+
+{-| Signing in and checking a stored key answer the same way, because they are
+the same question asked at different moments.
+
+A failure is not an error here: being told the key is no good is the answer.
+
+-}
+authenticated : D.Decoder Msg
+authenticated =
+    D.oneOf
+        [ D.field "error" D.string
+            |> D.map (\reason -> AuthChecked { signedIn = False, durable = True, reason = Just reason })
+        , D.field "value"
+            (D.map3 (\signedIn durable reason -> AuthChecked { signedIn = signedIn, durable = durable, reason = reason })
+                (D.oneOf [ D.field "signedIn" D.bool, D.succeed True ])
+                (D.oneOf [ D.field "durable" D.bool, D.succeed True ])
+                (D.maybe (D.field "reason" D.string))
+            )
+        ]
+
+
+{-| A reply about one archive, carried back under the path it was sent as —
+several are in flight and they finish in whatever order the server manages.
+-}
+tagged : (String -> Result String D.Value -> Msg) -> D.Decoder Msg
+tagged toMsg =
+    D.field "path" D.string
+        |> D.andThen
+            (\path ->
+                D.oneOf
+                    [ D.field "error" D.string |> D.map (toMsg path << Err)
+                    , D.field "value" D.value |> D.map (toMsg path << Ok)
+                    ]
+            )
 
 
 {-| Every reply is either a value or an error, so both are unwrapped here

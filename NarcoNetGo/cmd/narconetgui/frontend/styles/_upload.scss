@@ -1,0 +1,135 @@
+@use "tokens" as *;
+
+.signin {
+  max-width: 460px;
+  margin: 48px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  h1 {
+    margin: 0;
+    font-size: 20px;
+  }
+
+  code {
+    font: 12px/1 $mono;
+    background: var(--surface-hover);
+    padding: 2px 5px;
+    border-radius: 4px;
+  }
+}
+
+.muted {
+  color: var(--muted);
+  margin: 0;
+}
+
+.reason {
+  font: 12px/1.6 $mono;
+  color: var(--muted);
+  margin: 0;
+  word-break: break-word;
+
+  &.is-bad {
+    color: var(--danger);
+  }
+}
+
+.drop {
+  display: block;
+  width: 100%;
+  background: var(--surface);
+  border: 2px dashed var(--border);
+  border-radius: var(--r);
+  padding: 32px 16px;
+  margin-bottom: 20px;
+  text-align: center;
+
+  &:hover {
+    border-color: var(--accent);
+  }
+
+  p {
+    margin: 0 0 4px;
+  }
+}
+
+.jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.job {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 12px 14px;
+}
+
+.job-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.job-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.job-state {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.notes {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+// Warnings, not errors: every one of these is an install that worked and looks
+// as though it did not.
+.note {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.note-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 999px;
+  background: tint(var(--warn), 18%);
+  font-weight: 600;
+}
+
+.job-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.button.is-quiet {
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--border);
+
+  &:hover {
+    color: var(--text);
+  }
+}

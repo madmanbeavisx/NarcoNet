@@ -1,0 +1,149 @@
+module View.Upload exposing (view)
+
+{-| The queue. Each archive is a card that moves through sending, then what it
+would do, then what it did — in place, so dropping several at once reads as one
+list rather than a stack of dialogs.
+-}
+
+import Html exposing (Html, button, div, p, span, text)
+import Html.Attributes exposing (class)
+import Html.Events exposing (onClick)
+import Model exposing (Auth(..), Model)
+import Msg exposing (Msg(..))
+import Upload exposing (Job, State(..))
+import View.Format as Format
+import View.Login
+
+
+view : Model -> Html Msg
+view model =
+    case model.auth of
+        SignedIn _ ->
+            div []
+                [ dropZone
+                , div [ class "jobs" ] (List.map card model.jobs)
+                ]
+
+        _ ->
+            View.Login.view model
+
+
+dropZone : Html Msg
+dropZone =
+    button [ class "drop", onClick ChooseFiles ]
+        [ p [] [ text "Drop .zip or .7z archives here" ]
+        , p [ class "muted" ] [ text "or click to browse" ]
+        ]
+
+
+card : Job -> Html Msg
+card job =
+    div [ class "job" ]
+        [ div [ class "job-head" ]
+            [ span [ class "job-name" ] [ text job.name ]
+            , span [ class "job-state" ] [ text (summary job) ]
+            ]
+        , body job
+        ]
+
+
+summary : Job -> String
+summary job =
+    case job.state of
+        Sending ->
+            "sending…"
+
+        Staged plan ->
+            Format.count (List.length plan.files) "file" ++ " · " ++ Format.bytes plan.bytes
+
+        Installing ->
+            "installing…"
+
+        Installed report ->
+            case report.failure of
+                Just _ ->
+                    "stopped part way"
+
+                Nothing ->
+                    "installed " ++ Format.count report.installed "file"
+
+        Refused _ ->
+            "refused"
+
+
+body : Job -> Html Msg
+body job =
+    case job.state of
+        Sending ->
+            text ""
+
+        Installing ->
+            text ""
+
+        Staged plan ->
+            div []
+                [ div [ class "notes" ] (List.map note (Upload.warnings plan))
+                , div [ class "job-actions" ]
+                    [ button [ class "button is-quiet", onClick (Discard job.path plan.id) ] [ text "Discard" ]
+                    , button [ class "button", onClick (Install job.path plan.id) ] [ text "Install" ]
+                    ]
+                ]
+
+        Installed report ->
+            div []
+                [ case report.failure of
+                    Just why ->
+                        p [ class "reason is-bad" ] [ text why ]
+
+                    Nothing ->
+                        text ""
+                , div [ class "notes" ] (List.map note (afterwards report))
+                , div [ class "job-actions" ]
+                    [ button [ class "button is-quiet", onClick (Forget job.path) ] [ text "Clear" ] ]
+                ]
+
+        Refused why ->
+            div []
+                [ p [ class "reason is-bad" ] [ text why ]
+                , div [ class "job-actions" ]
+                    [ button [ class "button is-quiet", onClick (Forget job.path) ] [ text "Clear" ] ]
+                ]
+
+
+{-| The same three things the plan warned about, now that they have happened —
+plus what had to be renamed aside, which is only knowable afterwards.
+-}
+afterwards : Upload.Report -> List String
+afterwards report =
+    List.filterMap identity
+        [ if report.gameRunning then
+            Just "Tarkov is running here — restart it to see the change"
+
+          else
+            Nothing
+        , if report.restartRequired then
+            Just "Restart the SPT server to activate this"
+
+          else
+            Nothing
+        , case report.renamedAside of
+            [] ->
+                Nothing
+
+            files ->
+                Just
+                    (Format.count (List.length files) "file"
+                        ++ " was in use and the old copy was moved aside; it clears on the next start"
+                    )
+        , case report.unservedRoots of
+            [] ->
+                Nothing
+
+            roots ->
+                Just ("No sync path covers " ++ String.join ", " roots ++ " — clients will not receive it")
+        ]
+
+
+note : String -> Html Msg
+note message =
+    p [ class "note" ] [ span [ class "note-mark" ] [ text "!" ], text message ]
