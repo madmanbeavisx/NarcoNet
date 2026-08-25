@@ -7,6 +7,7 @@ package main
 import (
 	"embed"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 
@@ -37,6 +38,13 @@ func main() {
 		// Fatal rather than shown in the window: every later step reads these, so a window opened
 		// on options that would not parse would be showing something nobody asked for.
 		log.Fatalln("narconetgui:", err)
+	}
+
+	// Listed in --help, which is the console client's, so it has to do what it says rather than open
+	// a window.
+	if options.Version {
+		fmt.Println("NarcoNet", runner.Version)
+		return
 	}
 
 	narconet := &NarcoNetService{options: options, answers: make(chan runner.Decision, 1)}

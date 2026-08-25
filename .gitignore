@@ -389,3 +389,6 @@ GameReferences/tools/
 
 # Python tooling venv (towncrier)
 .venv/
+
+# mise tool cache, which CI keeps under the project so GitLab can cache it.
+.mise/

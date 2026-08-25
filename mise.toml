@@ -218,24 +218,37 @@ run = [
 
 [tasks.package]
 description = "Build and package release artifacts into dist/"
-depends = ["build:client", "build:server", "go:build:all"]
+depends = ["build:client", "build:server", "go:build:all", "gui:build:windows"]
+run = "mise run package:zip"
+
+# Staging and zipping, with nothing built here.
+#
+# Separate from `package` because CI builds each part in its own job and arrives with them already
+# made. Both call this, so what goes into a release is described once instead of once here and once
+# in .gitlab-ci.yml — where the two did drift: CI built the window for a while and never packaged
+# it, because only one of the two copies had learnt about it.
+[tasks."package:zip"]
+description = "Stage and zip the mod from what is already built"
 run = '''
 set -e
 
-VERSION=$(xmllint --xpath 'string(//VersionPrefix)' Directory.Build.props 2>/dev/null \
-  || sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' ')
-STAGING="dist/staging"
-rm -rf dist/
+VERSION="${VERSION:-$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' ')}"
+OUT="${PACKAGE_OUT:-dist}"
+STAGING="$OUT/staging"
+
+rm -rf "$OUT"
 mkdir -p "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
 mkdir -p "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server"
 
-# Client plugin DLLs
-cp NarcoNet/bin/Release/NarcoNet.dll                     "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
-cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll               "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
-cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+PLUGIN="$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
 
-# Server mod — OutputPath lands under the solution dir when building the .slnx and under the
-# project dir when building the .csproj directly (as the build:server task does)
+# Client plugin DLLs
+cp NarcoNet/bin/Release/NarcoNet.dll                            "$PLUGIN/"
+cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll                      "$PLUGIN/"
+cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$PLUGIN/"
+
+# Server mod — OutputPath lands under the solution dir when building the .slnx and under the project
+# dir when building the .csproj directly (as the build:server task does)
 SERVER_BUILD=""
 for candidate in NarcoNet.Server/Build Build; do
     if [ -n "$(ls -1 "$candidate"/SPT_Runtime/user/mods/NarcoNet-Server/*.dll 2>/dev/null)" ]; then
@@ -249,14 +262,51 @@ if [ -z "$SERVER_BUILD" ]; then
 fi
 cp "$SERVER_BUILD"/SPT_Runtime/user/mods/NarcoNet-Server/*.dll "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server/"
 
-# NarcoNetSync ships beside the client plugin, where a player can double-click it.
-cp NarcoNetGo/bin/NarcoNetSync.exe          "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
-cp NarcoNetGo/bin/narconetsync-linux-amd64  "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet/"
+# Both clients ship beside the client plugin, where a player can double-click either. It is also
+# where each expects to be: they walk up from their own executable to find the game root.
+#
+# The Linux window is not here. It is an AppImage carrying its own GTK and WebKit, which is most of a
+# hundred megabytes, and goes out as its own download instead — see package:gui.
+cp NarcoNetGo/bin/NarcoNetSync.exe          "$PLUGIN/"
+cp NarcoNetGo/bin/NarcoNetGui.exe           "$PLUGIN/"
+cp NarcoNetGo/bin/narconetsync-linux-amd64  "$PLUGIN/"
 
-# Create archive (flat — no root directory)
-cd "$STAGING"
-zip -qr "../../dist/NarcoNet-v${VERSION}.zip" .
-echo "Packaged: dist/NarcoNet-v${VERSION}.zip"
+# Flat — no root directory, so it unzips straight over a game install.
+(cd "$STAGING" && zip -qr "../NarcoNet-v${VERSION}.zip" .)
+rm -rf "$STAGING"
+echo "Packaged: $OUT/NarcoNet-v${VERSION}.zip"
+'''
+
+# The Linux window ships beside the mod rather than inside it, for the size reason above.
+[tasks."package:gui"]
+description = "Zip the Linux window as its own download"
+run = '''
+set -e
+
+VERSION="${VERSION:-$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build.props | tr -d ' ')}"
+OUT="${PACKAGE_OUT:-dist}"
+STAGING="$OUT/gui"
+
+mkdir -p "$STAGING"
+cp NarcoNetGo/bin/NarcoNet-x86_64.AppImage "$STAGING/"
+
+cat > "$STAGING/README.txt" <<TXT
+NarcoNet - Linux desktop window ${VERSION}
+
+What is installed on your server, and a way to add to it without scp.
+Optional: the mod itself needs none of this.
+
+  chmod +x NarcoNet-x86_64.AppImage
+  ./NarcoNet-x86_64.AppImage
+
+It finds your server the same way the sync client does, from the SPT
+launcher's configuration. Installing mods needs the upload key your
+server printed when uploads were enabled.
+TXT
+
+(cd "$STAGING" && zip -qr "../NarcoNet-Linux-GUI-v${VERSION}.zip" .)
+rm -rf "$STAGING"
+echo "Packaged: $OUT/NarcoNet-Linux-GUI-v${VERSION}.zip"
 '''
 
 [tasks.restore]
@@ -332,7 +382,11 @@ description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
 dir = "NarcoNetGo"
 env = { CGO_ENABLED = "1" }
-run = "go build -o bin/narconetgui ./cmd/narconetgui"
+# Stamped like every other shipped binary. The version is not decoration: the server compares it and
+# serves a client older than it expects nothing but the plugin, so an unstamped build syncs no mods.
+run = """
+go build     -ldflags "-X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=${VERSION:-0.0.0-dev}"     -o bin/narconetgui ./cmd/narconetgui
+"""
 
 [tasks."gui:build:windows"]
 description = "Cross-build the GUI for Windows (-H windowsgui hides the console)"
