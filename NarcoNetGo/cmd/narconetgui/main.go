@@ -38,6 +38,10 @@ func main() {
 		Width:  1000,
 		Height: 720,
 
+		// Below this the list has nothing left to drop and starts eating the mod names.
+		MinWidth:  640,
+		MinHeight: 420,
+
 		// Dropping a handful of archives on the window is the whole point of the upload screen.
 		EnableFileDrop: true,
 	})

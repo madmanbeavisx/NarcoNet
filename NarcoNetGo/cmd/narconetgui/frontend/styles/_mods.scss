@@ -9,6 +9,10 @@
 
 .search {
   flex: 1;
+
+  // An input carries an intrinsic width that flex will not shrink past on its own, so without this
+  // the toolbar overflows instead of the box getting narrower.
+  min-width: 0;
   background: var(--surface);
   color: inherit;
   border: 1px solid var(--border);
@@ -35,10 +39,15 @@
 }
 
 // Fixed tracks rather than auto: every row is its own grid, so `auto` sizes each row to its own
-// content and the columns march about. Widths are in rem, which the webview's zoom scales with.
+// content and the columns march about.
+//
+// The name keeps a floor and the trimmings are dropped around it. It was the other way round and
+// wrong: the name was the only flexible track, so it was the only thing that could give — and since
+// zooming in shrinks the viewport in css pixels while rem tracks stay put, the first thing a
+// zoomed-in window did was ellipsise every name to one letter.
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5rem 4.5rem 7.5rem 5rem 5rem 12px;
+  grid-template-columns: minmax(9rem, 1fr) 7.5rem 4.5rem 6.5rem 5rem 5rem 12px;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -134,4 +143,71 @@
   background: transparent;
   border: 1px dashed var(--border);
   color: var(--muted);
+}
+
+// Narrower, or zoomed in far enough to amount to the same thing. The file count goes first: it is
+// the one thing on the row that opening the mod would tell you anyway.
+//
+// Only ever one step, and never a step back. Dropping the attribution caveat here and restoring it
+// in the stacked view below was worse than either: it left the middle of the range as the only
+// place a mod did not say whether its grouping was known or guessed.
+@media (max-width: 800px) {
+  .row {
+    grid-template-columns: minmax(9rem, 1fr) 7.5rem 4.5rem 6.5rem 5rem 12px;
+  }
+
+  .row-files {
+    display: none;
+  }
+}
+
+// Past this no arrangement of columns fits, so it stops being a table. The name takes a line of its
+// own and everything else follows underneath, the file count included: stacking is what made room
+// for it again.
+//
+// Reached by zooming rather than by resizing, most of the time — the viewport shrinks in css pixels
+// as the zoom goes up, and someone who has zoomed this far wants the names legible more than they
+// want a grid.
+@media (max-width: 640px) {
+  // The tally reads as a caption under the box rather than as something squeezed beside it.
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    flex: 1 0 100%;
+  }
+
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+
+  .row-name {
+    // Its own line, at full width.
+    flex: 1 0 100%;
+  }
+
+  .row-version,
+  .row-files,
+  .row-size,
+  .badge {
+    flex: 0 0 auto;
+    text-align: left;
+  }
+
+  .row-files {
+    display: inline;
+  }
+
+  // No column left to hold open once the rows are stacked.
+  .badge-empty {
+    display: none;
+  }
+
+  .row-chevron {
+    margin-left: auto;
+  }
 }
