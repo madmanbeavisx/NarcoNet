@@ -42,6 +42,7 @@ type Msg
       -- Archives
     | ChooseFiles
     | FilesPicked (List String)
+    | Preflighted String (Result String D.Value)
     | UploadStaged String (Result String D.Value)
     | Install String String
     | UploadInstalled String (Result String D.Value)

@@ -226,6 +226,14 @@ public class NarcoNetHttpListener(
     }
 
     /// <inheritdoc />
+    protected override Task<string> GetSptVersionAsync(ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        // Empty rather than a guess when the running server will not say: a client reads that as
+        // "cannot judge", which is the truth, where a made-up number would read as a verdict.
+        return Task.FromResult(uploadStaging.RunningSptVersion()?.ToString() ?? string.Empty);
+    }
+
+    /// <inheritdoc />
     protected override Task<IReadOnlyList<string>> GetProfilesAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
         IReadOnlyList<string> names =
@@ -518,6 +526,14 @@ public class NarcoNetHttpListener(
             ["Roots"] = new JsonArray([.. staged.Plan.Roots.Select(root => JsonValue.Create(root))]),
             ["UnservedRoots"] = new JsonArray(
                 [.. UnservedRoots(staged.Plan.Roots).Select(root => JsonValue.Create(root))]),
+            ["Incompatible"] = new JsonArray(
+            [
+                .. staged.Plan.Incompatible.Select(entry => (JsonNode)new JsonObject
+                {
+                    ["Path"] = entry.Path,
+                    ["Reason"] = entry.Reason,
+                }),
+            ]),
             ["Files"] = new JsonArray(
             [
                 .. staged.Plan.Files.Select(file => (JsonNode)new JsonObject
@@ -576,6 +592,14 @@ public class NarcoNetHttpListener(
             ["GameRunning"] = GameHoldsWhatThisWrites(staged.Plan.Roots),
             ["UnservedRoots"] = new JsonArray(
                 [.. UnservedRoots(staged.Plan.Roots).Select(root => JsonValue.Create(root))]),
+            ["Incompatible"] = new JsonArray(
+            [
+                .. staged.Plan.Incompatible.Select(entry => (JsonNode)new JsonObject
+                {
+                    ["Path"] = entry.Path,
+                    ["Reason"] = entry.Reason,
+                }),
+            ]),
             ["RenamedAside"] = new JsonArray(
                 [.. result.Files.Where(f => f.RenamedAside).Select(f => JsonValue.Create(f.Path))]),
             ["Files"] = new JsonArray(

@@ -10,7 +10,15 @@ internal sealed record PlannedFile(string Path, long Size, bool Replaces);
 internal sealed record ArchivePlan(
     IReadOnlyList<PlannedFile> Files,
     bool RestartRequired,
-    IReadOnlyList<string> Roots);
+    IReadOnlyList<string> Roots)
+{
+    /// <summary>
+    ///     Assemblies in here that this SPT would refuse to load. Reported rather than refused: an
+    ///     admin staging a mod ahead of an upgrade is doing something reasonable, and the upload
+    ///     already asks before it installs anything.
+    /// </summary>
+    public IReadOnlyList<Incompatible> Incompatible { get; init; } = [];
+}
 
 /// <summary>
 ///     Everything that decides whether an archive is allowed anywhere near the game root, run against

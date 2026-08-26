@@ -54,6 +54,9 @@ card job =
 summary : Job -> String
 summary job =
     case job.state of
+        Inspecting ->
+            "checking…"
+
         Sending ->
             "sending…"
 
@@ -78,6 +81,9 @@ summary job =
 body : Job -> Html Msg
 body job =
     case job.state of
+        Inspecting ->
+            text ""
+
         Sending ->
             text ""
 

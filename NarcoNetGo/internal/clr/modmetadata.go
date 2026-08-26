@@ -14,6 +14,11 @@ type Declared struct {
 	GUID    string
 	Name    string
 	Version string
+
+	// SptVersion is the range of SPT releases the mod says it works with — "~4.1.0". SPT refuses to
+	// load a mod whose range its own version falls outside, so this is what says whether an upload
+	// would even start.
+	SptVersion string
 }
 
 const (
@@ -34,6 +39,24 @@ const (
 // out at startup — there is nothing to read, and that field comes back empty rather than guessed.
 func ModMetadata(path string) (*Declared, error) {
 	img, err := open(path)
+	if err != nil {
+		return nil, err
+	}
+
+	for number := uint32(1); number <= img.rows[tableTypeDef]; number++ {
+		if !img.declaresMetadata(number) {
+			continue
+		}
+
+		return img.readDeclared(number), nil
+	}
+
+	return nil, nil
+}
+
+// ModMetadataOf is ModMetadata for an assembly held in memory, as one inside an archive is.
+func ModMetadataOf(assembly []byte) (*Declared, error) {
+	img, err := read(assembly)
 	if err != nil {
 		return nil, err
 	}
@@ -100,11 +123,15 @@ func (i *image) readDeclared(typeNumber uint32) *Declared {
 				if declared.Version == "" {
 					declared.Version = stored.value
 				}
+			case "SptVersion":
+				if declared.SptVersion == "" {
+					declared.SptVersion = stored.value
+				}
 			}
 		}
 	}
 
-	if declared.GUID == "" && declared.Name == "" && declared.Version == "" {
+	if declared.GUID == "" && declared.Name == "" && declared.Version == "" && declared.SptVersion == "" {
 		return nil
 	}
 

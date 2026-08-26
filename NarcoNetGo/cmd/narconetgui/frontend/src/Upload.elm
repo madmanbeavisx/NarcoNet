@@ -1,9 +1,12 @@
 module Upload exposing
-    ( Job
+    ( Incompatible
+    , Job
     , Plan
+    , Preflight
     , Report
     , State(..)
     , decodePlan
+    , decodePreflight
     , decodeReport
     , queued
     , warnings
@@ -23,7 +26,9 @@ import Json.Decode.Pipeline exposing (optional, required)
 {-| Where an archive has got to. The order here is the order it moves through.
 -}
 type State
-    = Sending
+    = -- Read here before a byte is sent, so a large archive is not spent finding out.
+      Inspecting
+    | Sending
     | Staged Plan
     | Installing
     | Installed Report
@@ -53,7 +58,21 @@ type alias Plan =
     , gameRunning : Bool
     , roots : List String
     , unservedRoots : List String
+    , incompatible : List Incompatible
     , files : List PlannedFile
+    }
+
+
+{-| One assembly in the archive this server would refuse to load.
+
+Reported rather than refused: staging a mod ahead of a server upgrade is a
+reasonable thing to be doing, and the upload already asks before it writes
+anything.
+
+-}
+type alias Incompatible =
+    { path : String
+    , reason : String
     }
 
 
@@ -72,7 +91,7 @@ type alias Report =
 
 queued : String -> Job
 queued path =
-    { path = path, name = basename path, state = Sending }
+    { path = path, name = basename path, state = Inspecting }
 
 
 basename : String -> String
@@ -93,7 +112,16 @@ decodePlan =
         |> required "GameRunning" D.bool
         |> required "Roots" (D.list D.string)
         |> required "UnservedRoots" (D.list D.string)
+        -- Optional: a server too old to check compatibility simply says nothing about it.
+        |> optional "Incompatible" (D.list decodeIncompatible) []
         |> required "Files" (D.list decodePlannedFile)
+
+
+decodeIncompatible : D.Decoder Incompatible
+decodeIncompatible =
+    D.succeed Incompatible
+        |> required "Path" D.string
+        |> optional "Reason" D.string ""
 
 
 decodePlannedFile : D.Decoder PlannedFile
@@ -142,3 +170,24 @@ warnings plan =
             roots ->
                 Just ("No sync path covers " ++ String.join ", " roots ++ " — clients will not receive it")
         ]
+        ++ List.map (\entry -> entry.path ++ " " ++ entry.reason) plan.incompatible
+
+
+{-| What a local check of an archive found.
+
+`checked` is false when nothing could be judged — the archive would not open
+here, or the server would not say what SPT it runs. Neither is a verdict, and
+the upload goes ahead so the server can answer for itself.
+
+-}
+type alias Preflight =
+    { checked : Bool
+    , incompatible : List Incompatible
+    }
+
+
+decodePreflight : D.Decoder Preflight
+decodePreflight =
+    D.succeed Preflight
+        |> optional "checked" D.bool False
+        |> optional "incompatible" (D.list decodeIncompatible) []

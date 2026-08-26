@@ -14,6 +14,7 @@
 package clr
 
 import (
+	"bytes"
 	"debug/pe"
 	"encoding/binary"
 	"errors"
@@ -99,6 +100,50 @@ func open(path string) (*image, error) {
 	}
 
 	img.raw = raw
+	for _, section := range file.Sections {
+		img.sections = append(img.sections, sectionRange{
+			virtual: section.VirtualAddress,
+			size:    section.VirtualSize,
+			offset:  section.Offset,
+		})
+	}
+
+	return img, nil
+}
+
+// read is open for bytes already in hand, as an archive's entry is.
+func read(assembly []byte) (*image, error) {
+	file, err := pe.NewFile(bytes.NewReader(assembly))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotManaged, err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	directory, err := clrDirectory(file)
+	if err != nil {
+		return nil, err
+	}
+
+	header, err := at(assembly, resolve(file, directory.VirtualAddress), 16)
+	if err != nil {
+		return nil, err
+	}
+
+	root := resolve(file, binary.LittleEndian.Uint32(header[8:]))
+	size := binary.LittleEndian.Uint32(header[12:])
+
+	metadata, err := at(assembly, root, int(size))
+	if err != nil {
+		return nil, err
+	}
+
+	img, err := parse(metadata)
+	if err != nil {
+		return nil, err
+	}
+
+	img.raw = assembly
 	for _, section := range file.Sections {
 		img.sections = append(img.sections, sectionRange{
 			virtual: section.VirtualAddress,

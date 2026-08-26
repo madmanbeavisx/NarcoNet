@@ -253,6 +253,25 @@ type GetProfilesParams struct {
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
+// GetSptVersionParams defines parameters for GetSptVersion.
+type GetSptVersionParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+}
+
 // GetSyncPathsParams defines parameters for GetSyncPaths.
 type GetSyncPathsParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
@@ -528,6 +547,19 @@ type ClientInterface interface {
 	// Corresponds with GET /narconet/profiles (the `GetProfiles` operationId).
 	GetProfiles(ctx context.Context, params *GetProfilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSptVersion The SPT this server runs
+	//
+	// What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
+	// the floor a client plugin's [BepInDependency] states. A client checking an archive before
+	// uploading it needs this, since the answer belongs to the server and not to the machine
+	// holding the file.
+	//
+	// Empty when the server cannot report it, which a client should read as "cannot judge" rather
+	// than as a mismatch.
+	//
+	// Corresponds with GET /narconet/sptversion (the `GetSptVersion` operationId).
+	GetSptVersion(ctx context.Context, params *GetSptVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSyncPaths Paths this client should keep in sync
 	//
 	// Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
@@ -717,6 +749,29 @@ func (c *Client) GetOpenApiDocument(ctx context.Context, params *GetOpenApiDocum
 // Corresponds with GET /narconet/profiles (the `GetProfiles` operationId).
 func (c *Client) GetProfiles(ctx context.Context, params *GetProfilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProfilesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSptVersion The SPT this server runs
+//
+// What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
+// the floor a client plugin's [BepInDependency] states. A client checking an archive before
+// uploading it needs this, since the answer belongs to the server and not to the machine
+// holding the file.
+//
+// Empty when the server cannot report it, which a client should read as "cannot judge" rather
+// than as a mismatch.
+//
+// Corresponds with GET /narconet/sptversion (the `GetSptVersion` operationId).
+func (c *Client) GetSptVersion(ctx context.Context, params *GetSptVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSptVersionRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1173,6 +1228,59 @@ func NewGetProfilesRequest(server string, params *GetProfilesParams) (*http.Requ
 	}
 
 	operationPath := fmt.Sprintf("/narconet/profiles")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetSptVersionRequest constructs an http.Request for the GetSptVersion method
+func NewGetSptVersionRequest(server string, params *GetSptVersionParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/sptversion")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1766,6 +1874,21 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /narconet/profiles (the `GetProfiles` operationId).
 	GetProfilesWithResponse(ctx context.Context, params *GetProfilesParams, reqEditors ...RequestEditorFn) (*GetProfilesResponse, error)
 
+	// GetSptVersionWithResponse The SPT this server runs
+	//
+	// What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
+	// the floor a client plugin's [BepInDependency] states. A client checking an archive before
+	// uploading it needs this, since the answer belongs to the server and not to the machine
+	// holding the file.
+	//
+	// Empty when the server cannot report it, which a client should read as "cannot judge" rather
+	// than as a mismatch.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /narconet/sptversion (the `GetSptVersion` operationId).
+	GetSptVersionWithResponse(ctx context.Context, params *GetSptVersionParams, reqEditors ...RequestEditorFn) (*GetSptVersionResponse, error)
+
 	// GetSyncPathsWithResponse Paths this client should keep in sync
 	//
 	// Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
@@ -2216,6 +2339,54 @@ func (r GetProfilesResponse) ContentType() string {
 	return ""
 }
 
+// GetSptVersionResponse200Headers the declared response headers of an HTTP 200 response for GetSptVersion
+type GetSptVersionResponse200Headers struct {
+	NarconetProfileApplied string
+}
+
+type GetSptVersionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSptVersionResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSptVersionResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSptVersionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSptVersionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSptVersionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSptVersionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetSyncPathsResponse200Headers the declared response headers of an HTTP 200 response for GetSyncPaths
 type GetSyncPathsResponse200Headers struct {
 	NarconetProfileApplied string
@@ -2292,6 +2463,20 @@ type UploadArchiveResponse struct {
 		// Id Names the staged archive in the steps that follow.
 		Id string `json:"Id"`
 
+		// Incompatible Assemblies in the archive this server would refuse to load: a server mod whose
+		// declared SptVersion range this SPT falls outside, or a client plugin asking for
+		// an SPT newer than this one.
+		//
+		// Reported rather than refused — staging a mod ahead of a server upgrade is a
+		// legitimate thing to do, and the upload asks before it installs anything.
+		//
+		// A plugin asking for an *older* SPT is never listed: BepInEx reads the version
+		// in [BepInDependency] as a floor, so anything at or above it satisfies it.
+		Incompatible *[]struct {
+			Path   string `json:"Path"`
+			Reason string `json:"Reason"`
+		} `json:"Incompatible,omitempty"`
+
 		// Name The name as sent.
 		Name string `json:"Name"`
 
@@ -2333,6 +2518,20 @@ func (r UploadArchiveResponse) GetJSON202() *struct {
 
 	// Id Names the staged archive in the steps that follow.
 	Id string `json:"Id"`
+
+	// Incompatible Assemblies in the archive this server would refuse to load: a server mod whose
+	// declared SptVersion range this SPT falls outside, or a client plugin asking for
+	// an SPT newer than this one.
+	//
+	// Reported rather than refused — staging a mod ahead of a server upgrade is a
+	// legitimate thing to do, and the upload asks before it installs anything.
+	//
+	// A plugin asking for an *older* SPT is never listed: BepInEx reads the version
+	// in [BepInDependency] as a floor, so anything at or above it satisfies it.
+	Incompatible *[]struct {
+		Path   string `json:"Path"`
+		Reason string `json:"Reason"`
+	} `json:"Incompatible,omitempty"`
 
 	// Name The name as sent.
 	Name string `json:"Name"`
@@ -2749,6 +2948,27 @@ func (c *ClientWithResponses) GetProfilesWithResponse(ctx context.Context, param
 	return ParseGetProfilesResponse(rsp)
 }
 
+// GetSptVersionWithResponse The SPT this server runs
+//
+// What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
+// the floor a client plugin's [BepInDependency] states. A client checking an archive before
+// uploading it needs this, since the answer belongs to the server and not to the machine
+// holding the file.
+//
+// Empty when the server cannot report it, which a client should read as "cannot judge" rather
+// than as a mismatch.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /narconet/sptversion (the `GetSptVersion` operationId).
+func (c *ClientWithResponses) GetSptVersionWithResponse(ctx context.Context, params *GetSptVersionParams, reqEditors ...RequestEditorFn) (*GetSptVersionResponse, error) {
+	rsp, err := c.GetSptVersion(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSptVersionResponse(rsp)
+}
+
 // GetSyncPathsWithResponse Paths this client should keep in sync
 //
 // Resolved for the requesting profile. Paths are game-root-relative with forward slashes,
@@ -3143,6 +3363,45 @@ func ParseGetProfilesResponse(rsp *http.Response) (*GetProfilesResponse, error) 
 	return response, nil
 }
 
+// ParseGetSptVersionResponse parses an HTTP response from a GetSptVersionWithResponse call
+func ParseGetSptVersionResponse(rsp *http.Response) (*GetSptVersionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSptVersionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSptVersionResponse200Headers
+		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetProfileApplied = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseGetSyncPathsResponse parses an HTTP response from a GetSyncPathsWithResponse call
 func ParseGetSyncPathsResponse(rsp *http.Response) (*GetSyncPathsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3220,6 +3479,20 @@ func ParseUploadArchiveResponse(rsp *http.Response) (*UploadArchiveResponse, err
 
 			// Id Names the staged archive in the steps that follow.
 			Id string `json:"Id"`
+
+			// Incompatible Assemblies in the archive this server would refuse to load: a server mod whose
+			// declared SptVersion range this SPT falls outside, or a client plugin asking for
+			// an SPT newer than this one.
+			//
+			// Reported rather than refused — staging a mod ahead of a server upgrade is a
+			// legitimate thing to do, and the upload asks before it installs anything.
+			//
+			// A plugin asking for an *older* SPT is never listed: BepInEx reads the version
+			// in [BepInDependency] as a floor, so anything at or above it satisfies it.
+			Incompatible *[]struct {
+				Path   string `json:"Path"`
+				Reason string `json:"Reason"`
+			} `json:"Incompatible,omitempty"`
 
 			// Name The name as sent.
 			Name string `json:"Name"`

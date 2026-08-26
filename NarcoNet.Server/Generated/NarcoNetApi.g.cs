@@ -45,6 +45,11 @@ public static class NarcoNetRoutes
     public const string GetVersion = "/narconet/version";
 
     /// <summary>
+    ///     The SPT this server runs
+    /// </summary>
+    public const string GetSptVersion = "/narconet/sptversion";
+
+    /// <summary>
     ///     Profile names this server defines
     /// </summary>
     public const string GetProfiles = "/narconet/profiles";
@@ -246,6 +251,21 @@ public abstract class NarcoNetApiBase : IHttpListener
     /// <param name="profile">The profile resolved for this request.</param>
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
     protected abstract Task<string> GetVersionAsync(ResolvedProfile profile, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     The SPT this server runs
+    ///
+    ///     What a mod&apos;s declared compatibility is judged against: a server mod&apos;s SptVersion range, and
+    ///     the floor a client plugin&apos;s [BepInDependency] states. A client checking an archive before
+    ///     uploading it needs this, since the answer belongs to the server and not to the machine
+    ///     holding the file.
+    ///
+    ///     Empty when the server cannot report it, which a client should read as &quot;cannot judge&quot; rather
+    ///     than as a mismatch.
+    /// </summary>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task<string> GetSptVersionAsync(ResolvedProfile profile, CancellationToken cancellationToken);
 
     /// <summary>
     ///     Profile names this server defines
@@ -452,6 +472,18 @@ public abstract class NarcoNetApiBase : IHttpListener
                     if (HttpMethods.IsGet(context.Request.Method))
                     {
                         await WriteJsonAsync(context, await GetVersionAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.GetSptVersion:
+                {
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetSptVersionAsync(profile, requestToken), requestToken);
                         return;
                     }
 

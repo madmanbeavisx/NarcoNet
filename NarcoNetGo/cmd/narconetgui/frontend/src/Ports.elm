@@ -9,6 +9,7 @@ port module Ports exposing
     , loadMods
     , loadServers
     , makeShortcut
+    , preflight
     , loadVersions
     , resolveServer
     , shortcutFor
@@ -128,6 +129,17 @@ signOut =
 chooseFiles : Cmd msg
 chooseFiles =
     request "chooseFiles"
+
+
+{-| Check an archive against the server's SPT before sending it.
+
+Tagged with its path like the upload itself, so an answer about one archive is
+matched to it while others are still being looked at.
+
+-}
+preflight : String -> Cmd msg
+preflight path =
+    with "preflight" [ ( "path", E.string path ) ]
 
 
 {-| Send one archive. Tagged with its path, because several are in flight and

@@ -65,7 +65,8 @@ suite =
                     { init | jobs = [ Upload.queued "/a.zip", Upload.queued "/b.zip" ] }
                         |> Model.updateJob "/b.zip" (\job -> { job | state = Refused "no" })
                         |> .jobs
-                        |> List.map (\job -> ( job.name, job.state == Sending ))
+                        -- Queued jobs start out being checked locally; only the named one moves.
+                        |> List.map (\job -> ( job.name, job.state == Inspecting ))
                         |> Expect.equal [ ( "a.zip", True ), ( "b.zip", False ) ]
             , test "a reply for a job that is gone changes nothing" <|
                 -- Replies arrive after the admin may have cleared the card.

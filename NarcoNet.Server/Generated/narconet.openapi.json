@@ -110,6 +110,44 @@
         }
       }
     },
+    "/narconet/sptversion": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Profile"
+        },
+        {
+          "$ref": "#/components/parameters/ClientVersion"
+        }
+      ],
+      "get": {
+        "operationId": "getSptVersion",
+        "tags": [
+          "discovery"
+        ],
+        "summary": "The SPT this server runs",
+        "description": "What a mod's declared compatibility is judged against: a server mod's SptVersion range, and\nthe floor a client plugin's [BepInDependency] states. A client checking an archive before\nuploading it needs this, since the answer belongs to the server and not to the machine\nholding the file.\n\nEmpty when the server cannot report it, which a client should read as \"cannot judge\" rather\nthan as a mismatch.\n",
+        "responses": {
+          "200": {
+            "description": "The SPT version, or empty.",
+            "headers": {
+              "narconet-profile-applied": {
+                "$ref": "#/components/headers/ProfileApplied"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "examples": [
+                    "4.1.3"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/narconet/profiles": {
       "parameters": [
         {
@@ -539,6 +577,25 @@
                         "type": "string"
                       },
                       "description": "The allowed roots this archive writes under."
+                    },
+                    "Incompatible": {
+                      "type": "array",
+                      "description": "Assemblies in the archive this server would refuse to load: a server mod whose\ndeclared SptVersion range this SPT falls outside, or a client plugin asking for\nan SPT newer than this one.\n\nReported rather than refused — staging a mod ahead of a server upgrade is a\nlegitimate thing to do, and the upload asks before it installs anything.\n\nA plugin asking for an *older* SPT is never listed: BepInEx reads the version\nin [BepInDependency] as a floor, so anything at or above it satisfies it.\n",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "Path",
+                          "Reason"
+                        ],
+                        "properties": {
+                          "Path": {
+                            "type": "string"
+                          },
+                          "Reason": {
+                            "type": "string"
+                          }
+                        }
+                      }
                     },
                     "UnservedRoots": {
                       "type": "array",

@@ -5,7 +5,7 @@ using System.Reflection.PortableExecutable;
 namespace NarcoNet.Server.Utilities;
 
 /// <summary>What a server mod declares about itself, as SPT reads it.</summary>
-internal sealed record DeclaredMod(string? Guid, string? Name, string? Version);
+internal sealed record DeclaredMod(string? Guid, string? Name, string? Version, string? SptVersion);
 
 /// <summary>
 ///     Reads the <c>IModMetadata</c> a server mod declares.
@@ -42,27 +42,56 @@ internal static class ModMetadataReader
         try
         {
             using FileStream file = new(assemblyPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using PEReader pe = new(file);
 
-            if (!pe.HasMetadata)
+            return Read(new PEReader(file));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException
+                                     or InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The same, for an assembly still inside an archive and never written to disk.</summary>
+    public static DeclaredMod? Read(byte[] assembly)
+    {
+        try
+        {
+            return Read(new PEReader(System.Collections.Immutable.ImmutableArray.Create(assembly)));
+        }
+        catch (Exception e) when (e is BadImageFormatException or InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    private static DeclaredMod? Read(PEReader pe)
+    {
+        try
+        {
+            using (pe)
+
             {
-                return null;
-            }
-
-            MetadataReader metadata = pe.GetMetadataReader();
-
-            foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
-            {
-                TypeDefinition type = metadata.GetTypeDefinition(handle);
-                if (!Declares(metadata, type))
+                if (!pe.HasMetadata)
                 {
-                    continue;
+                    return null;
                 }
 
-                return ReadFrom(pe, metadata, type);
-            }
+                MetadataReader metadata = pe.GetMetadataReader();
 
-            return null;
+                foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
+                {
+                    TypeDefinition type = metadata.GetTypeDefinition(handle);
+                    if (!Declares(metadata, type))
+                    {
+                        continue;
+                    }
+
+                    return ReadFrom(pe, metadata, type);
+                }
+
+                return null;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException
                                      or InvalidOperationException or ArgumentOutOfRangeException)
@@ -93,6 +122,7 @@ internal static class ModMetadataReader
         string? guid = null;
         string? name = null;
         string? version = null;
+        string? sptVersion = null;
 
         foreach (MethodDefinitionHandle handle in type.GetMethods())
         {
@@ -116,11 +146,20 @@ internal static class ModMetadataReader
                     case "Version":
                         version ??= value;
                         break;
+
+                    // A SemanticVersioning.Range — "~4.1.0" — built from a literal in the same
+                    // constructor. SPT refuses to load a mod whose range its own version does not
+                    // satisfy, so this is what says whether an upload would even start.
+                    case "SptVersion":
+                        sptVersion ??= value;
+                        break;
                 }
             }
         }
 
-        return guid == null && name == null && version == null ? null : new DeclaredMod(guid, name, version);
+        return guid == null && name == null && version == null && sptVersion == null
+            ? null
+            : new DeclaredMod(guid, name, version, sptVersion);
     }
 
     /// <summary>

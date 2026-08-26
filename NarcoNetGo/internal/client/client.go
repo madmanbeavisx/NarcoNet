@@ -97,6 +97,20 @@ func (c *Client) addHeaders(_ context.Context, request *http.Request) error {
 // configuration or is too old to say.
 func (c *Client) AppliedProfile() string { return c.applied }
 
+// SptVersion reports the SPT this server runs, which is what a mod's declared compatibility is
+// judged against.
+//
+// Empty when the server will not say, which a caller should read as "cannot judge" rather than as a
+// mismatch.
+func (c *Client) SptVersion(ctx context.Context) (string, error) {
+	var version string
+	err := c.getJSON(ctx, "spt version", &version, func() (*http.Response, error) {
+		return c.api.GetSptVersion(ctx, &api.GetSptVersionParams{})
+	})
+
+	return version, err
+}
+
 // Version asks for the server mod's version.
 func (c *Client) Version(ctx context.Context) (string, error) {
 	var version string

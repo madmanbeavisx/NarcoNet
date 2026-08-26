@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/client"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/clr"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/compat"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/secret"
@@ -170,6 +172,43 @@ func (s *NarcoNetService) Upload(path string) (json.RawMessage, error) {
 	}
 
 	return api.Upload(context.Background(), path, key)
+}
+
+// PreflightResult is what a local check of an archive found, before any of it is sent.
+type PreflightResult struct {
+	// Checked is false when the archive could not be read here, or the server would not say what SPT
+	// it runs. Neither is a verdict, and a window must not present it as one.
+	Checked bool `json:"checked"`
+
+	Incompatible []compat.Incompatible `json:"incompatible"`
+}
+
+// Preflight checks an archive against the server's SPT before uploading it.
+//
+// The server checks the same thing when the archive arrives, and that check is the one that counts —
+// this one exists so a two hundred megabyte upload is not spent to be told a plugin cannot run
+// there. Every assembly in the archive is read, both halves of a mod and every addon beside it.
+func (s *NarcoNetService) Preflight(path string) (PreflightResult, error) {
+	api, _, err := s.connect()
+	if err != nil {
+		return PreflightResult{}, err
+	}
+
+	spt, err := api.SptVersion(context.Background())
+	if err != nil || strings.TrimSpace(spt) == "" {
+		// A server too old to answer, or one that will not. Uploading and letting it judge is the
+		// honest fallback; refusing here on no information would be worse.
+		return PreflightResult{}, nil
+	}
+
+	found, complete, err := compat.Check(path, spt)
+	if err != nil || !complete {
+		// Unreadable here does not mean unreadable there, and a walk that stopped at its bounds saw
+		// only part of the archive. Neither is a verdict: it goes up, and the server answers.
+		return PreflightResult{}, nil
+	}
+
+	return PreflightResult{Checked: true, Incompatible: found}, nil
 }
 
 // Apply installs a staged archive, after the admin has read what it would do.

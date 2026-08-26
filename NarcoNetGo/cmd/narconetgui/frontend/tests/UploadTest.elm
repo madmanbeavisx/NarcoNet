@@ -26,6 +26,7 @@ quiet =
     , gameRunning = False
     , roots = [ "BepInEx/plugins" ]
     , unservedRoots = []
+    , incompatible = []
     , files = []
     }
 
@@ -112,5 +113,22 @@ suite =
                     Upload.queued "C:\\Users\\someone\\SAIN.zip"
                         |> .name
                         |> Expect.equal "SAIN.zip"
+            ]
+        , describe "what would not load here"
+            [ test "a mod this SPT would refuse is warned about" <|
+                \_ ->
+                    Upload.warnings
+                        { quiet
+                            | incompatible =
+                                [ { path = "SPT_Runtime/user/mods/M/m.dll"
+                                  , reason = "targets SPT ~4.2.0, and this server is 4.1.3. SPT will not load it."
+                                  }
+                                ]
+                        }
+                        |> List.filter (String.contains "will not load it")
+                        |> List.length
+                        |> Expect.equal 1
+            , test "an archive with nothing wrong warns about nothing" <|
+                \_ -> Upload.warnings quiet |> Expect.equal []
             ]
         ]

@@ -21,6 +21,7 @@ const calls = {
   signIn: ({ key }) => NarcoNetService.Authenticate(key),
   signOut: () => NarcoNetService.SignOut(),
   chooseFiles: () => NarcoNetService.Choose(),
+  preflight: ({ path }) => NarcoNetService.Preflight(path),
   upload: ({ path }) => NarcoNetService.Upload(path),
   apply: ({ id }) => NarcoNetService.Apply(id),
   discard: ({ id }) => NarcoNetService.Discard(id),

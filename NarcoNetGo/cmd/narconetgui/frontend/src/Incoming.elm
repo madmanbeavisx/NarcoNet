@@ -116,6 +116,9 @@ body reply =
         "filesDropped" ->
             D.field "value" (D.map FilesPicked (D.list D.string))
 
+        "preflight" ->
+            tagged Preflighted
+
         "upload" ->
             tagged UploadStaged
 

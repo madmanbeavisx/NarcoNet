@@ -142,6 +142,14 @@ update msg model =
         FilesPicked paths ->
             queue paths model
 
+        Preflighted path (Ok value) ->
+            preflighted path value model
+
+        Preflighted path (Err _) ->
+            -- The check is a courtesy; the server's is the one that counts. A check that could not
+            -- run must not stop an upload that would have been fine.
+            ( model, Ports.upload path )
+
         UploadStaged path (Ok value) ->
             ( Model.updateJob path (staged value) model, Cmd.none )
 
@@ -274,7 +282,7 @@ queue paths model =
     ( { model | jobs = jobs, screen = Screen.Upload }
     , case ( busy model.jobs, fresh ) of
         ( False, first :: _ ) ->
-            Ports.upload first
+            Ports.preflight first
 
         _ ->
             Cmd.none
@@ -286,6 +294,9 @@ busy jobs =
     List.any
         (\job ->
             case job.state of
+                Inspecting ->
+                    True
+
                 Sending ->
                     True
 
@@ -296,6 +307,36 @@ busy jobs =
                     False
         )
         jobs
+
+
+{-| What the local check found.
+
+Refused here only when it found something certain: an assembly the server would
+not load. Anything less — an archive this build cannot read, a server that will
+not say what it runs — goes up and is judged there, where the answer is
+authoritative anyway.
+
+-}
+preflighted : String -> D.Value -> Model -> ( Model, Cmd Msg )
+preflighted path value model =
+    case D.decodeValue Upload.decodePreflight value of
+        Ok found ->
+            if found.checked && not (List.isEmpty found.incompatible) then
+                ( Model.updateJob path (\job -> { job | state = Refused (refusal found.incompatible) }) model
+                , Cmd.none
+                )
+
+            else
+                ( Model.updateJob path (\job -> { job | state = Sending }) model, Ports.upload path )
+
+        Err _ ->
+            ( model, Ports.upload path )
+
+
+refusal : List Upload.Incompatible -> String
+refusal entries =
+    "Not uploaded — this server could not load it:\n"
+        ++ String.join "\n" (List.map (\entry -> entry.path ++ " " ++ entry.reason) entries)
 
 
 staged : D.Value -> Upload.Job -> Upload.Job

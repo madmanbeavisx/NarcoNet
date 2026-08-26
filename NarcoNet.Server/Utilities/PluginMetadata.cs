@@ -6,6 +6,9 @@ namespace NarcoNet.Server.Utilities;
 /// <summary>What a plugin says about itself, as the game will read it.</summary>
 internal sealed record PluginIdentity(string Guid, string Name, string Version);
 
+/// <summary>What a plugin needs loaded before it, and the oldest version that will do.</summary>
+internal sealed record PluginDependency(string Guid, string? Minimum);
+
 /// <summary>
 ///     Reads the <c>[BepInPlugin]</c> a client plugin declares, which carries the name and version a
 ///     player recognises — "Enemy Shaders 1.4.0", not the file name and not AssemblyVersion, which is
@@ -24,6 +27,9 @@ internal sealed record PluginIdentity(string Guid, string Name, string Version);
 internal static class PluginMetadata
 {
     private const string AttributeName = "BepInPlugin";
+
+    /// <summary>What a plugin says it needs loaded before it.</summary>
+    private const string DependencyAttribute = "BepInDependency";
 
     /// <summary>The prolog every custom attribute blob starts with.</summary>
     private const ushort BlobProlog = 1;
@@ -61,6 +67,121 @@ internal static class PluginMetadata
             return null;
         }
     }
+
+    /// <summary>
+    ///     What a plugin declares it depends on, as (guid, minimum version).
+    ///
+    ///     BepInEx treats the version as a floor — the dependency must be present at that version or
+    ///     later — so this is what says whether a plugin would load here at all. Enemy Markers asks
+    ///     for com.SPT.core 4.0.0 and runs happily on 4.1.3, which is the rule working, not a
+    ///     mismatch.
+    ///
+    ///     The attribute has a second constructor taking flags rather than a version, and a blob does
+    ///     not say which was used. A second value that does not read as a version is therefore not
+    ///     one: it is the flags overload, and that dependency simply states no minimum.
+    /// </summary>
+    public static IReadOnlyList<PluginDependency> ReadDependencies(string assemblyPath)
+    {
+        try
+        {
+            using FileStream file = new(assemblyPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+            return ReadDependencies(new PEReader(file));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException
+                                     or InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>The same, for a plugin still inside an archive and never written to disk.</summary>
+    public static IReadOnlyList<PluginDependency> ReadDependencies(byte[] assembly)
+    {
+        try
+        {
+            return ReadDependencies(new PEReader(System.Collections.Immutable.ImmutableArray.Create(assembly)));
+        }
+        catch (Exception e) when (e is BadImageFormatException or InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<PluginDependency> ReadDependencies(PEReader reader)
+    {
+        var found = new List<PluginDependency>();
+
+        try
+        {
+            using PEReader pe = reader;
+
+            if (!pe.HasMetadata)
+            {
+                return found;
+            }
+
+            MetadataReader metadata = pe.GetMetadataReader();
+
+            foreach (TypeDefinitionHandle handle in metadata.TypeDefinitions)
+            {
+                foreach (CustomAttributeHandle attributeHandle in metadata.GetTypeDefinition(handle).GetCustomAttributes())
+                {
+                    CustomAttribute attribute = metadata.GetCustomAttribute(attributeHandle);
+
+                    if (AttributeNameOf(metadata, attribute) != DependencyAttribute)
+                    {
+                        continue;
+                    }
+
+                    if (DecodeDependency(metadata, attribute) is { } dependency)
+                    {
+                        found.Add(dependency);
+                    }
+                }
+            }
+
+            return found;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException
+                                     or InvalidOperationException or ArgumentOutOfRangeException)
+        {
+            return found;
+        }
+    }
+
+    private static PluginDependency? DecodeDependency(MetadataReader metadata, CustomAttribute attribute)
+    {
+        try
+        {
+            BlobReader blob = metadata.GetBlobReader(attribute.Value);
+
+            if (blob.Length < sizeof(ushort) || blob.ReadUInt16() != BlobProlog)
+            {
+                return null;
+            }
+
+            string? guid = blob.ReadSerializedString();
+            if (string.IsNullOrEmpty(guid))
+            {
+                return null;
+            }
+
+            string? minimum = blob.RemainingBytes > 0 ? blob.ReadSerializedString() : null;
+
+            return new PluginDependency(guid, LooksLikeVersion(minimum) ? minimum : null);
+        }
+        catch (Exception e) when (e is BadImageFormatException or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Digits and dots. The flags overload's bytes do not read as one.</summary>
+    private static bool LooksLikeVersion(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && value.All(character => char.IsAsciiDigit(character) || character == '.')
+        && char.IsAsciiDigit(value[0]);
 
     private static PluginIdentity? FindOn(MetadataReader metadata, CustomAttributeHandleCollection attributes)
     {

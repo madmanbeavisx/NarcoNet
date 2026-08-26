@@ -102,6 +102,30 @@ public class UploadStagingTests : IDisposable
 
     private static byte[] ModZip() => Zip("BepInEx/plugins/SomeMod/SomeMod.dll");
 
+    /// <summary>
+    ///     A zip whose entries claim to be assemblies and are enormous.
+    ///
+    ///     Zeroes deflate to almost nothing, so this is a few kilobytes on disk that becomes whatever
+    ///     is asked for once read. It exists to be *not* read.
+    /// </summary>
+    private static byte[] CompressibleZip(int entries, int each)
+    {
+        using var buffer = new MemoryStream();
+
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            byte[] payload = new byte[each];
+
+            for (var index = 0; index < entries; index++)
+            {
+                using Stream entry = archive.CreateEntry($"BepInEx/plugins/Bomb/{index}.dll").Open();
+                entry.Write(payload, 0, payload.Length);
+            }
+        }
+
+        return buffer.ToArray();
+    }
+
     /// <summary>Committed rather than generated: 7z cannot be written by anything in this tree.</summary>
     private static byte[] SevenZipSample()
     {
@@ -352,5 +376,45 @@ public class UploadStagingTests : IDisposable
             JsonDocument.Parse(second).RootElement.GetProperty("Id").GetString());
 
         Assert.Equal(2, StagedDirectories().Length);
+    }
+
+    [Fact]
+    public async Task A_Bomb_Is_Refused_Before_Anything_Reads_It()
+    {
+        // 512 MiB of zeroes compresses to a few hundred kilobytes. The inspection refuses it on the
+        // entry listing, so the compatibility check — which reads assemblies into memory — is never
+        // reached with it. That ordering is the guard: the reading step sits behind the refusing one.
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int status, string body, BodySizeFeature _) =
+            await PostAsync(listener, key, "bomb.zip", CompressibleZip(1, 512 * 1024 * 1024));
+
+        Assert.Equal(422, status);
+        Assert.Contains("refused", body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Many_Middling_Entries_Are_Refused_Too()
+    {
+        // The same attack spread out, so no single entry is remarkable. Still refused, and still
+        // before the compatibility read.
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int status, string _, BodySizeFeature _) =
+            await PostAsync(listener, key, "bomb.zip", CompressibleZip(40, 32 * 1024 * 1024));
+
+        Assert.Equal(422, status);
+    }
+
+    [Fact]
+    public async Task An_Ordinary_Mod_Is_Still_Checked_For_Compatibility()
+    {
+        // The bounds must not make every upload inconclusive, or the check stops meaning anything.
+        (NarcoNetHttpListener listener, string key) = Build();
+
+        (int status, string body, BodySizeFeature _) = await PostAsync(listener, key, "mod.zip", ModZip());
+
+        Assert.Equal(202, status);
+        Assert.True(JsonDocument.Parse(body).RootElement.TryGetProperty("Incompatible", out JsonElement _));
     }
 }

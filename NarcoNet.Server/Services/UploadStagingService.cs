@@ -206,6 +206,13 @@ public class UploadStagingService(ILogger<UploadStagingService> logger)
             return new UploadOutcome(422, $"NarcoNet: '{name}' was refused — {refusal}");
         }
 
+        plan = plan with { Incompatible = Incompatible(archivePath, plan) };
+
+        foreach (Incompatible entry in plan.Incompatible)
+        {
+            logger.LogWarning("NarcoNet: '{Name}' contains {Path} which {Reason}", name, entry.Path, entry.Reason);
+        }
+
         logger.LogInformation(
             "NarcoNet: staged '{Name}' ({Size}) as {Id} — {Count} file(s) under {Roots}. "
             + "Nothing has been installed.",
@@ -254,6 +261,118 @@ public class UploadStagingService(ILogger<UploadStagingService> logger)
 
     /// <summary>Where NarcoNet itself lives, game-root-relative, so an archive cannot overwrite it.</summary>
     internal string ModFolderRelative { get; set; } = string.Empty;
+
+    /// <summary>
+    ///     What this SPT would refuse to load, read out of the archive before anything is installed.
+    ///
+    ///     Reported rather than refused. An admin staging a mod ahead of a server upgrade is doing
+    ///     something reasonable, and the upload already asks before it writes anything — so this is
+    ///     one more thing to weigh at that moment, not a door closed on it.
+    /// </summary>
+    private IReadOnlyList<Incompatible> Incompatible(string archivePath, ArchivePlan plan)
+    {
+        var wanted = new HashSet<string>(
+            plan.Files.Select(file => file.Path).Where(IsAssembly), StringComparer.OrdinalIgnoreCase);
+
+        if (wanted.Count == 0)
+        {
+            return [];
+        }
+
+        var assemblies = new List<(string Path, byte[] Bytes)>();
+        long spent = 0;
+        var bounded = true;
+
+        try
+        {
+            ArchiveReader.ForEachFile(archivePath, (entryPath, stream) =>
+            {
+                string relative = PathHelper.ToUnixPath(entryPath);
+
+                if (!wanted.Contains(relative) || !bounded)
+                {
+                    return;
+                }
+
+                // Capped at the moment of reading, not from the entry's declared size: the header is
+                // the archive's claim about itself, and a few kilobytes can say a kilobyte and expand
+                // to gigabytes. The inspection above bounds the archive as a whole; this bounds what
+                // is held in memory to answer one question about it.
+                byte[]? body = ReadCapped(stream, MaxAssemblyBytes);
+
+                if (body == null || spent + body.Length > MaxCompatibilityBytes)
+                {
+                    bounded = false;
+
+                    return;
+                }
+
+                spent += body.Length;
+                assemblies.Add((relative, body));
+            });
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException)
+        {
+            // An archive that will not re-read is a problem the apply will report; not being able to
+            // judge compatibility is not worth refusing an upload over.
+            logger.LogWarning("NarcoNet: could not read '{Path}' to check compatibility ({Reason}).", archivePath, e.Message);
+
+            return [];
+        }
+
+        if (!bounded)
+        {
+            // Only part of the archive was read, so "nothing wrong here" would be a claim about
+            // files nobody looked at. The apply is bounded by the inspection either way.
+            logger.LogWarning(
+                "NarcoNet: '{Path}' holds more assembly data than is read to check compatibility; not checked.",
+                archivePath);
+
+            return [];
+        }
+
+        return SptCompatibility.Check(RunningSptVersion(), assemblies);
+    }
+
+    /// <summary>One entry's bytes, or null when it runs past the cap.</summary>
+    private static byte[]? ReadCapped(Stream stream, int cap)
+    {
+        using var buffer = new MemoryStream();
+        byte[] chunk = new byte[81920];
+
+        int read;
+        while ((read = stream.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            if (buffer.Length + read > cap)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    /// <summary>
+    ///     A plugin is a few hundred kilobytes. Anything claiming to be a .dll and vastly larger is
+    ///     either not one or not worth reading to find out.
+    /// </summary>
+    private const int MaxAssemblyBytes = 64 * 1024 * 1024;
+
+    /// <summary>What the compatibility check may hold at once, across every assembly in one archive.</summary>
+    private const long MaxCompatibilityBytes = 256L * 1024 * 1024;
+
+    private static bool IsAssembly(string path) => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     The SPT this server is, which is what a mod's declared compatibility is judged against.
+    ///
+    ///     Overridable so a test can pin it: the real one comes from the running server and changes
+    ///     with every SPT release.
+    /// </summary>
+    internal Func<SemanticVersioning.Version?> RunningSptVersion { get; set; } =
+        () => SPTarkov.Server.Core.Utils.ProgramStatics.SPT_VERSION();
 
     /// <summary>Whether a game-root-relative path is already there, which decides add from replace.</summary>
     internal Func<string, bool> Exists { get; set; } = _ => false;
