@@ -6,6 +6,7 @@ module UpdateTest exposing (suite)
 import Drawer
 import Expect
 import Model
+import Screen
 import Msg exposing (Msg(..))
 import Sync
 import Test exposing (Test, describe, test)
@@ -31,6 +32,11 @@ finish state =
 init : Model.Model
 init =
     Model.init
+
+
+step : Msg -> Model.Model -> Model.Model
+step msg model =
+    Update.update msg model |> Tuple.first
 
 
 toggle : Drawer.Drawer -> Model.Model -> Drawer.Drawer
@@ -62,8 +68,51 @@ suite =
                     in
                     finish (Sync.Done result) |> Expect.equal (Sync.Done result)
             ]
+        , describe "the menu"
+            [ test "opens and closes on the same button" <|
+                \_ ->
+                    let
+                        opened : Model.Model
+                        opened =
+                            step ToggleMenu init
+                    in
+                    ( opened.menu, (step ToggleMenu opened).menu )
+                        |> Expect.equal ( True, False )
+            , test "choosing a screen closes it" <|
+                -- It covers the thing that was just chosen.
+                \_ ->
+                    { init | menu = True }
+                        |> step (GoToScreen Screen.Upload)
+                        |> (\model -> ( model.menu, model.screen ))
+                        |> Expect.equal ( False, Screen.Upload )
+            , test "every entry is somewhere to go, not something to toggle" <|
+                -- Picking the panel twice is not a way of asking to leave it: at this size the menu
+                -- is a list of destinations, and arriving twice still means arriving.
+                \_ ->
+                    { init | menu = True }
+                        |> step (GoToPanel Drawer.System)
+                        |> (\model -> step (GoToPanel Drawer.System) { model | menu = True })
+                        |> .drawer
+                        |> Expect.equal Drawer.System
+            , test "choosing a screen leaves the panel behind" <|
+                -- The panel covers the page here, so leaving it open would mean picking a screen and
+                -- still looking at the panel, with no way out but the menu again.
+                \_ ->
+                    { init | menu = True, drawer = Drawer.System }
+                        |> step (GoToScreen Screen.Mods)
+                        |> (\model -> ( model.drawer, model.screen ))
+                        |> Expect.equal ( Drawer.Closed, Screen.Mods )
+            ]
         , describe "the side panel"
-            [ test "the rail button opens it" <|
+            [ test "the rail button still toggles, where the panel sits beside the page" <|
+                -- Unlike the menu: there the panel is a sidecar, and pressing the lit button to put
+                -- it away is how every such rail works.
+                \_ ->
+                    init
+                        |> toggle Drawer.System
+                        |> (\open -> toggle Drawer.System { init | drawer = open })
+                        |> Expect.equal Drawer.Closed
+            , test "the rail button opens it" <|
                 \_ ->
                     toggle Drawer.System init |> Expect.equal Drawer.System
             , test "the same button closes what it opened" <|

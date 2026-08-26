@@ -53,6 +53,7 @@ type alias Model =
     , syncLog : List Sync.Line
     , syncFacts : List Sync.Fact
     , drawer : Drawer
+    , menu : Bool
     , keepDeleted : Bool
     , search : String
     , server : Maybe String
@@ -75,6 +76,7 @@ init =
     , syncLog = []
     , syncFacts = []
     , drawer = Drawer.Closed
+    , menu = False
     , keepDeleted = False
     , search = ""
     , server = Nothing

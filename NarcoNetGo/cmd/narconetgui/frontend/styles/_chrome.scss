@@ -49,3 +49,61 @@
     border-bottom-color: var(--accent);
   }
 }
+
+// One button standing in for the tabs and the rail, once there is no room for
+// either. Hidden above that width, where both are shown properly.
+.burger {
+  display: none;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 8px;
+
+  &:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  &.is-open {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+.menu {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+
+.menu-item {
+  background: none;
+  border: 0;
+  border-left: 2px solid transparent;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--muted);
+
+  &:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  &.is-current {
+    border-left-color: var(--accent);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 640px) {
+  .burger {
+    display: block;
+  }
+
+  .tabs {
+    display: none;
+  }
+}

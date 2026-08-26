@@ -18,7 +18,21 @@ update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case msg of
         Show screen ->
-            ( { model | screen = screen }, Cmd.none )
+            -- Choosing from the menu closes it: it covers the thing that was just chosen.
+            ( { model | screen = screen, menu = False }, Cmd.none )
+
+        ToggleMenu ->
+            ( { model | menu = not model.menu }, Cmd.none )
+
+        GoToScreen wanted ->
+            -- The panel closes with it. Where the menu is shown the panel covers the whole page, so
+            -- leaving it open would mean picking a screen and still looking at the panel — and having
+            -- to go back into the menu to dismiss it.
+            ( { model | screen = wanted, drawer = Drawer.Closed, menu = False }, Cmd.none )
+
+        GoToPanel wanted ->
+            -- Opened, not toggled. Picking a destination twice is not a way of asking to leave it.
+            ( { model | drawer = wanted, menu = False }, Cmd.none )
 
         SearchChanged search ->
             ( { model | search = search }, Cmd.none )
@@ -93,7 +107,8 @@ update msg model =
         ToggleDrawer wanted ->
             -- The same button closes what it opened, so a second press is always the way back.
             ( { model
-                | drawer =
+                | menu = False
+                , drawer =
                     if model.drawer == wanted then
                         Drawer.Closed
 

@@ -111,13 +111,22 @@
 }
 
 // A narrow window cannot spare a third of itself, so the panel takes the screen
-// while it is open and the rail stays put to close it again.
+// while it is open.
+//
+// Only while it is open: hiding the screen whenever the window was narrow left a
+// rail beside an empty page, which is what zooming far enough used to do. The
+// rail goes too — at this size its one button lives in the menu, so the page is
+// never traded for a strip of icons.
 @media (max-width: 640px) {
   .drawer {
     flex: 1 1 100%;
   }
 
-  .workspace .screen {
+  .workspace.is-drawered .screen {
+    display: none;
+  }
+
+  .rail {
     display: none;
   }
 }

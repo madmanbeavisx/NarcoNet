@@ -34,6 +34,11 @@ type Msg
     | SyncFinished (Result String ())
     | ClearSync
     | ToggleDrawer Drawer
+    | ToggleMenu
+      -- Going somewhere from the menu, as against toggling a panel from the rail. The menu is a list
+      -- of destinations: picking one arrives at it, whatever was showing before.
+    | GoToScreen Screen
+    | GoToPanel Drawer
     | Reload
       -- Signing in
     | KeyChanged String
