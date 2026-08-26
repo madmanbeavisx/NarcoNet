@@ -42,7 +42,17 @@ const serverModRoot = "SPT_Runtime/user/mods/"
 // version to judge against. A caller must not present an incomplete check as a clean bill of health:
 // the upload should go ahead and the server should answer.
 func Check(archivePath, sptVersion string) (found []Incompatible, complete bool, err error) {
-	assemblies, complete, err := assemblies(archivePath)
+	return CheckWithProgress(archivePath, sptVersion, nil)
+}
+
+// CheckWithProgress is Check, saying how far through the archive it is.
+//
+// Reading assemblies out of a large archive takes long enough to look like nothing is happening,
+// which is the whole reason the window asks before uploading rather than after.
+func CheckWithProgress(
+	archivePath, sptVersion string, onProgress func(done, total int),
+) (found []Incompatible, complete bool, err error) {
+	assemblies, complete, err := assemblies(archivePath, onProgress)
 	if err != nil {
 		return nil, false, err
 	}

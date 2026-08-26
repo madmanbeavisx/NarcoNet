@@ -55,6 +55,13 @@ for (const name of ["dragenter", "dragover", "drop"]) {
   window.addEventListener(name, (event) => event.preventDefault(), false);
 }
 
+// An upload says how far it has got, while the call that started it is still outstanding.
+Events.On("narconet:upload-progress", (event) => {
+  for (const value of [event.data].flat()) {
+    app.ports.fromGo.send({ reply: "uploadProgress", value });
+  }
+});
+
 // A sync says what it is doing as it goes, so its commentary arrives as events while the call that
 // started it is still outstanding.
 Events.On("narconet:sync", (event) => {

@@ -40,6 +40,36 @@ dropZone =
         ]
 
 
+{-| A bar for the two steps that take long enough to watch: reading the archive
+here, and pushing it across.
+
+Nothing at all until the first update arrives, rather than an empty bar: a bar
+sitting at zero says the work has stalled, where no bar says it has not started
+reporting yet.
+
+-}
+progress : Job -> Html Msg
+progress job =
+    case job.progress of
+        Nothing ->
+            text ""
+
+        Just held ->
+            div [ class "job-progress" ]
+                [ div [ class "bar" ] [ div [ class "bar-fill", width held ] [] ]
+                , span [ class "muted" ] [ text (Format.count held.done "of " ++ String.fromInt held.total) ]
+                ]
+
+
+width : Upload.Progress -> Html.Attribute Msg
+width held =
+    if held.total <= 0 then
+        Html.Attributes.style "width" "0%"
+
+    else
+        Html.Attributes.style "width" (String.fromInt (held.done * 100 // held.total) ++ "%")
+
+
 card : Job -> Html Msg
 card job =
     div [ class "job" ]
@@ -51,20 +81,30 @@ card job =
         ]
 
 
+{-| Which of the four steps this archive is on.
+
+Named for the step rather than for a verb, because two of them happen here and
+two happen on the server, and "checking" alone does not say which end is doing
+it or what it would mean to fail.
+
+-}
 summary : Job -> String
 summary job =
     case job.state of
         Inspecting ->
-            "checking…"
+            "1/4 checking here"
 
         Sending ->
-            "sending…"
+            "2/4 uploading"
 
         Staged plan ->
-            Format.count (List.length plan.files) "file" ++ " · " ++ Format.bytes plan.bytes
+            "3/4 checked by the server · "
+                ++ Format.count (List.length plan.files) "file"
+                ++ " · "
+                ++ Format.bytes plan.bytes
 
         Installing ->
-            "installing…"
+            "4/4 installing on the server"
 
         Installed report ->
             case report.failure of
@@ -82,10 +122,10 @@ body : Job -> Html Msg
 body job =
     case job.state of
         Inspecting ->
-            text ""
+            progress job
 
         Sending ->
-            text ""
+            progress job
 
         Installing ->
             text ""

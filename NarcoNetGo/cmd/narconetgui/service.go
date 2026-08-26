@@ -171,7 +171,11 @@ func (s *NarcoNetService) Upload(path string) (json.RawMessage, error) {
 		return nil, err
 	}
 
-	return api.Upload(context.Background(), path, key)
+	sending := &throttle{}
+
+	return api.UploadWithProgress(context.Background(), path, key, func(sent, total int64) {
+		s.progress(sending, path, "sending", sent, total)
+	})
 }
 
 // PreflightResult is what a local check of an archive found, before any of it is sent.
@@ -220,7 +224,12 @@ func (s *NarcoNetService) Preflight(path string) (PreflightResult, error) {
 		return PreflightResult{}, nil
 	}
 
-	found, complete, err := compat.Check(path, spt)
+	checking := &throttle{}
+
+	found, complete, err := compat.CheckWithProgress(path, spt, func(done, total int) {
+		s.progress(checking, path, "checking", int64(done), int64(total))
+	})
+
 	if err != nil || !complete {
 		// Unreadable here does not mean unreadable there, and a walk that stopped at its bounds saw
 		// only part of the archive. Neither is a verdict: it goes up, and the server answers.

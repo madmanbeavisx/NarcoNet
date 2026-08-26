@@ -3,10 +3,12 @@ module Upload exposing
     , Job
     , Plan
     , Preflight
+    , Progress
     , Report
     , State(..)
     , decodePlan
     , decodePreflight
+    , decodeProgress
     , decodeReport
     , queued
     , warnings
@@ -35,10 +37,32 @@ type State
     | Refused String
 
 
+{-| How far one of the two long steps has got.
+-}
+type alias Progress =
+    { path : String
+    , phase : String
+    , done : Int
+    , total : Int
+    }
+
+
+decodeProgress : D.Decoder Progress
+decodeProgress =
+    D.succeed Progress
+        |> required "path" D.string
+        |> optional "phase" D.string ""
+        |> optional "done" D.int 0
+        |> optional "total" D.int 0
+
+
 type alias Job =
     { path : String
     , name : String
     , state : State
+
+    -- How far the step it is on has got, when that step is one worth watching.
+    , progress : Maybe Progress
     }
 
 
@@ -91,7 +115,7 @@ type alias Report =
 
 queued : String -> Job
 queued path =
-    { path = path, name = basename path, state = Inspecting }
+    { path = path, name = basename path, state = Inspecting, progress = Nothing }
 
 
 basename : String -> String

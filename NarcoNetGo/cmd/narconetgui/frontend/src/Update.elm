@@ -145,6 +145,9 @@ update msg model =
         FilesPicked paths ->
             queue paths model
 
+        UploadProgressed held ->
+            ( Model.updateJob held.path (\job -> { job | progress = Just held }) model, Cmd.none )
+
         Preflighted path (Ok value) ->
             preflighted path value model
 
@@ -343,7 +346,11 @@ preflighted path value model =
                     )
 
                 _ ->
-                    ( Model.updateJob path (\job -> { job | state = Sending }) model, Ports.upload path )
+                    ( Model.updateJob path
+                        (\job -> { job | state = Sending, progress = Nothing })
+                        model
+                    , Ports.upload path
+                    )
 
         Err _ ->
             ( model, Ports.upload path )
@@ -371,7 +378,7 @@ staged : D.Value -> Upload.Job -> Upload.Job
 staged value job =
     case D.decodeValue Upload.decodePlan value of
         Ok plan ->
-            { job | state = Staged plan }
+            { job | state = Staged plan, progress = Nothing }
 
         Err error ->
             { job | state = Refused (D.errorToString error) }

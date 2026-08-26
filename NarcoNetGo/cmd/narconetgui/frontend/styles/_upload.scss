@@ -133,3 +133,17 @@
     color: var(--text);
   }
 }
+
+// The two steps that take long enough to watch: reading the archive here, and
+// pushing it across. The bar itself is the sync screen's, so a bar means the same
+// thing wherever it appears.
+.job-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+
+  .bar {
+    flex: 1;
+  }
+}

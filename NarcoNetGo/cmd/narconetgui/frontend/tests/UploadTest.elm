@@ -131,4 +131,21 @@ suite =
             , test "an archive with nothing wrong warns about nothing" <|
                 \_ -> Upload.warnings quiet |> Expect.equal []
             ]
+            , describe "progress"
+        [ test "arrives tagged with the archive it belongs to" <|
+            -- Several are queued and they finish in whatever order, so an update has to say which.
+            \_ ->
+                D.decodeString Upload.decodeProgress
+                    """{ "path": "/a.zip", "phase": "sending", "done": 512, "total": 1024 }"""
+                    |> Result.mapError D.errorToString
+                    |> Expect.equal
+                        (Ok { path = "/a.zip", phase = "sending", done = 512, total = 1024 })
+        , test "a phase this build has not heard of still carries its numbers" <|
+            \_ ->
+                D.decodeString Upload.decodeProgress
+                    """{ "path": "/a.zip", "phase": "somethingNew", "done": 1, "total": 2 }"""
+                    |> Result.map (\held -> ( held.done, held.total ))
+                    |> Result.mapError D.errorToString
+                    |> Expect.equal (Ok ( 1, 2 ))
         ]
+    ]

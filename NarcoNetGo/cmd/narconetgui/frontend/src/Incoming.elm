@@ -9,6 +9,7 @@ one knows the shapes, this knows how they arrive.
 
 import Api
 import Dict
+import Upload
 import Json.Decode as D
 import Sync
 import Msg exposing (Msg(..))
@@ -118,6 +119,9 @@ body reply =
 
         "filesDropped" ->
             D.field "value" (D.map FilesPicked (D.list D.string))
+
+        "uploadProgress" ->
+            D.field "value" (D.map UploadProgressed Upload.decodeProgress)
 
         "preflight" ->
             tagged Preflighted

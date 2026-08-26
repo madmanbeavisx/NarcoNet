@@ -42,6 +42,17 @@ func (c *Client) Capabilities(ctx context.Context, key string) (json.RawMessage,
 // the body rather than after it. Without the header a client discovers it after pushing the lot, or
 // not at all: an early response to a request still uploading is a connection reset for some clients.
 func (c *Client) Upload(ctx context.Context, archivePath string, key string) (json.RawMessage, error) {
+	return c.UploadWithProgress(ctx, archivePath, key, nil)
+}
+
+// UploadWithProgress is Upload, reporting how much of the body has gone.
+//
+// Counted as the request reads it rather than estimated from the file: a retry rewinds and a
+// connection stalls, and either would make a count kept here diverge from what actually left. The
+// callback runs on whichever goroutine is writing the body.
+func (c *Client) UploadWithProgress(
+	ctx context.Context, archivePath string, key string, onProgress func(sent, total int64),
+) (json.RawMessage, error) {
 	file, err := os.Open(archivePath) //nolint:gosec // the path is the one the admin picked
 	if err != nil {
 		return nil, fmt.Errorf("opening %q: %w", archivePath, err)
@@ -56,12 +67,17 @@ func (c *Client) Upload(ctx context.Context, archivePath string, key string) (js
 	name := filepath.Base(archivePath)
 	var plan json.RawMessage
 
+	var body io.Reader = file
+	if onProgress != nil {
+		body = &counting{reader: file, total: size.Size(), report: onProgress}
+	}
+
 	err = c.getJSON(ctx, "the upload", &plan, func() (*http.Response, error) {
 		return c.api.UploadArchiveWithBody(
 			ctx,
 			&api.UploadArchiveParams{Name: name},
 			"application/octet-stream",
-			file,
+			body,
 			withKey(key),
 			expectContinue(size.Size()),
 		)
@@ -137,4 +153,36 @@ func translate(err error) error {
 	default:
 		return err
 	}
+}
+
+// counting reports how much of a body has been read out of it.
+//
+// A retry rewinds the file and starts the body again, so the count restarts with it rather than
+// carrying on past the total and reading as more sent than there is.
+type counting struct {
+	reader io.ReadSeeker
+	total  int64
+	sent   int64
+	report func(sent, total int64)
+}
+
+func (c *counting) Read(into []byte) (int, error) {
+	read, err := c.reader.Read(into)
+	if read > 0 {
+		c.sent += int64(read)
+		c.report(c.sent, c.total)
+	}
+
+	return read, err
+}
+
+// Seek keeps the file rewindable — the request needs that to retry — and resets the count with it.
+func (c *counting) Seek(offset int64, whence int) (int64, error) {
+	at, err := c.reader.Seek(offset, whence)
+	if err == nil {
+		c.sent = at
+		c.report(c.sent, c.total)
+	}
+
+	return at, err
 }

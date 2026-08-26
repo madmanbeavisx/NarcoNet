@@ -53,12 +53,21 @@ type assembly struct {
 // `complete` is false when a bound was reached. A partial read is not a verdict — the caller must
 // not report "nothing wrong here" having stopped halfway — so it stands aside and lets the server
 // answer instead.
-func assemblies(archivePath string) (found []assembly, complete bool, err error) {
+func assemblies(
+	archivePath string, onProgress func(done, total int),
+) (found []assembly, complete bool, err error) {
 	if strings.EqualFold(path.Ext(archivePath), ".7z") {
-		return sevenZipAssemblies(archivePath)
+		return sevenZipAssemblies(archivePath, onProgress)
 	}
 
-	return zipAssemblies(archivePath)
+	return zipAssemblies(archivePath, onProgress)
+}
+
+// report is onProgress when there is one, and nothing when there is not.
+func report(onProgress func(done, total int), done, total int) {
+	if onProgress != nil {
+		onProgress(done, total)
+	}
 }
 
 // budget tracks what a walk has spent, so one huge entry and a thousand middling ones are bounded
@@ -85,7 +94,7 @@ func (b *budget) spend(size uint64) bool {
 	return true
 }
 
-func zipAssemblies(archivePath string) ([]assembly, bool, error) {
+func zipAssemblies(archivePath string, onProgress func(done, total int)) ([]assembly, bool, error) {
 	reader, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %w", ErrUnreadable, err)
@@ -98,7 +107,9 @@ func zipAssemblies(archivePath string) ([]assembly, bool, error) {
 		spent budget
 	)
 
-	for _, entry := range reader.File {
+	for index, entry := range reader.File {
+		report(onProgress, index+1, len(reader.File))
+
 		if !isAssembly(entry.Name) {
 			continue
 		}
@@ -118,7 +129,7 @@ func zipAssemblies(archivePath string) ([]assembly, bool, error) {
 	return found, true, nil
 }
 
-func sevenZipAssemblies(archivePath string) ([]assembly, bool, error) {
+func sevenZipAssemblies(archivePath string, onProgress func(done, total int)) ([]assembly, bool, error) {
 	reader, err := sevenzip.OpenReader(archivePath)
 	if err != nil {
 		return nil, false, fmt.Errorf("%w: %w", ErrUnreadable, err)
@@ -131,7 +142,9 @@ func sevenZipAssemblies(archivePath string) ([]assembly, bool, error) {
 		spent budget
 	)
 
-	for _, entry := range reader.File {
+	for index, entry := range reader.File {
+		report(onProgress, index+1, len(reader.File))
+
 		if !isAssembly(entry.Name) {
 			continue
 		}
