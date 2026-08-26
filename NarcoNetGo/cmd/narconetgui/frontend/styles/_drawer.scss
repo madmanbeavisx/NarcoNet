@@ -70,18 +70,38 @@
   padding: 12px 14px;
 }
 
-.log {
+.system {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 16px;
 }
 
-.log-title {
-  font-size: 12px;
-  font-weight: 600;
+.system-section {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  font: 12px/1.6 $mono;
+}
+
+// Spans both columns so the pairs below line up under it rather than beside it.
+.system-title {
+  grid-column: 1 / -1;
+  font: 600 11px/1.6 $sans;
   color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  padding-bottom: 2px;
+}
+
+// A path or a list of roots is long and the panel is narrow, so values wrap rather than being cut
+// off — this is the one place they are read in full.
+.system .fact-value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.log-lines {
+  grid-column: 1 / -1;
 }
 
 .log-lines {

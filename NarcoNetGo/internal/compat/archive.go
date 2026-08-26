@@ -181,3 +181,45 @@ func normalise(name string) string {
 
 	return strings.TrimPrefix(cleaned, "./")
 }
+
+// entryNames lists what an archive holds, without reading any of it.
+//
+// Bounded by the entry count alone: nothing is decompressed, so a bomb costs a listing rather than
+// memory. `complete` is false when the count runs past what is worth walking.
+func entryNames(archivePath string) (names []string, complete bool, err error) {
+	if strings.EqualFold(path.Ext(archivePath), ".7z") {
+		reader, err := sevenzip.OpenReader(archivePath)
+		if err != nil {
+			return nil, false, fmt.Errorf("%w: %w", ErrUnreadable, err)
+		}
+
+		defer func() { _ = reader.Close() }()
+
+		for _, entry := range reader.File {
+			if len(names) >= maxEntries {
+				return names, false, nil
+			}
+
+			names = append(names, entry.Name)
+		}
+
+		return names, true, nil
+	}
+
+	reader, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", ErrUnreadable, err)
+	}
+
+	defer func() { _ = reader.Close() }()
+
+	for _, entry := range reader.File {
+		if len(names) >= maxEntries {
+			return names, false, nil
+		}
+
+		names = append(names, entry.Name)
+	}
+
+	return names, true, nil
+}

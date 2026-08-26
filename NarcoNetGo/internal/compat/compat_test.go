@@ -328,3 +328,165 @@ func TestAnOrdinaryArchiveStillReportsAsComplete(t *testing.T) {
 		t.Error("a real mod is well inside the bounds and must read as checked")
 	}
 }
+
+// serverRoots is what a 4.x server publishes.
+var serverRoots = []string{
+	"BepInEx/plugins",
+	"BepInEx/patchers",
+	"BepInEx/config",
+	"SPT_Runtime/user/mods",
+	"EscapeFromTarkov_Data/Managed",
+}
+
+// named writes a zip of empty entries with the given paths, for the checks that read no contents.
+func named(t *testing.T, paths ...string) string {
+	t.Helper()
+
+	out := filepath.Join(t.TempDir(), "mod.zip")
+
+	file, err := os.Create(out) //nolint:gosec // under t.TempDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writer := zip.NewWriter(file)
+
+	for _, name := range paths {
+		if _, err := writer.Create(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return out
+}
+
+// paths checks against a case-sensitive server, which is the one where casing matters.
+func paths(t *testing.T, archivePath string, roots []string) []compat.PathProblem {
+	t.Helper()
+
+	found, _, err := compat.CheckPaths(archivePath, roots, true)
+	if err != nil {
+		t.Fatalf("checking: %v", err)
+	}
+
+	return found
+}
+
+func TestAnArchiveLaidOutForAnOlderSptIsCaughtHere(t *testing.T) {
+	// "SPT/user/mods" was the folder before 4.1.3; a mod packaged then puts everything there. The
+	// server refuses the whole archive for it, so there is no reason to send it first.
+	out := named(t, "SPT/user/mods/OldMod/mod.dll", "SPT/user/mods/OldMod/config.json")
+
+	found := paths(t, out, serverRoots)
+	if len(found) != 2 {
+		t.Fatalf("found %+v, want both entries", found)
+	}
+
+	if !strings.Contains(found[0].Reason, "outside every folder an upload may write to") {
+		t.Errorf("reason = %q", found[0].Reason)
+	}
+}
+
+func TestAnArchiveInTheRightPlaceIsNotRefused(t *testing.T) {
+	out := named(t,
+		"BepInEx/plugins/Mod/mod.dll",
+		"SPT_Runtime/user/mods/Mod/mod.dll",
+		"EscapeFromTarkov_Data/Managed/Some.dll")
+
+	if found := paths(t, out, serverRoots); len(found) != 0 {
+		t.Errorf("found %+v, want nothing", found)
+	}
+}
+
+func TestAPathClimbingOutIsRefused(t *testing.T) {
+	out := named(t, "BepInEx/plugins/../../../etc/passwd")
+
+	if found := paths(t, out, serverRoots); len(found) != 1 {
+		t.Errorf("found %+v, want the traversal caught", found)
+	}
+}
+
+func TestTwoEntriesDifferingOnlyInCaseAreRefused(t *testing.T) {
+	// No install can hold both, so the archive has to say which it means.
+	out := named(t, "BepInEx/plugins/Mod/Mod.dll", "BepInEx/plugins/Mod/mod.dll")
+
+	found := paths(t, out, serverRoots)
+	if len(found) != 1 || !strings.Contains(found[0].Reason, "differ only in case") {
+		t.Errorf("found %+v", found)
+	}
+}
+
+func TestAServerThatDoesNotPublishItsRootsJudgesNothing(t *testing.T) {
+	// Guessing the layout and refusing an upload on the guess would be worse than sending it.
+	out := named(t, "SPT/user/mods/OldMod/mod.dll")
+
+	found, complete, err := compat.CheckPaths(out, nil, true)
+	if err != nil {
+		t.Fatalf("checking: %v", err)
+	}
+
+	if complete || len(found) != 0 {
+		t.Errorf("found %+v complete=%v, want nothing judged", found, complete)
+	}
+}
+
+func TestADirectoryEntryIsNotAFileOutsideTheRoots(t *testing.T) {
+	// Archives list folders in their own right; a trailing slash is not a path violation.
+	out := named(t, "BepInEx/", "BepInEx/plugins/", "BepInEx/plugins/Mod/mod.dll")
+
+	if found := paths(t, out, serverRoots); len(found) != 0 {
+		t.Errorf("found %+v, want nothing", found)
+	}
+}
+
+func TestARootSpelledDifferentlyIsAcceptedWhereTheFilesystemDoesNotCare(t *testing.T) {
+	// On Windows it lands where it should, so refusing it would turn away an upload that works. The
+	// server says which it is; this end does not guess from its own filesystem.
+	out := named(t, "bepinex/plugins/Mod/mod.dll")
+
+	found, _, err := compat.CheckPaths(out, serverRoots, false)
+	if err != nil {
+		t.Fatalf("checking: %v", err)
+	}
+
+	if len(found) != 0 {
+		t.Errorf("found %+v, want nothing", found)
+	}
+}
+
+func TestARootSpelledDifferentlyIsCaughtRatherThanAccepted(t *testing.T) {
+	// On Linux "bepinex/plugins" is not "BepInEx/plugins": the file lands in a second folder beside
+	// the real one and BepInEx never reads it. The mod appears to install and is simply absent.
+	out := named(t, "bepinex/plugins/Mod/mod.dll")
+
+	found := paths(t, out, serverRoots)
+	if len(found) != 1 {
+		t.Fatalf("found %+v, want the misspelling caught", found)
+	}
+
+	if !strings.Contains(found[0].Reason, "BepInEx/plugins") {
+		t.Errorf("reason should name the spelling to use, got %q", found[0].Reason)
+	}
+
+	// Said as a near miss rather than as "outside every folder", which is the difference between a
+	// rename and a hunt.
+	if strings.Contains(found[0].Reason, "outside every folder") {
+		t.Errorf("reason = %q", found[0].Reason)
+	}
+}
+
+func TestTheRightSpellingIsStillAccepted(t *testing.T) {
+	out := named(t, "BepInEx/plugins/Mod/mod.dll", "SPT_Runtime/user/mods/Mod/mod.dll")
+
+	if found := paths(t, out, serverRoots); len(found) != 0 {
+		t.Errorf("found %+v, want nothing", found)
+	}
+}

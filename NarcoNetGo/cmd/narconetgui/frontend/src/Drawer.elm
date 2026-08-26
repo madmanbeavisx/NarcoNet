@@ -13,7 +13,7 @@ about by the file list above it.
 
 type Drawer
     = Closed
-    | Log
+    | System
 
 
 {-| What the rail button says it opens.
@@ -24,5 +24,5 @@ label drawer =
         Closed ->
             ""
 
-        Log ->
-            "Run log"
+        System ->
+            "System"

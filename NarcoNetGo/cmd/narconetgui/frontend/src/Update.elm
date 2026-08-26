@@ -31,6 +31,9 @@ update msg model =
         VersionsLoaded local ->
             ( { model | local = local }, Cmd.none )
 
+        SystemLoaded system ->
+            ( { model | system = Just system }, Cmd.none )
+
         ServersLoaded choice ->
             settled choice model
 
@@ -196,6 +199,7 @@ settled choice model =
         , Cmd.batch
             [ Ports.loadMods
             , Ports.resolveServer
+            , Ports.loadSystem
             , Ports.checkAuth
             , if choice.pinned then
                 Cmd.none
@@ -321,16 +325,40 @@ preflighted : String -> D.Value -> Model -> ( Model, Cmd Msg )
 preflighted path value model =
     case D.decodeValue Upload.decodePreflight value of
         Ok found ->
-            if found.checked && not (List.isEmpty found.incompatible) then
-                ( Model.updateJob path (\job -> { job | state = Refused (refusal found.incompatible) }) model
-                , Cmd.none
-                )
+            case ( found.checked, found.refused, found.incompatible ) of
+                ( True, first :: rest, _ ) ->
+                    -- The whole archive would be turned away, so there is nothing to weigh file by
+                    -- file: it is in the wrong place for this server entirely.
+                    ( Model.updateJob path
+                        (\job -> { job | state = Refused (misplaced (first :: rest)) })
+                        model
+                    , Cmd.none
+                    )
 
-            else
-                ( Model.updateJob path (\job -> { job | state = Sending }) model, Ports.upload path )
+                ( True, [], first :: rest ) ->
+                    ( Model.updateJob path
+                        (\job -> { job | state = Refused (refusal (first :: rest)) })
+                        model
+                    , Cmd.none
+                    )
+
+                _ ->
+                    ( Model.updateJob path (\job -> { job | state = Sending }) model, Ports.upload path )
 
         Err _ ->
             ( model, Ports.upload path )
+
+
+misplaced : List Upload.Incompatible -> String
+misplaced entries =
+    "Not uploaded — this server would refuse the archive:\n"
+        ++ String.join "\n" (List.map (\entry -> entry.path ++ " " ++ entry.reason) (List.take 20 entries))
+        ++ (if List.length entries > 20 then
+                "\n… and " ++ String.fromInt (List.length entries - 20) ++ " more"
+
+            else
+                ""
+           )
 
 
 refusal : List Upload.Incompatible -> String

@@ -97,6 +97,32 @@ func (c *Client) addHeaders(_ context.Context, request *http.Request) error {
 // configuration or is too old to say.
 func (c *Client) AppliedProfile() string { return c.applied }
 
+// UploadRoots are the folders this server lets an upload write to.
+//
+// Published so a client can refuse an archive laid out for somewhere else before sending it. Empty
+// when the server is too old to say, which is not grounds to refuse anything.
+func (c *Client) UploadRoots(ctx context.Context) ([]string, error) {
+	var roots []string
+	err := c.getJSON(ctx, "upload roots", &roots, func() (*http.Response, error) {
+		return c.api.GetUploadRoots(ctx, &api.GetUploadRootsParams{})
+	})
+
+	return roots, err
+}
+
+// PathCasing reports whether this server's filesystem tells "BepInEx" from "bepinex".
+//
+// "sensitive", "insensitive", or empty from a server too old to say — which a caller should treat as
+// "do not judge casing" rather than as either answer.
+func (c *Client) PathCasing(ctx context.Context) (string, error) {
+	var casing string
+	err := c.getJSON(ctx, "path casing", &casing, func() (*http.Response, error) {
+		return c.api.GetPathCasing(ctx, &api.GetPathCasingParams{})
+	})
+
+	return casing, err
+}
+
 // SptVersion reports the SPT this server runs, which is what a mod's declared compatibility is
 // judged against.
 //

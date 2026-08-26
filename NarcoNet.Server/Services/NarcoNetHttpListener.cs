@@ -234,6 +234,22 @@ public class NarcoNetHttpListener(
     }
 
     /// <inheritdoc />
+    protected override Task<string> GetPathCasingAsync(ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        // The same fact the refusal is made from, so a client checking ahead of an upload and this
+        // server refusing one cannot disagree about whether casing matters here.
+        return Task.FromResult(ArchiveInspection.CaseSensitivePaths ? "sensitive" : "insensitive");
+    }
+
+    /// <inheritdoc />
+    protected override Task<IReadOnlyList<string>> GetUploadRootsAsync(ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        // The same list the refusal is made from, so a client checking ahead of an upload and the
+        // server refusing one cannot disagree about where files may go.
+        return Task.FromResult<IReadOnlyList<string>>(UploadRoots.Allowed);
+    }
+
+    /// <inheritdoc />
     protected override Task<IReadOnlyList<string>> GetProfilesAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
         IReadOnlyList<string> names =

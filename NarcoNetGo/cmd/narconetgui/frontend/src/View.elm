@@ -12,10 +12,10 @@ import Model exposing (Model)
 import Msg exposing (Msg(..))
 import Screen exposing (Screen(..))
 import View.ModDetail
-import View.Log
 import View.Mods
 import View.Login
 import View.Servers
+import View.System
 import View.Sync
 import View.Upload
 
@@ -41,8 +41,8 @@ drawer model =
         Closed ->
             text ""
 
-        Log ->
-            div [ class "drawer" ] [ View.Log.view model ]
+        System ->
+            div [ class "drawer" ] [ View.System.view model ]
 
 
 {-| One button per panel, down the right edge.
@@ -53,7 +53,7 @@ anything, and the arrow turns to point the way the next press will send it.
 -}
 rail : Model -> Html Msg
 rail model =
-    div [ class "rail" ] [ railButton model Log "▤" ]
+    div [ class "rail" ] [ railButton model System "▤" ]
 
 
 railButton : Model -> Drawer -> String -> Html Msg

@@ -10,6 +10,7 @@ const calls = {
   mods: () => NarcoNetService.Mods(),
   versions: ({ paths }) => NarcoNetService.Versions(paths),
   servers: () => NarcoNetService.Servers(),
+  system: () => NarcoNetService.System(),
   chooseServer: ({ id }) => NarcoNetService.ChooseServer(id),
   shortcutFor: ({ id }) => NarcoNetService.ShortcutFor(id),
   makeShortcut: ({ id }) => NarcoNetService.MakeShortcut(id),

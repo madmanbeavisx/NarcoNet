@@ -79,6 +79,9 @@ body reply =
             payload (D.map VersionsLoaded Api.decodeLocal)
                 (always (VersionsLoaded { found = False, versions = Dict.empty }))
 
+        "system" ->
+            payload (D.map SystemLoaded Api.decodeSystem) (always ReloadServers)
+
         "servers" ->
             payload (D.map ServersLoaded Api.decodeChoice) (always (ServersLoaded emptyChoice))
 

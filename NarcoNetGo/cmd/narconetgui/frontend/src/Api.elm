@@ -8,7 +8,9 @@ module Api exposing
     , Version
     , attributionLabel
     , Candidate
+    , System
     , decodeChoice
+    , decodeSystem
     , decodeLocal
     , decodeMods
     , versionPaths
@@ -262,3 +264,37 @@ decodeCandidate =
         |> optional "name" D.string ""
         |> required "label" D.string
         |> optional "url" D.string ""
+
+
+{-| What both ends report about themselves.
+
+The server's half is what it says, not what this end works out: the checks an
+upload goes through are made against these values, so showing anything else
+would be showing a second opinion.
+
+-}
+type alias System =
+    { clientVersion : String
+    , installFound : Bool
+    , installRoot : String
+    , server : String
+    , modVersion : String
+    , sptVersion : String
+    , pathCasing : String
+    , uploadRoots : List String
+    , reason : String
+    }
+
+
+decodeSystem : D.Decoder System
+decodeSystem =
+    D.succeed System
+        |> optional "clientVersion" D.string ""
+        |> optional "installFound" D.bool False
+        |> optional "installRoot" D.string ""
+        |> optional "server" D.string ""
+        |> optional "modVersion" D.string ""
+        |> optional "sptVersion" D.string ""
+        |> optional "pathCasing" D.string ""
+        |> optional "uploadRoots" (D.list D.string) []
+        |> optional "reason" D.string ""

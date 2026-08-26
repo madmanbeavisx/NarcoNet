@@ -176,11 +176,16 @@ func (s *NarcoNetService) Upload(path string) (json.RawMessage, error) {
 
 // PreflightResult is what a local check of an archive found, before any of it is sent.
 type PreflightResult struct {
-	// Checked is false when the archive could not be read here, or the server would not say what SPT
-	// it runs. Neither is a verdict, and a window must not present it as one.
+	// Checked is false when the archive could not be read here, or the server would not say what it
+	// needs to be judged against. Neither is a verdict, and a window must not present it as one.
 	Checked bool `json:"checked"`
 
+	// Incompatible are assemblies this SPT would refuse to load.
 	Incompatible []compat.Incompatible `json:"incompatible"`
+
+	// Refused are entries the server would refuse the whole archive over, which is a different and
+	// blunter failure: nothing in it lands, whatever else it holds.
+	Refused []compat.PathProblem `json:"refused"`
 }
 
 // Preflight checks an archive against the server's SPT before uploading it.
@@ -192,6 +197,20 @@ func (s *NarcoNetService) Preflight(path string) (PreflightResult, error) {
 	api, _, err := s.connect()
 	if err != nil {
 		return PreflightResult{}, err
+	}
+
+	// Where the files would go, first: it needs no SPT version and reads nothing, and an archive laid
+	// out for somewhere else is refused whole rather than file by file.
+	roots, err := api.UploadRoots(context.Background())
+	if err == nil {
+		// Whether casing matters is the server's to say: it depends on the filesystem it writes to,
+		// not on the one this archive is sitting on. Silence means do not judge it.
+		casing, _ := api.PathCasing(context.Background())
+
+		refused, complete, err := compat.CheckPaths(path, roots, casing == "sensitive")
+		if err == nil && complete && len(refused) > 0 {
+			return PreflightResult{Checked: true, Refused: refused}, nil
+		}
 	}
 
 	spt, err := api.SptVersion(context.Background())
@@ -331,4 +350,67 @@ func declaredVersion(path string) string {
 	}
 
 	return ""
+}
+
+// SystemInfo is what the window can say about the two ends without being asked.
+//
+// The server's half is what it reports about itself, so the window shows the same values the checks
+// are made against rather than a second opinion formed here.
+type SystemInfo struct {
+	// This end.
+	ClientVersion string `json:"clientVersion"`
+	InstallFound  bool   `json:"installFound"`
+	InstallRoot   string `json:"installRoot"`
+
+	// The other end. Empty where the server would not say, which is shown as such rather than
+	// guessed at.
+	Server      string   `json:"server"`
+	ModVersion  string   `json:"modVersion"`
+	SptVersion  string   `json:"sptVersion"`
+	PathCasing  string   `json:"pathCasing"`
+	UploadRoots []string `json:"uploadRoots"`
+
+	// Reason explains an otherwise empty server half.
+	Reason string `json:"reason,omitempty"`
+}
+
+// System gathers what both ends report, for the side panel.
+func (s *NarcoNetService) System() SystemInfo {
+	root, found := s.root()
+
+	info := SystemInfo{
+		ClientVersion: runner.Version,
+		InstallFound:  found,
+		InstallRoot:   root,
+		UploadRoots:   []string{},
+	}
+
+	api, server, err := s.connect()
+	if err != nil {
+		info.Reason = err.Error()
+
+		return info
+	}
+
+	info.Server = server
+
+	ctx := context.Background()
+
+	if version, err := api.Version(ctx); err == nil {
+		info.ModVersion = version
+	}
+
+	if spt, err := api.SptVersion(ctx); err == nil {
+		info.SptVersion = spt
+	}
+
+	if casing, err := api.PathCasing(ctx); err == nil {
+		info.PathCasing = casing
+	}
+
+	if roots, err := api.UploadRoots(ctx); err == nil && roots != nil {
+		info.UploadRoots = roots
+	}
+
+	return info
 }

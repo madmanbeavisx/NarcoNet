@@ -183,6 +183,7 @@ the upload goes ahead so the server can answer for itself.
 type alias Preflight =
     { checked : Bool
     , incompatible : List Incompatible
+    , refused : List Incompatible
     }
 
 
@@ -191,3 +192,6 @@ decodePreflight =
     D.succeed Preflight
         |> optional "checked" D.bool False
         |> optional "incompatible" (D.list decodeIncompatible) []
+        -- Entries the server would refuse the whole archive over, which is a blunter failure than an
+        -- assembly that would not load: nothing in it lands, whatever else it holds.
+        |> optional "refused" (D.list decodeIncompatible) []

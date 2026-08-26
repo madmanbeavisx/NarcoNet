@@ -224,4 +224,49 @@ public class ArchiveInspectionTests
         Assert.True(ArchiveInspection.TryNormalize(raw, out string normalized));
         Assert.Equal(expected, normalized);
     }
+
+    [Fact]
+    public void A_Root_Spelled_Differently_Is_Refused_Where_The_Filesystem_Cares()
+    {
+        // The file is written at the path the archive gives. Where 'bepinex' is not 'BepInEx', it
+        // lands in a second folder beside the real one that BepInEx never reads — so the upload
+        // succeeds and the mod is simply absent.
+        using var filesystem = new CaseSensitive(true);
+
+        string? refusal = Refuse(File("bepinex/plugins/Mod/mod.dll"));
+
+        Assert.NotNull(refusal);
+        Assert.Contains("BepInEx/plugins", refusal, StringComparison.Ordinal);
+        Assert.Contains("exactly", refusal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_Same_Archive_Is_Accepted_Where_The_Filesystem_Does_Not_Care()
+    {
+        // On Windows it lands where it should, so refusing it would turn away an upload that works.
+        using var filesystem = new CaseSensitive(false);
+
+        Assert.Null(Refuse(File("bepinex/plugins/Mod/mod.dll")));
+    }
+
+    [Fact]
+    public void The_Games_Own_Spelling_Is_Accepted_Either_Way()
+    {
+        foreach (bool sensitive in new[] { true, false })
+        {
+            using var filesystem = new CaseSensitive(sensitive);
+
+            Assert.Null(Refuse(File("BepInEx/plugins/Mod/mod.dll")));
+        }
+    }
+
+    /// <summary>Pins the filesystem for one test, whichever this machine happens to have.</summary>
+    private sealed class CaseSensitive : IDisposable
+    {
+        private readonly bool _restore = ArchiveInspection.CaseSensitivePaths;
+
+        public CaseSensitive(bool sensitive) => ArchiveInspection.CaseSensitivePaths = sensitive;
+
+        public void Dispose() => ArchiveInspection.CaseSensitivePaths = _restore;
+    }
 }

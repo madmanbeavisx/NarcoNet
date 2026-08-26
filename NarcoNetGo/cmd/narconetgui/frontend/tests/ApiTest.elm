@@ -107,4 +107,24 @@ suite =
             , test "marks one it half worked out" <|
                 \_ -> Api.attributionLabel Partial |> Expect.equal (Just "partly inferred")
             ]
+            , describe "decodeSystem"
+        [ test "the server's own values arrive as it reported them" <|
+            -- The upload checks are made against exactly these, so the panel must show what the
+            -- server said rather than anything worked out at this end.
+            \_ ->
+                D.decodeString Api.decodeSystem """
+                { "clientVersion": "1.5.2", "installFound": true, "installRoot": "C:\\\\spt410"
+                , "server": "https://figaro.home.arpa:6969", "sptVersion": "4.1.3"
+                , "pathCasing": "sensitive", "uploadRoots": ["BepInEx/plugins"] }
+                """
+                    |> Result.map (\system -> ( system.sptVersion, system.pathCasing, system.uploadRoots ))
+                    |> Result.mapError D.errorToString
+                    |> Expect.equal (Ok ( "4.1.3", "sensitive", [ "BepInEx/plugins" ] ))
+        , test "a server too old to answer leaves them empty rather than guessed" <|
+            \_ ->
+                D.decodeString Api.decodeSystem """{ "clientVersion": "1.5.2" }"""
+                    |> Result.map (\system -> ( system.sptVersion, system.pathCasing ))
+                    |> Result.mapError D.errorToString
+                    |> Expect.equal (Ok ( "", "" ))
         ]
+    ]

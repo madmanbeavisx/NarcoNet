@@ -50,6 +50,16 @@ public static class NarcoNetRoutes
     public const string GetSptVersion = "/narconet/sptversion";
 
     /// <summary>
+    ///     The folders an upload may write to
+    /// </summary>
+    public const string GetUploadRoots = "/narconet/uploadroots";
+
+    /// <summary>
+    ///     Whether this server&apos;s filesystem tells &apos;BepInEx&apos; from &apos;bepinex&apos;
+    /// </summary>
+    public const string GetPathCasing = "/narconet/pathcasing";
+
+    /// <summary>
     ///     Profile names this server defines
     /// </summary>
     public const string GetProfiles = "/narconet/profiles";
@@ -268,6 +278,36 @@ public abstract class NarcoNetApiBase : IHttpListener
     protected abstract Task<string> GetSptVersionAsync(ResolvedProfile profile, CancellationToken cancellationToken);
 
     /// <summary>
+    ///     The folders an upload may write to
+    ///
+    ///     Game-root-relative, forward slashes, no trailing separator. Every file in an uploaded archive
+    ///     must sit under one of these; the server refuses the whole archive otherwise.
+    ///
+    ///     Published so a client can refuse the same archive before sending it. An archive laid out for
+    ///     an older SPT — `SPT/user/mods/...` rather than `SPT_Runtime/user/mods/...` — fails this and
+    ///     is worth catching before a few hundred megabytes cross the network, not after.
+    /// </summary>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task<IReadOnlyList<string>> GetUploadRootsAsync(ResolvedProfile profile, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     Whether this server&apos;s filesystem tells &apos;BepInEx&apos; from &apos;bepinex&apos;
+    ///
+    ///     &apos;sensitive&apos; or &apos;insensitive&apos;.
+    ///
+    ///     A server writes an uploaded file at the path the archive gives. Where the filesystem is
+    ///     case-sensitive, an archive spelling a root differently lands in a second folder beside the
+    ///     real one and nothing ever reads it — so the server refuses that archive, and a client that
+    ///     knows this can refuse it first. Where it is not, the same archive works and neither refuses.
+    ///
+    ///     Empty from a server too old to say, which a client should treat as &quot;do not judge casing&quot;.
+    /// </summary>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task<string> GetPathCasingAsync(ResolvedProfile profile, CancellationToken cancellationToken);
+
+    /// <summary>
     ///     Profile names this server defines
     ///
     ///     Sorted case-insensitively, so an admin can see what a container may ask for without reading
@@ -484,6 +524,30 @@ public abstract class NarcoNetApiBase : IHttpListener
                     if (HttpMethods.IsGet(context.Request.Method))
                     {
                         await WriteJsonAsync(context, await GetSptVersionAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.GetUploadRoots:
+                {
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetUploadRootsAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.GetPathCasing:
+                {
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await WriteJsonAsync(context, await GetPathCasingAsync(profile, requestToken), requestToken);
                         return;
                     }
 

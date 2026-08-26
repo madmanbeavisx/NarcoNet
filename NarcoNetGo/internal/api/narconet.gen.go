@@ -234,6 +234,25 @@ type GetOpenApiDocumentParams struct {
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
 
+// GetPathCasingParams defines parameters for GetPathCasing.
+type GetPathCasingParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+}
+
 // GetProfilesParams defines parameters for GetProfiles.
 type GetProfilesParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
@@ -393,6 +412,25 @@ type DiscardUploadParams struct {
 	NarconetUploadKey *UploadKey `json:"narconet-upload-key,omitempty"`
 }
 
+// GetUploadRootsParams defines parameters for GetUploadRoots.
+type GetUploadRootsParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+}
+
 // GetVersionParams defines parameters for GetVersion.
 type GetVersionParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
@@ -539,6 +577,20 @@ type ClientInterface interface {
 	// Corresponds with GET /narconet/openapi.json (the `GetOpenApiDocument` operationId).
 	GetOpenApiDocument(ctx context.Context, params *GetOpenApiDocumentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPathCasing Whether this server's filesystem tells 'BepInEx' from 'bepinex'
+	//
+	// 'sensitive' or 'insensitive'.
+	//
+	// A server writes an uploaded file at the path the archive gives. Where the filesystem is
+	// case-sensitive, an archive spelling a root differently lands in a second folder beside the
+	// real one and nothing ever reads it — so the server refuses that archive, and a client that
+	// knows this can refuse it first. Where it is not, the same archive works and neither refuses.
+	//
+	// Empty from a server too old to say, which a client should treat as "do not judge casing".
+	//
+	// Corresponds with GET /narconet/pathcasing (the `GetPathCasing` operationId).
+	GetPathCasing(ctx context.Context, params *GetPathCasingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetProfiles Profile names this server defines
 	//
 	// Sorted case-insensitively, so an admin can see what a container may ask for without reading
@@ -628,6 +680,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
 	DiscardUpload(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUploadRoots The folders an upload may write to
+	//
+	// Game-root-relative, forward slashes, no trailing separator. Every file in an uploaded archive
+	// must sit under one of these; the server refuses the whole archive otherwise.
+	//
+	// Published so a client can refuse the same archive before sending it. An archive laid out for
+	// an older SPT — `SPT/user/mods/...` rather than `SPT_Runtime/user/mods/...` — fails this and
+	// is worth catching before a few hundred megabytes cross the network, not after.
+	//
+	// Corresponds with GET /narconet/uploadroots (the `GetUploadRoots` operationId).
+	GetUploadRoots(ctx context.Context, params *GetUploadRootsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetVersion Server mod version
 	//
@@ -731,6 +795,30 @@ func (c *Client) GetMods(ctx context.Context, params *GetModsParams, reqEditors 
 // Corresponds with GET /narconet/openapi.json (the `GetOpenApiDocument` operationId).
 func (c *Client) GetOpenApiDocument(ctx context.Context, params *GetOpenApiDocumentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOpenApiDocumentRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPathCasing Whether this server's filesystem tells 'BepInEx' from 'bepinex'
+//
+// 'sensitive' or 'insensitive'.
+//
+// A server writes an uploaded file at the path the archive gives. Where the filesystem is
+// case-sensitive, an archive spelling a root differently lands in a second folder beside the
+// real one and nothing ever reads it — so the server refuses that archive, and a client that
+// knows this can refuse it first. Where it is not, the same archive works and neither refuses.
+//
+// Empty from a server too old to say, which a client should treat as "do not judge casing".
+//
+// Corresponds with GET /narconet/pathcasing (the `GetPathCasing` operationId).
+func (c *Client) GetPathCasing(ctx context.Context, params *GetPathCasingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPathCasingRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -891,6 +979,28 @@ func (c *Client) GetUploadCapabilities(ctx context.Context, params *GetUploadCap
 // Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
 func (c *Client) DiscardUpload(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDiscardUploadRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUploadRoots The folders an upload may write to
+//
+// Game-root-relative, forward slashes, no trailing separator. Every file in an uploaded archive
+// must sit under one of these; the server refuses the whole archive otherwise.
+//
+// Published so a client can refuse the same archive before sending it. An archive laid out for
+// an older SPT — `SPT/user/mods/...` rather than `SPT_Runtime/user/mods/...` — fails this and
+// is worth catching before a few hundred megabytes cross the network, not after.
+//
+// Corresponds with GET /narconet/uploadroots (the `GetUploadRoots` operationId).
+func (c *Client) GetUploadRoots(ctx context.Context, params *GetUploadRootsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUploadRootsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1175,6 +1285,59 @@ func NewGetOpenApiDocumentRequest(server string, params *GetOpenApiDocumentParam
 	}
 
 	operationPath := fmt.Sprintf("/narconet/openapi.json")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetPathCasingRequest constructs an http.Request for the GetPathCasing method
+func NewGetPathCasingRequest(server string, params *GetPathCasingParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/pathcasing")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1704,6 +1867,59 @@ func NewDiscardUploadRequest(server string, params *DiscardUploadParams) (*http.
 	return req, nil
 }
 
+// NewGetUploadRootsRequest constructs an http.Request for the GetUploadRoots method
+func NewGetUploadRootsRequest(server string, params *GetUploadRootsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/uploadroots")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetVersionRequest constructs an http.Request for the GetVersion method
 func NewGetVersionRequest(server string, params *GetVersionParams) (*http.Request, error) {
 	var err error
@@ -1864,6 +2080,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /narconet/openapi.json (the `GetOpenApiDocument` operationId).
 	GetOpenApiDocumentWithResponse(ctx context.Context, params *GetOpenApiDocumentParams, reqEditors ...RequestEditorFn) (*GetOpenApiDocumentResponse, error)
 
+	// GetPathCasingWithResponse Whether this server's filesystem tells 'BepInEx' from 'bepinex'
+	//
+	// 'sensitive' or 'insensitive'.
+	//
+	// A server writes an uploaded file at the path the archive gives. Where the filesystem is
+	// case-sensitive, an archive spelling a root differently lands in a second folder beside the
+	// real one and nothing ever reads it — so the server refuses that archive, and a client that
+	// knows this can refuse it first. Where it is not, the same archive works and neither refuses.
+	//
+	// Empty from a server too old to say, which a client should treat as "do not judge casing".
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /narconet/pathcasing (the `GetPathCasing` operationId).
+	GetPathCasingWithResponse(ctx context.Context, params *GetPathCasingParams, reqEditors ...RequestEditorFn) (*GetPathCasingResponse, error)
+
 	// GetProfilesWithResponse Profile names this server defines
 	//
 	// Sorted case-insensitively, so an admin can see what a container may ask for without reading
@@ -1965,6 +2197,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /narconet/upload/discard (the `DiscardUpload` operationId).
 	DiscardUploadWithResponse(ctx context.Context, params *DiscardUploadParams, reqEditors ...RequestEditorFn) (*DiscardUploadResponse, error)
+
+	// GetUploadRootsWithResponse The folders an upload may write to
+	//
+	// Game-root-relative, forward slashes, no trailing separator. Every file in an uploaded archive
+	// must sit under one of these; the server refuses the whole archive otherwise.
+	//
+	// Published so a client can refuse the same archive before sending it. An archive laid out for
+	// an older SPT — `SPT/user/mods/...` rather than `SPT_Runtime/user/mods/...` — fails this and
+	// is worth catching before a few hundred megabytes cross the network, not after.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /narconet/uploadroots (the `GetUploadRoots` operationId).
+	GetUploadRootsWithResponse(ctx context.Context, params *GetUploadRootsParams, reqEditors ...RequestEditorFn) (*GetUploadRootsResponse, error)
 
 	// GetVersionWithResponse Server mod version
 	//
@@ -2285,6 +2531,54 @@ func (r GetOpenApiDocumentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetOpenApiDocumentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetPathCasingResponse200Headers the declared response headers of an HTTP 200 response for GetPathCasing
+type GetPathCasingResponse200Headers struct {
+	NarconetProfileApplied string
+}
+
+type GetPathCasingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *string
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetPathCasingResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPathCasingResponse) GetJSON200() *string {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPathCasingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPathCasingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPathCasingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPathCasingResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -2791,6 +3085,54 @@ func (r DiscardUploadResponse) ContentType() string {
 	return ""
 }
 
+// GetUploadRootsResponse200Headers the declared response headers of an HTTP 200 response for GetUploadRoots
+type GetUploadRootsResponse200Headers struct {
+	NarconetProfileApplied string
+}
+
+type GetUploadRootsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]string
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetUploadRootsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUploadRootsResponse) GetJSON200() *[]string {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUploadRootsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUploadRootsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUploadRootsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUploadRootsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetVersionResponse200Headers the declared response headers of an HTTP 200 response for GetVersion
 type GetVersionResponse200Headers struct {
 	NarconetProfileApplied string
@@ -2930,6 +3272,28 @@ func (c *ClientWithResponses) GetOpenApiDocumentWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseGetOpenApiDocumentResponse(rsp)
+}
+
+// GetPathCasingWithResponse Whether this server's filesystem tells 'BepInEx' from 'bepinex'
+//
+// 'sensitive' or 'insensitive'.
+//
+// A server writes an uploaded file at the path the archive gives. Where the filesystem is
+// case-sensitive, an archive spelling a root differently lands in a second folder beside the
+// real one and nothing ever reads it — so the server refuses that archive, and a client that
+// knows this can refuse it first. Where it is not, the same archive works and neither refuses.
+//
+// Empty from a server too old to say, which a client should treat as "do not judge casing".
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /narconet/pathcasing (the `GetPathCasing` operationId).
+func (c *ClientWithResponses) GetPathCasingWithResponse(ctx context.Context, params *GetPathCasingParams, reqEditors ...RequestEditorFn) (*GetPathCasingResponse, error) {
+	rsp, err := c.GetPathCasing(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPathCasingResponse(rsp)
 }
 
 // GetProfilesWithResponse Profile names this server defines
@@ -3074,6 +3438,26 @@ func (c *ClientWithResponses) DiscardUploadWithResponse(ctx context.Context, par
 		return nil, err
 	}
 	return ParseDiscardUploadResponse(rsp)
+}
+
+// GetUploadRootsWithResponse The folders an upload may write to
+//
+// Game-root-relative, forward slashes, no trailing separator. Every file in an uploaded archive
+// must sit under one of these; the server refuses the whole archive otherwise.
+//
+// Published so a client can refuse the same archive before sending it. An archive laid out for
+// an older SPT — `SPT/user/mods/...` rather than `SPT_Runtime/user/mods/...` — fails this and
+// is worth catching before a few hundred megabytes cross the network, not after.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /narconet/uploadroots (the `GetUploadRoots` operationId).
+func (c *ClientWithResponses) GetUploadRootsWithResponse(ctx context.Context, params *GetUploadRootsParams, reqEditors ...RequestEditorFn) (*GetUploadRootsResponse, error) {
+	rsp, err := c.GetUploadRoots(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUploadRootsResponse(rsp)
 }
 
 // GetVersionWithResponse Server mod version
@@ -3311,6 +3695,45 @@ func ParseGetOpenApiDocumentResponse(rsp *http.Response) (*GetOpenApiDocumentRes
 	switch {
 	case rsp.StatusCode == 200:
 		var headers GetOpenApiDocumentResponse200Headers
+		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetProfileApplied = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetPathCasingResponse parses an HTTP response from a GetPathCasingWithResponse call
+func ParseGetPathCasingResponse(rsp *http.Response) (*GetPathCasingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPathCasingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest string
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetPathCasingResponse200Headers
 		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
@@ -3678,6 +4101,45 @@ func ParseDiscardUploadResponse(rsp *http.Response) (*DiscardUploadResponse, err
 	response := &DiscardUploadResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetUploadRootsResponse parses an HTTP response from a GetUploadRootsWithResponse call
+func ParseGetUploadRootsResponse(rsp *http.Response) (*GetUploadRootsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUploadRootsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []string
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetUploadRootsResponse200Headers
+		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetProfileApplied = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

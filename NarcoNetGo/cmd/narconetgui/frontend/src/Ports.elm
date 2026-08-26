@@ -13,6 +13,7 @@ port module Ports exposing
     , loadVersions
     , resolveServer
     , shortcutFor
+    , loadSystem
     , startSync
     , signIn
     , signOut
@@ -51,6 +52,13 @@ read from — so nothing here has to work out which file holds a mod's version.
 loadVersions : List String -> Cmd msg
 loadVersions paths =
     with "versions" [ ( "paths", E.list E.string paths ) ]
+
+
+{-| Ask what both ends report about themselves, for the system panel.
+-}
+loadSystem : Cmd msg
+loadSystem =
+    request "system"
 
 
 {-| Ask which servers this install could sync against, and which is settled.

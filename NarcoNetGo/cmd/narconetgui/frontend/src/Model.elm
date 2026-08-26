@@ -3,7 +3,7 @@ module Model exposing (Auth(..), Model, Remote(..), Shortcut(..), init, modById,
 {-| The state, and the few questions the views ask of it.
 -}
 
-import Api exposing (Choice, Local, Mod)
+import Api exposing (Choice, Local, Mod, System)
 import Dict
 import Drawer exposing (Drawer)
 import Screen exposing (Screen(..))
@@ -46,6 +46,7 @@ type alias Model =
     , mods : Remote (List Mod)
     , local : Local
     , servers : Choice
+    , system : Maybe System
     , shortcut : Shortcut
     , sync : Sync.State
     , plan : Maybe Sync.Plan
@@ -67,6 +68,7 @@ init =
     , mods = Loading
     , local = { found = False, versions = Dict.empty }
     , servers = { installFound = False, root = "", servers = [], chosen = "", pinned = False, reason = "" }
+    , system = Nothing
     , shortcut = NoOffer
     , sync = Sync.Idle
     , plan = Nothing

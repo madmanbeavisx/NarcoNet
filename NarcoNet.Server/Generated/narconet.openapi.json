@@ -148,6 +148,88 @@
         }
       }
     },
+    "/narconet/uploadroots": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Profile"
+        },
+        {
+          "$ref": "#/components/parameters/ClientVersion"
+        }
+      ],
+      "get": {
+        "operationId": "getUploadRoots",
+        "tags": [
+          "upload"
+        ],
+        "summary": "The folders an upload may write to",
+        "description": "Game-root-relative, forward slashes, no trailing separator. Every file in an uploaded archive\nmust sit under one of these; the server refuses the whole archive otherwise.\n\nPublished so a client can refuse the same archive before sending it. An archive laid out for\nan older SPT — `SPT/user/mods/...` rather than `SPT_Runtime/user/mods/...` — fails this and\nis worth catching before a few hundred megabytes cross the network, not after.\n",
+        "responses": {
+          "200": {
+            "description": "The allowed roots.",
+            "headers": {
+              "narconet-profile-applied": {
+                "$ref": "#/components/headers/ProfileApplied"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "examples": [
+                    [
+                      "BepInEx/plugins",
+                      "SPT_Runtime/user/mods"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/narconet/pathcasing": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Profile"
+        },
+        {
+          "$ref": "#/components/parameters/ClientVersion"
+        }
+      ],
+      "get": {
+        "operationId": "getPathCasing",
+        "tags": [
+          "upload"
+        ],
+        "summary": "Whether this server's filesystem tells 'BepInEx' from 'bepinex'",
+        "description": "'sensitive' or 'insensitive'.\n\nA server writes an uploaded file at the path the archive gives. Where the filesystem is\ncase-sensitive, an archive spelling a root differently lands in a second folder beside the\nreal one and nothing ever reads it — so the server refuses that archive, and a client that\nknows this can refuse it first. Where it is not, the same archive works and neither refuses.\n\nEmpty from a server too old to say, which a client should treat as \"do not judge casing\".\n",
+        "responses": {
+          "200": {
+            "description": "How this server's paths compare.",
+            "headers": {
+              "narconet-profile-applied": {
+                "$ref": "#/components/headers/ProfileApplied"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "examples": [
+                    "sensitive"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/narconet/profiles": {
       "parameters": [
         {

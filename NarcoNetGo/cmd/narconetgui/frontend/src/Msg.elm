@@ -3,7 +3,7 @@ module Msg exposing (Msg(..))
 {-| Everything that can happen. One type, so `Update` is a single case.
 -}
 
-import Api exposing (Choice, Local, Mod)
+import Api exposing (Choice, Local, Mod, System)
 import Drawer exposing (Drawer)
 import Json.Decode as D
 import Screen exposing (Screen)
@@ -18,6 +18,7 @@ type Msg
     | VersionsLoaded Local
     | ServerResolved (Maybe String)
       -- Which server
+    | SystemLoaded System
     | ServersLoaded Choice
     | ReloadServers
     | ChooseServer String

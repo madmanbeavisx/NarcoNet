@@ -65,13 +65,13 @@ suite =
         , describe "the side panel"
             [ test "the rail button opens it" <|
                 \_ ->
-                    toggle Drawer.Log init |> Expect.equal Drawer.Log
+                    toggle Drawer.System init |> Expect.equal Drawer.System
             , test "the same button closes what it opened" <|
                 -- A second press is always the way back, so nothing can be opened and then stuck.
                 \_ ->
                     init
-                        |> toggle Drawer.Log
-                        |> (\open -> toggle Drawer.Log { init | drawer = open })
+                        |> toggle Drawer.System
+                        |> (\open -> toggle Drawer.System { init | drawer = open })
                         |> Expect.equal Drawer.Closed
             ]
         , describe "standing facts"

@@ -51,6 +51,15 @@ internal static class ArchiveInspection
     ///     Cheapest checks first, so a hostile archive is turned away before anything expensive
     ///     happens to it.
     /// </summary>
+    /// <summary>
+    ///     Whether this server's filesystem tells 'BepInEx' from 'bepinex'.
+    ///
+    ///     Settable so a test can have either. Windows does not, and on Windows an archive spelling a
+    ///     root differently still lands where it should — refusing it there would turn away an upload
+    ///     that works.
+    /// </summary>
+    internal static bool CaseSensitivePaths { get; set; } = !OperatingSystem.IsWindows();
+
     public static string? Inspect(
         IReadOnlyList<ArchiveEntry> entries,
         string modFolderRelative,
@@ -93,11 +102,22 @@ internal static class ArchiveInspection
                 continue;
             }
 
-            string? root = RootOf(path);
+            string? root = MisspelledRootOf(path);
             if (root == null)
             {
                 return $"'{path}' is outside every folder an upload may write to "
                        + $"({string.Join(", ", UploadRoots.Allowed)}).";
+            }
+
+            // Only where the filesystem cares. This server writes the path the archive gives, so here
+            // 'bepinex/plugins/Mod.dll' makes a second folder beside 'BepInEx/plugins' that nothing
+            // reads — the upload succeeds and the mod is silently absent. On Windows the same archive
+            // lands correctly, and refusing it would turn away an upload that works.
+            if (CaseSensitivePaths && !path.StartsWith(root + "/", StringComparison.Ordinal))
+            {
+                return $"'{path}' spells its folder differently from the game: it has to start "
+                       + $"'{root}/' exactly. This server's filesystem tells them apart, so it would "
+                       + "land in a second folder beside the real one where nothing would read it.";
             }
 
             if (IsNarcoNetsOwn(path, modFolderRelative))
@@ -198,7 +218,8 @@ internal static class ArchiveInspection
     }
 
     /// <summary>The allowed root this path sits under, or null when it sits under none.</summary>
-    private static string? RootOf(string path) =>
+    /// <summary>The root a path sits under, however it spelled it.</summary>
+    private static string? MisspelledRootOf(string path) =>
         UploadRoots.Allowed.FirstOrDefault(root =>
             path.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase));
 
