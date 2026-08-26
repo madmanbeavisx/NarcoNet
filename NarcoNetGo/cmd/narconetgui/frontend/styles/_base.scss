@@ -27,11 +27,16 @@ button {
   height: 100vh;
 }
 
+// A column, so a screen that wants to manage its own height can say so with
+// flex: 1 and get exactly what is left. One that does not stays its content's
+// height and scrolls here as before.
 .screen {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 16px 20px 32px;
+  display: flex;
+  flex-direction: column;
 }
 
 .empty {

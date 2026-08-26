@@ -20,31 +20,36 @@ view : Model -> Html Msg
 view model =
     div [ class "sync" ]
         [ facts model
-        , case model.sync of
-            Idle ->
-                idle model
-
-            Running ->
-                waiting "Comparing this install against the server…"
-
-            Confirming plan ->
-                confirm model plan
-
-            Applying progress ->
-                applying progress
-
-            Done result ->
-                finished result
-
-            InStep ->
-                inStep
-
-            Stopped reason ->
-                div []
-                    [ p [ class "reason is-bad" ] [ text reason ]
-                    , div [ class "sync-actions" ] [ start model "Try again" ]
-                    ]
+        , div [ class "sync-body" ] [ body model ]
         ]
+
+
+body : Model -> Html Msg
+body model =
+    case model.sync of
+        Idle ->
+            idle model
+
+        Running ->
+            waiting "Comparing this install against the server…"
+
+        Confirming plan ->
+            confirm model plan
+
+        Applying progress ->
+            applying progress
+
+        Done result ->
+            finished result
+
+        InStep ->
+            inStep
+
+        Stopped reason ->
+            div []
+                [ p [ class "reason is-bad" ] [ text reason ]
+                , div [ class "sync-actions" ] [ start model "Try again" ]
+                ]
 
 
 {-| What the run is working against: which install, which server, which settings
@@ -116,11 +121,14 @@ optional for it to decline.
 confirm : Model -> Sync.Plan -> Html Msg
 confirm model plan =
     div [ class "confirm" ]
-        [ p [ class "confirm-title" ] [ text "Installed mods do not match server" ]
-        , p [ class "confirm-message" ] [ text "Would you like to update?" ]
-        , p [ class "confirm-summary" ] [ text (Sync.summary plan) ]
+        [ div [ class "panel-head" ]
+            [ p [ class "confirm-title" ] [ text "Installed mods do not match server" ]
+            , p [ class "confirm-message" ] [ text "Would you like to update?" ]
+            , p [ class "confirm-summary" ] [ text (Sync.summary plan) ]
+            ]
         , changes plan
-        , if Sync.keepDeletedOffered plan then
+        , div [ class "panel-foot" ]
+            [ if Sync.keepDeletedOffered plan then
             label
                 [ class "confirm-keep"
                 , title "Enforced deletions will still be applied."
@@ -129,20 +137,21 @@ confirm model plan =
                 , text "Keep deleted files"
                 ]
 
-          else
-            text ""
-        , div [ class "sync-actions" ]
-            [ if Sync.canSkip plan then
-                button
-                    [ class "button is-quiet"
-                    , title "Enforced updates will still be downloaded."
-                    , onClick (AnswerSync True True)
-                    ]
-                    [ text "SKIP UPDATE" ]
-
               else
                 text ""
-            , button [ class "button", onClick (AnswerSync True False) ] [ text "CONTINUE" ]
+            , div [ class "sync-actions" ]
+                [ if Sync.canSkip plan then
+                    button
+                        [ class "button is-quiet"
+                        , title "Enforced updates will still be downloaded."
+                        , onClick (AnswerSync True True)
+                        ]
+                        [ text "SKIP UPDATE" ]
+
+                  else
+                    text ""
+                , button [ class "button", onClick (AnswerSync True False) ] [ text "CONTINUE" ]
+                ]
             ]
         ]
 
@@ -254,22 +263,28 @@ not, and offers to go and look again.
 -}
 finished : Sync.Result -> Html Msg
 finished result =
-    div []
-        [ p [ class "confirm-title" ]
-            [ text
-                (if List.isEmpty result.failed then
-                    "Sync complete"
+    div [ class "confirm" ]
+        [ div [ class "panel-head" ]
+            [ p [ class "confirm-title" ]
+                [ text
+                    (if List.isEmpty result.failed then
+                        "Sync complete"
 
-                 else
-                    "Sync incomplete"
-                )
+                     else
+                        "Sync incomplete"
+                    )
+                ]
+            , p [] [ text (tally result) ]
             ]
-        , p [] [ text (tally result) ]
-        , failures result.failed
-        , problems (unlisted result)
-        , div [ class "sync-actions" ]
-            [ button [ class "button is-quiet", onClick ClearSync ] [ text "Clear" ]
-            , button [ class "button", onClick StartSync ] [ text "Check again" ]
+        , div [ class "confirm-changes" ]
+            [ failures result.failed
+            , problems (unlisted result)
+            ]
+        , div [ class "panel-foot" ]
+            [ div [ class "sync-actions" ]
+                [ button [ class "button is-quiet", onClick ClearSync ] [ text "Clear" ]
+                , button [ class "button", onClick StartSync ] [ text "Check again" ]
+                ]
             ]
         ]
 

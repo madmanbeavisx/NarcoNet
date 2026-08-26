@@ -1,9 +1,41 @@
 @use "tokens" as *;
 
+// Laid out as a dialog: the standing facts at the top, the list in the middle
+// taking whatever is left, the buttons along the bottom. Only the middle scrolls,
+// so the window itself never needs a second scrollbar and the buttons cannot be
+// pushed off the end of a long list.
 .sync {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.sync-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+// Against the bottom, with a rule above it so it reads as the edge of the list
+// rather than as one more thing in it.
+.panel-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
 }
 
 // What the run works against, laid out as label/value pairs rather than as lines
@@ -72,9 +104,10 @@
 // The question, laid out the way the in-game client lays it out: what is wrong,
 // what is being asked, then the changes, then the buttons.
 .confirm {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 
 .confirm-title {
@@ -97,9 +130,11 @@
   gap: 12px;
 
   // Every file is listed — this is what is being consented to, so none of it is
-  // hidden. Bounded and scrollable so CONTINUE and SKIP UPDATE stay on screen
-  // rather than being pushed off the bottom by a first sync's few thousand.
-  max-height: 55vh;
+  // hidden. It takes whatever height is left and scrolls inside that, which is
+  // what keeps CONTINUE and SKIP UPDATE on screen under a first sync's few
+  // thousand files.
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 
   ul {
