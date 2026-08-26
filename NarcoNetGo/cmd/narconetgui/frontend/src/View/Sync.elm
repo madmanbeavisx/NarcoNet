@@ -44,7 +44,6 @@ view model =
                     [ p [ class "reason is-bad" ] [ text reason ]
                     , div [ class "sync-actions" ] [ start model "Try again" ]
                     ]
-        , log model
         ]
 
 
@@ -158,8 +157,12 @@ changes plan =
         ]
 
 
-{-| Capped: a first sync can be thousands of files, and a list that long is
-not read, only scrolled past.
+{-| Every file, never a sample.
+
+This is the list a person is being asked to consent to, so a cap on it caps
+what they are able to agree to. A first sync can be thousands of files: they
+scroll, they do not get truncated.
+
 -}
 group : String -> List Sync.Change -> Html Msg
 group heading entries =
@@ -173,19 +176,8 @@ group heading entries =
 
               else
                 p [ class "confirm-heading" ] [ text heading ]
-            , ul [] (List.map line (List.take shown entries))
-            , if List.length entries > shown then
-                p [ class "muted" ]
-                    [ text ("… " ++ String.fromInt (List.length entries - shown) ++ " more") ]
-
-              else
-                text ""
+            , ul [] (List.map line entries)
             ]
-
-
-shown : Int
-shown =
-    12
 
 
 {-| The mark is coloured, the path is not. A line of coloured text is harder to
@@ -366,24 +358,3 @@ problems entries =
     else
         div [ class "notes" ]
             (List.map (\entry -> p [ class "note" ] [ text entry ]) entries)
-
-
-{-| What the run said as it went, newest last, so it reads as a transcript.
--}
-log : Model -> Html Msg
-log model =
-    if List.isEmpty model.syncLog then
-        text ""
-
-    else
-        div [ class "sync-log" ]
-            (List.map
-                (\note ->
-                    p
-                        [ class "sync-line"
-                        , classList [ ( "is-warn", note.level == "warn" ), ( "is-heading", note.level == "heading" ) ]
-                        ]
-                        [ text note.text ]
-                )
-                model.syncLog
-            )

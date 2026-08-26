@@ -96,9 +96,10 @@
   flex-direction: column;
   gap: 12px;
 
-  // A first sync can be thousands of files. Bounded and scrollable beats a page
-  // that grows until the buttons are off the bottom.
-  max-height: 40vh;
+  // Every file is listed — this is what is being consented to, so none of it is
+  // hidden. Bounded and scrollable so CONTINUE and SKIP UPDATE stay on screen
+  // rather than being pushed off the bottom by a first sync's few thousand.
+  max-height: 55vh;
   overflow-y: auto;
 
   ul {

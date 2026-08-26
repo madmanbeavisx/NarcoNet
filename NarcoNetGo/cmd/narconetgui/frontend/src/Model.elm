@@ -5,6 +5,7 @@ module Model exposing (Auth(..), Model, Remote(..), Shortcut(..), init, modById,
 
 import Api exposing (Choice, Local, Mod)
 import Dict
+import Drawer exposing (Drawer)
 import Screen exposing (Screen(..))
 import Sync
 import Upload exposing (Job)
@@ -50,6 +51,7 @@ type alias Model =
     , plan : Maybe Sync.Plan
     , syncLog : List Sync.Line
     , syncFacts : List Sync.Fact
+    , drawer : Drawer
     , keepDeleted : Bool
     , search : String
     , server : Maybe String
@@ -70,6 +72,7 @@ init =
     , plan = Nothing
     , syncLog = []
     , syncFacts = []
+    , drawer = Drawer.Closed
     , keepDeleted = False
     , search = ""
     , server = Nothing

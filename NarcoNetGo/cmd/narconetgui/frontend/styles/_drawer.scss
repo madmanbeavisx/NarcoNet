@@ -1,0 +1,103 @@
+@use "tokens" as *;
+
+// The screen, the side panel and the rail, side by side. A row rather than a
+// column so opening the panel takes width from the screen instead of pushing the
+// page down and moving everything that was already being read.
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+
+  // Without this the screen refuses to give up width to the panel: a flex item's
+  // floor is its content, and a long file path is very wide content.
+  > .screen {
+    min-width: 0;
+  }
+}
+
+// Down the right edge, always there, one button per panel.
+.rail {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px;
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.rail-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 32px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  line-height: 1;
+
+  &:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+
+  // Lit while its panel is open, so which one is showing needs no reading.
+  &.is-open {
+    background: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+.rail-icon {
+  font-size: 14px;
+}
+
+// Points the way the next press sends the panel.
+.rail-arrow {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.drawer {
+  flex: 0 0 clamp(220px, 32%, 420px);
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  overflow-y: auto;
+  padding: 12px 14px;
+}
+
+.log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.log-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.log-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+// A narrow window cannot spare a third of itself, so the panel takes the screen
+// while it is open and the rail stays put to close it again.
+@media (max-width: 640px) {
+  .drawer {
+    flex: 1 1 100%;
+  }
+
+  .workspace .screen {
+    display: none;
+  }
+}

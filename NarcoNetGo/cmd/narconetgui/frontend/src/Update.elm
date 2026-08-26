@@ -4,6 +4,7 @@ module Update exposing (update)
 -}
 
 import Api
+import Drawer
 import Json.Decode as D
 import Model exposing (Auth(..), Model, Remote(..))
 import Msg exposing (Msg(..))
@@ -85,6 +86,19 @@ update msg model =
 
         SyncFinished (Err reason) ->
             ( { model | sync = Sync.Stopped reason }, Cmd.none )
+
+        ToggleDrawer wanted ->
+            -- The same button closes what it opened, so a second press is always the way back.
+            ( { model
+                | drawer =
+                    if model.drawer == wanted then
+                        Drawer.Closed
+
+                    else
+                        wanted
+              }
+            , Cmd.none
+            )
 
         ClearSync ->
             ( { model | sync = Sync.Idle, syncLog = [] }, Cmd.none )

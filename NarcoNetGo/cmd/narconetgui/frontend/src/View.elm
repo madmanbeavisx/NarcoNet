@@ -5,12 +5,14 @@ its own module under `View/`.
 -}
 
 import Html exposing (Html, button, div, header, span, text)
-import Html.Attributes exposing (class, classList)
+import Html.Attributes exposing (class, classList, title)
 import Html.Events exposing (onClick)
+import Drawer exposing (Drawer(..))
 import Model exposing (Model)
 import Msg exposing (Msg(..))
 import Screen exposing (Screen(..))
 import View.ModDetail
+import View.Log
 import View.Mods
 import View.Login
 import View.Servers
@@ -22,7 +24,61 @@ view : Model -> Html Msg
 view model =
     div [ class "app" ]
         [ chrome model
-        , div [ class "screen" ] [ screen model ]
+
+        -- The screen, whatever the side panel is showing, and the rail that opens it. A row, so the
+        -- panel takes width from the screen rather than pushing the page down.
+        , div [ class "workspace" ]
+            [ div [ class "screen" ] [ screen model ]
+            , drawer model
+            , rail model
+            ]
+        ]
+
+
+drawer : Model -> Html Msg
+drawer model =
+    case model.drawer of
+        Closed ->
+            text ""
+
+        Log ->
+            div [ class "drawer" ] [ View.Log.view model ]
+
+
+{-| One button per panel, down the right edge.
+
+Lit when its panel is open, so which one is showing is visible without reading
+anything, and the arrow turns to point the way the next press will send it.
+
+-}
+rail : Model -> Html Msg
+rail model =
+    div [ class "rail" ] [ railButton model Log "▤" ]
+
+
+railButton : Model -> Drawer -> String -> Html Msg
+railButton model target icon =
+    let
+        open : Bool
+        open =
+            model.drawer == target
+    in
+    button
+        [ class "rail-button"
+        , classList [ ( "is-open", open ) ]
+        , title (Drawer.label target)
+        , onClick (ToggleDrawer target)
+        ]
+        [ span [ class "rail-icon" ] [ text icon ]
+        , span [ class "rail-arrow" ]
+            [ text
+                (if open then
+                    "›"
+
+                 else
+                    "‹"
+                )
+            ]
         ]
 
 

@@ -3,6 +3,7 @@ module UpdateTest exposing (suite)
 {-| State changes worth pinning on their own.
 -}
 
+import Drawer
 import Expect
 import Model
 import Msg exposing (Msg(..))
@@ -32,6 +33,11 @@ init =
     Model.init
 
 
+toggle : Drawer.Drawer -> Model.Model -> Drawer.Drawer
+toggle wanted model =
+    Update.update (ToggleDrawer wanted) model |> Tuple.first |> .drawer
+
+
 suite : Test
 suite =
     describe "Update"
@@ -55,6 +61,18 @@ suite =
                             }
                     in
                     finish (Sync.Done result) |> Expect.equal (Sync.Done result)
+            ]
+        , describe "the side panel"
+            [ test "the rail button opens it" <|
+                \_ ->
+                    toggle Drawer.Log init |> Expect.equal Drawer.Log
+            , test "the same button closes what it opened" <|
+                -- A second press is always the way back, so nothing can be opened and then stuck.
+                \_ ->
+                    init
+                        |> toggle Drawer.Log
+                        |> (\open -> toggle Drawer.Log { init | drawer = open })
+                        |> Expect.equal Drawer.Closed
             ]
         , describe "standing facts"
             [ test "are kept in the order the run states them" <|

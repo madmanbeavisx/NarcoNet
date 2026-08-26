@@ -4,6 +4,7 @@ module Msg exposing (Msg(..))
 -}
 
 import Api exposing (Choice, Local, Mod)
+import Drawer exposing (Drawer)
 import Json.Decode as D
 import Screen exposing (Screen)
 import Sync
@@ -31,6 +32,7 @@ type Msg
     | KeepDeletedChanged Bool
     | SyncFinished (Result String ())
     | ClearSync
+    | ToggleDrawer Drawer
     | Reload
       -- Signing in
     | KeyChanged String
