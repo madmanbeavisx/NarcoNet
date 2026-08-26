@@ -2,6 +2,48 @@
 
 <!-- towncrier release notes start -->
 
+## [1.6.0] - 2026-08-27
+
+### Features
+
+- A desktop window shows what a server has installed — mods with the versions the game itself reads — and lets an admin holding the upload key install more by dropping archives on it.
+- The window can sync, asking the same question the in-game client asks, and takes `--server-name` so one shortcut per server works as it does for the console client.
+- The Linux desktop window is published beside each release as its own download, so the mod zip stays small for the Windows players who do not need it.
+- The window reads the versions installed on this machine and marks the mods whose copy differs from the server's.
+- Mods can be installed from the NarcoNet client instead of scp: enable `upload` in the server config, and the server mints a key, checks each archive it is sent, and reports what it would write before anything is installed.
+- The GUI refuses an archive laid out for somewhere the server will not write — an old `SPT/` folder, a path climbing out — before uploading it.
+- New `strictPaths` config option refuses to sync while two files on the server differ only in case, instead of serving one and warning.
+- The GUI checks an archive against the server's SPT before uploading it, so an incompatible mod is refused without spending the transfer.
+- An upload reports any assembly this SPT would refuse to load, checked against what each dll declares before anything is installed.
+- Hovering a mod's version or side says which file the number came from, and what "client" and "server" mean.
+
+
+### Bug Fixes
+
+- Two files on a Linux server whose paths differ only in case no longer make clients re-download one of them on roughly every other launch; the server serves the first by ordinal order and warns, naming both spellings and which one clients get.
+- Server mods report the version they declare through `IModMetadata`, which is the one SPT reports, instead of the assembly version most mods never set.
+- Transient to be deleted files will not be served by narconet server
+- The Windows window carries its icon and version like the sync client does
+- A sync that could not apply everything says so and shows the files, instead of reporting "In step with the server".
+- Reading an archive to check compatibility is bounded, and a read that stops at its bounds is reported as unchecked rather than as nothing wrong.
+- A download which hash does not match asks the server again, so a file edited since the listing installs instead of failing every retry.
+- An upload whose folders are spelled differently from the game — `bepinex/plugins` — is refused on a case-sensitive server instead of landing where nothing reads it.
+
+
+### Improvements
+
+- The sync screen shows which install, server and settings a run is working against in a panel of its own, instead of as the first lines of a scrolling log.
+- The sync screen fixes its buttons to the bottom and scrolls only the file list, so the window no longer has a scrollbar of its own.
+- The sync confirm lists every file, and the sync log moves to a side panel opened from a rail on the right.
+- The side panel is a system panel: syncpoints, last sync summary, and run log.
+- GUI upload indicates the step it is on, and shows a progress bar while checking the archive locally and while sending it.
+
+
+### Miscellaneous
+
+- CI builds the release using mise tasks.
+- The Windows window now ships in the release zip.
+
 ## [1.5.2] - 2026-08-23
 
 ### Bug Fixes

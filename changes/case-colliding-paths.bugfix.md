@@ -1,1 +1,0 @@
-Two files on a Linux server whose paths differ only in case no longer make clients re-download one of them on roughly every other launch; the server serves the first by ordinal order and warns, naming both spellings and which one clients get.
