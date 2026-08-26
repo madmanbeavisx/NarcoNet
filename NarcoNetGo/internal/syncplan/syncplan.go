@@ -88,6 +88,10 @@ func (p Plan) Changes(deleteRemoved bool) int {
 type Download struct {
 	Path string
 
+	// SyncPath is the path this file was listed under, so a stale hash can be asked about again
+	// without re-listing the whole server.
+	SyncPath string
+
 	// Hash is what the finished download must come to. Empty when the server advertised none,
 	// which the contract defines as "the server could not read this file" — there is nothing to
 	// check against, and treating it as a mismatch would make the file undownloadable for good.
@@ -99,11 +103,11 @@ func (p Plan) Downloads() []Download {
 	var files []Download
 	for _, path := range p.Paths {
 		for _, file := range path.Added {
-			files = append(files, Download{Path: file, Hash: path.Hashes[file]})
+			files = append(files, Download{Path: file, SyncPath: path.SyncPath.Path, Hash: path.Hashes[file]})
 		}
 
 		for _, file := range path.Updated {
-			files = append(files, Download{Path: file, Hash: path.Hashes[file]})
+			files = append(files, Download{Path: file, SyncPath: path.SyncPath.Path, Hash: path.Hashes[file]})
 		}
 	}
 

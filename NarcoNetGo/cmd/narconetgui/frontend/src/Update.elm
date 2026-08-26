@@ -69,9 +69,19 @@ update msg model =
             ( { model | keepDeleted = keep }, Cmd.none )
 
         SyncFinished (Ok ()) ->
-            -- What actually changed is in the result event; this only says the run is over. The mod
-            -- list and the local versions are both stale now either way.
-            ( model, Cmd.batch [ Ports.loadMods, Ports.resolveServer ] )
+            -- What actually changed came in the result event; this only says the run is over. A run
+            -- that finishes without one found nothing to do — the comparison it made is the only
+            -- thing entitled to say this install is in step, so that is where the claim comes from.
+            ( { model
+                | sync =
+                    if model.sync == Sync.Running then
+                        Sync.InStep
+
+                    else
+                        model.sync
+              }
+            , Cmd.batch [ Ports.loadMods, Ports.resolveServer ]
+            )
 
         SyncFinished (Err reason) ->
             ( { model | sync = Sync.Stopped reason }, Cmd.none )
@@ -182,6 +192,11 @@ settled choice model =
 arrived : Sync.Event -> Model -> Model
 arrived event model =
     case event of
+        Sync.Stated fact ->
+            -- Replaced rather than appended when a run restates one, so a second run does not leave
+            -- two answers to the same question on screen.
+            { model | syncFacts = restate fact model.syncFacts }
+
         Sync.Said note ->
             if String.isEmpty note.text then
                 model
@@ -208,6 +223,23 @@ arrived event model =
         Sync.Finished result ->
             { model | sync = Sync.Done result }
 
+
+
+restate : Sync.Fact -> List Sync.Fact -> List Sync.Fact
+restate fact facts =
+    if List.any (\held -> held.label == fact.label) facts then
+        List.map
+            (\held ->
+                if held.label == fact.label then
+                    fact
+
+                else
+                    held
+            )
+            facts
+
+    else
+        facts ++ [ fact ]
 
 
 {-| One at a time. The server refuses a second upload while one is in flight,

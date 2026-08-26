@@ -23,6 +23,12 @@ type Reporter interface {
 	Detail(message string)
 	Detailf(format string, arguments ...any)
 
+	// Fact is a standing truth about the run rather than something that happened: which install,
+	// which server, which settings file. A terminal prints these among the other lines because that
+	// is all a terminal can do; a window can put them somewhere that does not scroll away under the
+	// commentary.
+	Fact(label, value string)
+
 	Warn(message string)
 	Warnf(format string, arguments ...any)
 

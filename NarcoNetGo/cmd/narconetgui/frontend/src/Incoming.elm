@@ -40,6 +40,28 @@ offer =
         (D.field "use" D.string)
 
 
+{-| A run that could not start at all comes back as an error; one that stopped
+partway reports its reason here.
+-}
+outcome : D.Decoder (Result String ())
+outcome =
+    D.field "failure" D.string
+        |> D.maybe
+        |> D.map
+            (\failure ->
+                case failure of
+                    Just reason ->
+                        if String.isEmpty reason then
+                            Ok ()
+
+                        else
+                            Err reason
+
+                    Nothing ->
+                        Ok ()
+            )
+
+
 envelope : D.Decoder Msg
 envelope =
     D.field "reply" D.string |> D.andThen body
@@ -71,7 +93,7 @@ body reply =
             payload (D.map (ShortcutMade << Ok) D.string) (ShortcutMade << Err)
 
         "sync" ->
-            payload (D.map (always (SyncFinished (Ok ()))) D.value) (SyncFinished << Err)
+            payload (D.map SyncFinished outcome) (SyncFinished << Err)
 
         "syncEvent" ->
             D.field "value" (D.map SyncEvent Sync.decodeEvent)

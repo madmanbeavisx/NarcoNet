@@ -6,6 +6,22 @@ stages:
   - package
   - release
 
+# When a pipeline is created at all.
+#
+# Spelled out rather than left to the default, which is the same thing but invisible: every branch
+# and every tag builds and tests, and only a tag packages or releases (see the rules on those jobs).
+#
+# The middle rule is the one that earns its place. A branch with an open merge request would
+# otherwise get two pipelines for one push — a branch one and a merge request one — which doubles
+# the runner time and gives two sets of results to reconcile.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUEST
+      when: never
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_COMMIT_TAG
+
 variables:
   # Under the project directory so GitLab can cache them: its cache only covers paths inside the
   # build directory, and mise's default lives in the home directory.

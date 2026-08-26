@@ -49,6 +49,7 @@ type alias Model =
     , sync : Sync.State
     , plan : Maybe Sync.Plan
     , syncLog : List Sync.Line
+    , syncFacts : List Sync.Fact
     , keepDeleted : Bool
     , search : String
     , server : Maybe String
@@ -68,6 +69,7 @@ init =
     , sync = Sync.Idle
     , plan = Nothing
     , syncLog = []
+    , syncFacts = []
     , keepDeleted = False
     , search = ""
     , server = Nothing

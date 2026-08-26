@@ -19,7 +19,8 @@ import Sync exposing (State(..))
 view : Model -> Html Msg
 view model =
     div [ class "sync" ]
-        [ case model.sync of
+        [ facts model
+        , case model.sync of
             Idle ->
                 idle model
 
@@ -35,12 +36,40 @@ view model =
             Done result ->
                 finished result
 
+            InStep ->
+                inStep
+
             Stopped reason ->
                 div []
                     [ p [ class "reason is-bad" ] [ text reason ]
                     , div [ class "sync-actions" ] [ start model "Try again" ]
                     ]
         , log model
+        ]
+
+
+{-| What the run is working against: which install, which server, which settings
+file.
+
+Its own panel at the top rather than the first few lines of the log. These do
+not happen, they simply are, and down there they scrolled away under the file
+list and had to be hunted for in a second scrollbar.
+
+-}
+facts : Model -> Html Msg
+facts model =
+    if List.isEmpty model.syncFacts then
+        text ""
+
+    else
+        div [ class "facts" ] (List.map fact model.syncFacts)
+
+
+fact : Sync.Fact -> Html Msg
+fact held =
+    div [ class "fact" ]
+        [ span [ class "fact-label" ] [ text held.label ]
+        , span [ class "fact-value" ] [ text held.value ]
         ]
 
 
@@ -132,9 +161,9 @@ changes plan =
 {-| Capped: a first sync can be thousands of files, and a list that long is
 not read, only scrolled past.
 -}
-group : String -> List String -> Html Msg
-group heading paths =
-    if List.isEmpty paths then
+group : String -> List Sync.Change -> Html Msg
+group heading entries =
+    if List.isEmpty entries then
         text ""
 
     else
@@ -144,15 +173,44 @@ group heading paths =
 
               else
                 p [ class "confirm-heading" ] [ text heading ]
-            , ul [] (List.map (\path -> li [] [ text path ]) (List.take 12 paths))
-            , case List.length paths - 12 of
-                more ->
-                    if more > 0 then
-                        p [ class "muted" ] [ text ("… " ++ String.fromInt more ++ " more") ]
+            , ul [] (List.map line (List.take shown entries))
+            , if List.length entries > shown then
+                p [ class "muted" ]
+                    [ text ("… " ++ String.fromInt (List.length entries - shown) ++ " more") ]
 
-                    else
-                        text ""
+              else
+                text ""
             ]
+
+
+shown : Int
+shown =
+    12
+
+
+{-| The mark is coloured, the path is not. A line of coloured text is harder to
+read than black text with one coloured character in front of it, and a list of
+them reads as a wall rather than as a column that can be scanned.
+-}
+line : Sync.Change -> Html Msg
+line change =
+    li []
+        [ span [ class ("mark mark-" ++ kindClass change.kind) ] [ text (Sync.mark change.kind) ]
+        , span [ class "change-path" ] [ text change.path ]
+        ]
+
+
+kindClass : Sync.Kind -> String
+kindClass kind =
+    case kind of
+        Sync.Added ->
+            "add"
+
+        Sync.Updated ->
+            "update"
+
+        Sync.Removed ->
+            "delete"
 
 
 applying : Sync.Progress -> Html Msg
@@ -178,22 +236,126 @@ barWidth progress =
             (String.fromInt (progress.done * 100 // progress.total) ++ "%")
 
 
-finished : Sync.Result -> Html Msg
-finished result =
+{-| A comparison found nothing to do.
+
+The one place this window says it is in step, because it is the one place
+something checked. Everywhere else it can only say what it did.
+
+-}
+inStep : Html Msg
+inStep =
     div []
         [ p [ class "confirm-title" ] [ text "In step with the server" ]
-        , p []
-            [ text
-                (String.fromInt result.downloaded
-                    ++ " downloaded · "
-                    ++ String.fromInt result.deleted
-                    ++ " deleted"
-                )
-            ]
-        , problems result.problems
+        , p [ class "muted" ] [ text "Every file matches what the server holds." ]
         , div [ class "sync-actions" ]
             [ button [ class "button is-quiet", onClick ClearSync ] [ text "Clear" ] ]
         ]
+
+
+{-| What the run did — not what state the install is now in.
+
+Finishing a sync is not the same as being in step: a file that would not
+download is still wrong afterwards, and the comparison that would prove
+otherwise has not been run since. So this counts what happened, names what did
+not, and offers to go and look again.
+
+-}
+finished : Sync.Result -> Html Msg
+finished result =
+    div []
+        [ p [ class "confirm-title" ]
+            [ text
+                (if List.isEmpty result.failed then
+                    "Sync complete"
+
+                 else
+                    "Sync incomplete"
+                )
+            ]
+        , p [] [ text (tally result) ]
+        , failures result.failed
+        , problems (unlisted result)
+        , div [ class "sync-actions" ]
+            [ button [ class "button is-quiet", onClick ClearSync ] [ text "Clear" ]
+            , button [ class "button", onClick StartSync ] [ text "Check again" ]
+            ]
+        ]
+
+
+tally : Sync.Result -> String
+tally result =
+    String.join " · "
+        (List.filterMap identity
+            [ Just (String.fromInt result.downloaded ++ " downloaded")
+            , Just (String.fromInt result.deleted ++ " deleted")
+            , case List.length result.failed of
+                0 ->
+                    Nothing
+
+                count ->
+                    Just (String.fromInt count ++ " failed")
+            ]
+        )
+
+
+{-| Which files did not happen, marked the way the plan marked them.
+-}
+failures : List Sync.Failure -> Html Msg
+failures entries =
+    if List.isEmpty entries then
+        text ""
+
+    else
+        div [ class "confirm-group" ]
+            [ p [ class "confirm-heading" ] [ text "Could not be applied" ]
+            , ul []
+                (List.map
+                    (\failure ->
+                        li [ class "failure" ]
+                            [ span [ class ("mark mark-" ++ failedClass failure.action) ]
+                                [ text (failedMark failure.action) ]
+                            , span [ class "change-path" ] [ text failure.path ]
+                            , span [ class "failure-reason" ] [ text failure.reason ]
+                            ]
+                    )
+                    entries
+                )
+            ]
+
+
+failedMark : String -> String
+failedMark action =
+    case action of
+        "delete" ->
+            "-"
+
+        "create" ->
+            "+"
+
+        _ ->
+            "+"
+
+
+failedClass : String -> String
+failedClass action =
+    if action == "delete" then
+        "delete"
+
+    else
+        "add"
+
+
+{-| Problems with no file of their own — ownership, a manifest that would not
+parse. The per-file ones are already listed above.
+-}
+unlisted : Sync.Result -> List String
+unlisted result =
+    let
+        named : List String
+        named =
+            List.map .path result.failed
+    in
+    List.filter (\entry -> not (List.any (\path -> String.contains path entry) named)) result.problems
 
 
 problems : List String -> Html Msg

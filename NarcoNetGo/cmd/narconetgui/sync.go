@@ -29,6 +29,10 @@ type SyncEvent struct {
 	Level string `json:"level,omitempty"`
 	Text  string `json:"text,omitempty"`
 
+	// A fact: which install, which server, which settings file.
+	Label string `json:"label,omitempty"`
+	Value string `json:"value,omitempty"`
+
 	// Progress.
 	Action string `json:"action,omitempty"`
 	Path   string `json:"path,omitempty"`
@@ -40,17 +44,36 @@ type SyncEvent struct {
 	Downloads int      `json:"downloads,omitempty"`
 	Deletions int      `json:"deletions,omitempty"`
 	Paths     []string `json:"paths,omitempty"`
-	Optional  []string `json:"optional,omitempty"`
-	Required  []string `json:"required,omitempty"`
+	Optional  []Change `json:"optional,omitempty"`
+	Required  []Change `json:"required,omitempty"`
 
 	// HasRemovals decides whether the window offers "Keep deleted files" at all.
 	HasRemovals bool `json:"hasRemovals,omitempty"`
 
 	// Result.
-	Deleted  int      `json:"deleted,omitempty"`
-	DirsMade int      `json:"dirsMade,omitempty"`
-	Kept     []string `json:"kept,omitempty"`
-	Problems []string `json:"problems,omitempty"`
+	Deleted  int       `json:"deleted,omitempty"`
+	DirsMade int       `json:"dirsMade,omitempty"`
+	Kept     []string  `json:"kept,omitempty"`
+	Problems []string  `json:"problems,omitempty"`
+	Failed   []Failure `json:"failed,omitempty"`
+}
+
+// Change is one thing a run intends to do to one file.
+//
+// The kind travels with the path because a list of bare paths reads as one undifferentiated pile:
+// what a reader wants to know first is whether a line is arriving, changing or going away.
+type Change struct {
+	Path string `json:"path"`
+
+	// Kind is add, update or delete.
+	Kind string `json:"kind"`
+}
+
+// Failure is one file a run could not do what it intended to.
+type Failure struct {
+	Path   string `json:"path"`
+	Action string `json:"action"`
+	Reason string `json:"reason"`
 }
 
 // SyncOutcome is what the call itself returns, once the run is over.
@@ -104,6 +127,12 @@ func (r syncReporter) Detailf(format string, arguments ...any) {
 
 func (r syncReporter) Warn(message string) { r.note("warn", message) }
 
+// Fact goes to the window's own panel rather than into the running commentary, where it would
+// scroll away under the file list and be read as something that just happened.
+func (r syncReporter) Fact(label, value string) {
+	r.emit(SyncEvent{Kind: "fact", Label: label, Value: value})
+}
+
 func (r syncReporter) Warnf(format string, arguments ...any) {
 	r.note("warn", fmt.Sprintf(format, arguments...))
 }
@@ -131,14 +160,20 @@ func (r syncReporter) Plan(plan syncplan.Plan, deleteRemoved bool) {
 
 // partition splits a plan the way the in-game client lists it: what the server pins, and what it
 // merely offers. Which half a change is in decides whether SKIP UPDATE would still apply it.
-func partition(plan syncplan.Plan, deleteRemoved bool) (optional, required []string) {
+func partition(plan syncplan.Plan, deleteRemoved bool) (optional, required []Change) {
 	for _, path := range plan.Paths {
-		changed := make([]string, 0, len(path.Added)+len(path.Updated))
-		changed = append(changed, path.Added...)
-		changed = append(changed, path.Updated...)
+		changed := make([]Change, 0, len(path.Added)+len(path.Updated)+len(path.Removed))
 
+		changed = append(changed, mark(path.Added, "add")...)
+
+		// An empty directory the server lists and this install lacks. Arriving, like a file.
+		changed = append(changed, mark(path.CreatedDirectories, "add")...)
+		changed = append(changed, mark(path.Updated, "update")...)
+
+		// Listed only where they would actually happen, so the list does not promise a deletion the
+		// run will not carry out.
 		if deleteRemoved || path.SyncPath.Enforced {
-			changed = append(changed, path.Removed...)
+			changed = append(changed, mark(path.Removed, "delete")...)
 		}
 
 		if path.SyncPath.Enforced {
@@ -149,6 +184,15 @@ func partition(plan syncplan.Plan, deleteRemoved bool) (optional, required []str
 	}
 
 	return optional, required
+}
+
+func mark(paths []string, kind string) []Change {
+	changes := make([]Change, 0, len(paths))
+	for _, path := range paths {
+		changes = append(changes, Change{Path: path, Kind: kind})
+	}
+
+	return changes
 }
 
 func (r syncReporter) List(paths []string) {
@@ -166,6 +210,11 @@ func (r syncReporter) Progress(update apply.Progress) {
 }
 
 func (r syncReporter) Result(result apply.Result) {
+	failed := make([]Failure, 0, len(result.Failed))
+	for _, failure := range result.Failed {
+		failed = append(failed, Failure{Path: failure.Path, Action: failure.Action, Reason: failure.Reason})
+	}
+
 	r.emit(SyncEvent{
 		Kind:      "result",
 		Downloads: result.Downloaded,
@@ -173,6 +222,7 @@ func (r syncReporter) Result(result apply.Result) {
 		DirsMade:  result.DirsMade,
 		Kept:      result.Kept,
 		Problems:  result.Problems,
+		Failed:    failed,
 	})
 }
 

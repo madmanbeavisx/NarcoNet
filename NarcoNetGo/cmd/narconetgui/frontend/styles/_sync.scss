@@ -6,6 +6,58 @@
   gap: 16px;
 }
 
+// What the run works against, laid out as label/value pairs rather than as lines
+// of prose. Fixed at the top, no scroller of its own: these do not change while a
+// run goes, so nothing here should move when the file list grows.
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  font: 12px/1.6 $mono;
+}
+
+.fact {
+  display: contents;
+}
+
+.fact-label {
+  color: var(--muted);
+  text-align: right;
+
+  &::after {
+    content: ":";
+  }
+}
+
+.fact-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Below 520px the two columns stop fitting a path, so each pair stacks instead of
+// truncating the thing worth reading.
+@media (max-width: 520px) {
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .fact {
+    display: block;
+    padding-bottom: 4px;
+  }
+
+  .fact-label {
+    text-align: left;
+    display: block;
+  }
+}
+
 .sync-actions {
   display: flex;
   gap: 8px;
@@ -55,9 +107,9 @@
   }
 
   li {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
   }
 }
 
@@ -110,14 +162,15 @@
 
 // What the run said, as a transcript rather than a status line: a sync that went
 // wrong is read afterwards, and only the last line would survive otherwise.
+// Only what happened, now that the standing facts have a panel of their own. That
+// leaves a handful of lines rather than a screenful, so it grows with the page
+// instead of scrolling inside a box that fights the file list for room.
 .sync-log {
   border-top: 1px solid var(--border);
   padding-top: 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 30vh;
-  overflow-y: auto;
 }
 
 .sync-line {
@@ -131,4 +184,47 @@
   &.is-warn {
     color: var(--warn);
   }
+}
+
+// The mark, and only the mark, carries the colour. A column of coloured paths is
+// harder to read than plain ones with one coloured character in front, and it
+// reads as a wall rather than as something to scan.
+//
+// Fixed width so every path starts at the same column, whichever mark precedes it.
+.mark {
+  flex: 0 0 auto;
+  width: 1ch;
+  text-align: center;
+  font-weight: 700;
+
+  &.mark-add {
+    color: var(--ok);
+  }
+
+  &.mark-update {
+    color: var(--warn);
+  }
+
+  &.mark-delete {
+    color: var(--danger);
+  }
+}
+
+.change-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// A failure carries its reason on the same line as the path, so the list reads as
+// "this file, this is why" rather than as a paragraph to match up by eye.
+.failure {
+  flex-wrap: wrap;
+}
+
+.failure-reason {
+  flex: 1 1 100%;
+  padding-left: calc(1ch + 8px);
+  color: var(--danger);
+  white-space: normal;
 }

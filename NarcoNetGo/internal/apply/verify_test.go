@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -235,5 +236,134 @@ func TestDownloadLandsWhenNoHashWasAdvertised(t *testing.T) {
 
 	if got := readServed(t, root); got != served {
 		t.Errorf("got %q, want %q", got, served)
+	}
+}
+
+// serveBodyAndHashes stands in for a server that answers both a fetch and a hash listing, counting
+// how often each is asked for.
+func serveBodyAndHashes(t *testing.T, body, advertised string) (*client.Client, *int) {
+	t.Helper()
+
+	var listings int
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if strings.Contains(request.URL.Path, "hashes") {
+			listings++
+			writer.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprintf(writer,
+				`{"BepInEx/plugins":{%q:{"Hash":%q,"Size":%d}}}`, servedPath, advertised, len(body))
+
+			return
+		}
+
+		_, _ = writer.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+
+	narconet, err := client.New(client.Options{ServerURL: server.URL})
+	if err != nil {
+		t.Fatalf("building a client: %v", err)
+	}
+
+	return narconet, &listings
+}
+
+func TestAFileChangedSinceTheListingIsAskedAboutAgain(t *testing.T) {
+	// The case that fails without this: an admin edits a file, the cached listing still advertises
+	// the old hash, and all five attempts compare fresh bytes against an expectation already out of
+	// date. Retrying the transfer cannot help — only re-asking can.
+	applier, root := newInstall(t)
+
+	narconet, listings := serveBodyAndHashes(t, served, sha256Of(served))
+	applier.Client = narconet
+	applier.RetryDelay = -1
+
+	// The plan carries what the server said a minute ago, which is not what it serves now.
+	result, err := applier.Apply(context.Background(), planFor(sha256Of("what it used to be")), true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if result.Downloaded != 1 {
+		t.Errorf("downloaded %d, want the file to land once the hash was re-asked", result.Downloaded)
+	}
+
+	if len(result.Problems) != 0 {
+		t.Errorf("problems = %v, want none", result.Problems)
+	}
+
+	if *listings != 1 {
+		t.Errorf("asked the server for hashes %d times, want exactly one", *listings)
+	}
+
+	if found := readServed(t, root); found != served {
+		t.Errorf("installed %q, want the body the server actually serves", found)
+	}
+}
+
+func TestAMangledTransferIsStillARealFailure(t *testing.T) {
+	// The server's answer has not moved, so the bytes are wrong rather than the expectation. Adopting
+	// whatever arrived would defeat the check entirely.
+	applier, root := newInstall(t)
+
+	// Advertised and re-advertised as the same hash, while the body served is something else.
+	narconet, listings := serveBodyAndHashes(t, "mangled on the way", sha256Of(served))
+	applier.Client = narconet
+	applier.RetryDelay = -1
+
+	result, err := applier.Apply(context.Background(), planFor(sha256Of(served)), true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if result.Downloaded != 0 {
+		t.Errorf("downloaded %d, want the corrupt body refused", result.Downloaded)
+	}
+
+	if len(result.Problems) == 0 {
+		t.Fatal("want the failure reported")
+	}
+
+	if landed := listFiles(t, root); len(landed) != 0 {
+		t.Errorf("a body that never matched must not be installed, found %v", landed)
+	}
+
+	// Asked once, not once per attempt: the answer did not move, so there is nothing to re-ask.
+	if *listings != 1 {
+		t.Errorf("asked the server for hashes %d times, want exactly one", *listings)
+	}
+}
+
+func TestAFailedDownloadSaysWhichFileAndWhatItWasDoing(t *testing.T) {
+	// "0 downloaded" and a paragraph of prose is not enough to act on: a reader needs the file, and
+	// the run needs to stop calling itself finished.
+	applier, _ := newInstall(t)
+	serveTo(t, applier, mangled)
+
+	result, err := applier.Apply(context.Background(), planFor(sha256Of(served)), true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(result.Failed) != 1 {
+		t.Fatalf("failed = %v, want the one file", result.Failed)
+	}
+
+	failure := result.Failed[0]
+	if failure.Path != servedPath {
+		t.Errorf("path = %q, want %q", failure.Path, servedPath)
+	}
+
+	if failure.Action != "download" {
+		t.Errorf("action = %q, want download", failure.Action)
+	}
+
+	if failure.Reason == "" {
+		t.Error("want the reason kept")
+	}
+
+	// The prose line callers have always printed is still there and still reads properly.
+	if len(result.Problems) != 1 || !strings.HasPrefix(result.Problems[0], "downloading "+servedPath) {
+		t.Errorf("problems = %v", result.Problems)
 	}
 }

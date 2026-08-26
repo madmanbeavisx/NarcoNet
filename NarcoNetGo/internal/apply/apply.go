@@ -79,6 +79,36 @@ type Result struct {
 	Kept []string
 
 	Problems []string
+
+	// Failed is the per-file half of Problems: which file, what was being done to it, and why it
+	// did not happen. Structured so a caller can list them the way it listed the plan, rather than
+	// having to pick paths back out of prose.
+	Failed []Failure
+}
+
+// Failure is one file the run could not do what it intended to.
+type Failure struct {
+	Path string
+
+	// Action is download, delete or create — the same words the plan used for it.
+	Action string
+
+	Reason string
+}
+
+// underway is each action as the prose line names it. Spelled out rather than derived: "delete"
+// plus "ing" is not a word.
+var underway = map[string]string{
+	"download": "downloading",
+	"delete":   "deleting",
+	"create":   "creating",
+}
+
+// fail records one file the run could not carry out, both structured and as the prose line callers
+// have always printed.
+func (r *Result) fail(path, action string, err error) {
+	r.Failed = append(r.Failed, Failure{Path: path, Action: action, Reason: err.Error()})
+	r.Problems = append(r.Problems, fmt.Sprintf("%s %s: %v", underway[action], path, err))
 }
 
 // Apply carries out the plan. Downloads run before deletions, so a failed download leaves nothing
@@ -99,7 +129,7 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 		}
 
 		if err := a.MkdirAll(target); err != nil {
-			result.Problems = append(result.Problems, fmt.Sprintf("creating %s: %v", directory, err))
+			result.fail(directory, "create", err)
 			continue
 		}
 
@@ -115,7 +145,7 @@ func (a *Applier) Apply(ctx context.Context, plan syncplan.Plan, deleteRemoved b
 
 		removed, err := a.remove(file)
 		if err != nil {
-			result.Problems = append(result.Problems, fmt.Sprintf("deleting %s: %v", file, err))
+			result.fail(file, "delete", err)
 			continue
 		}
 
@@ -155,7 +185,7 @@ func (a *Applier) download(ctx context.Context, files []syncplan.Download, resul
 				}
 
 				mutex.Lock()
-				result.Problems = append(result.Problems, fmt.Sprintf("downloading %s: %v", file.Path, err))
+				result.fail(file.Path, "download", err)
 				mutex.Unlock()
 
 				return nil
@@ -193,9 +223,15 @@ func (a *Applier) downloadOne(ctx context.Context, file syncplan.Download) error
 		return err
 	}
 
-	var lastErr error
+	var (
+		lastErr   error
+		reasked   bool
+		attempted int
+	)
 
 	for attempt := 1; attempt <= downloadAttempts; attempt++ {
+		attempted = attempt
+
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -218,9 +254,27 @@ func (a *Applier) downloadOne(ctx context.Context, file syncplan.Download) error
 		}
 
 		lastErr = err
+
+		// A mismatch may not be a mangled transfer at all: the file can have changed on the server
+		// after it was listed, and then every attempt compares fresh bytes against an expectation
+		// that was already out of date. Ask once what the hash is now, and if the answer moved,
+		// carry on against the new one — otherwise the retries are certain to fail the same way.
+		var mismatch *MismatchError
+		if errors.As(err, &mismatch) && !reasked {
+			reasked = true
+
+			if fresh, ok := a.currentHash(ctx, file); ok && !strings.EqualFold(fresh, file.Hash) {
+				file.Hash = fresh
+				lastErr = nil
+
+				// Not counted as an attempt: nothing was wrong with the transfer, only with what it
+				// was being held to.
+				attempt--
+			}
+		}
 	}
 
-	return fmt.Errorf("downloading %s after %d attempts: %w", file.Path, downloadAttempts, lastErr)
+	return fmt.Errorf("downloading %s after %d attempts: %w", file.Path, attempted, lastErr)
 }
 
 // downloadAttempt is one try, from an empty scratch file beside the destination.
@@ -268,6 +322,33 @@ func (a *Applier) downloadAttempt(ctx context.Context, file syncplan.Download, d
 	return nil
 }
 
+// currentHash re-asks the server what this file hashes to now.
+//
+// Scoped to the one sync path it was listed under rather than the whole server, so the extra request
+// costs one path's listing and only on a mismatch.
+func (a *Applier) currentHash(ctx context.Context, file syncplan.Download) (string, bool) {
+	if a.Client == nil || file.SyncPath == "" {
+		return "", false
+	}
+
+	hashes, err := a.Client.Hashes(ctx, []string{file.SyncPath})
+	if err != nil {
+		return "", false
+	}
+
+	files, listed := hashes[file.SyncPath]
+	if !listed {
+		return "", false
+	}
+
+	current, held := files[file.Path]
+	if !held || current.Hash == "" {
+		return "", false
+	}
+
+	return current.Hash, true
+}
+
 // verifyDownload compares what arrived with what was advertised.
 //
 // An empty advertised hash is not a failure: the contract defines it as "the server could not read
@@ -283,9 +364,24 @@ func verifyDownload(file syncplan.Download, digest hash.Hash) error {
 		return nil
 	}
 
-	return fmt.Errorf(
+	return &MismatchError{Path: file.Path, Expected: file.Hash, Actual: actual}
+}
+
+// MismatchError is a download that did not come to what it was offered as.
+//
+// Typed because the two causes want different handling: a mangled transfer is worth retrying as-is,
+// while a file the server changed after it listed it is worth asking about again. They are told
+// apart by whether the server still advertises the same hash.
+type MismatchError struct {
+	Path     string
+	Expected string
+	Actual   string
+}
+
+func (e *MismatchError) Error() string {
+	return fmt.Sprintf(
 		"%s does not match what the server advertised (expected %s, got %s); discarded rather than installed",
-		file.Path, file.Hash, actual)
+		e.Path, e.Expected, e.Actual)
 }
 
 // remove carries out one removal, and reports whether it went ahead.

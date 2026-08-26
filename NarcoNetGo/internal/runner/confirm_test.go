@@ -124,3 +124,29 @@ func TestOnlyAnOldClientIsGated(t *testing.T) {
 		}
 	}
 }
+
+// factRecorder collects what a run states rather than printing it.
+type factRecorder struct {
+	Reporter
+	facts [][2]string
+}
+
+func (r *factRecorder) Fact(label, value string) {
+	r.facts = append(r.facts, [2]string{label, value})
+}
+
+func TestAFactIsStatedRatherThanNarrated(t *testing.T) {
+	// The window puts these in a panel of their own. They reach it as a label and a value, so it does
+	// not have to pick them back out of prose it was handed.
+	recorder := &factRecorder{}
+	recorder.Fact("install", `C:\spt410`)
+	recorder.Fact("server", "Figaro (figaro.home.arpa:6969)")
+
+	if len(recorder.facts) != 2 {
+		t.Fatalf("recorded %d facts", len(recorder.facts))
+	}
+
+	if recorder.facts[0] != [2]string{"install", `C:\spt410`} {
+		t.Errorf("got %v", recorder.facts[0])
+	}
+}

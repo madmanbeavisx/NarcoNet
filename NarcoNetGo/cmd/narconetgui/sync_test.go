@@ -27,11 +27,11 @@ func TestThePlanIsSplitTheWayTheInGameClientSplitsIt(t *testing.T) {
 
 	optional, required := partition(plan, true)
 
-	if len(optional) != 1 || optional[0] != "Optional.dll" {
+	if len(optional) != 1 || optional[0].Path != "Optional.dll" {
 		t.Errorf("optional = %v", optional)
 	}
 
-	if len(required) != 1 || required[0] != "Pinned.json" {
+	if len(required) != 1 || required[0].Path != "Pinned.json" {
 		t.Errorf("required = %v", required)
 	}
 }
@@ -149,4 +149,30 @@ func TestOnlyOneRunAtATime(t *testing.T) {
 	}
 
 	service.releaseRun()
+}
+
+func TestEachChangeSaysWhatWillHappenToIt(t *testing.T) {
+	// A list of bare paths reads as one undifferentiated pile. What a reader wants first is whether
+	// a line is arriving, changing or going away.
+	path := planPath("BepInEx/plugins", false, []string{"New.dll"}, []string{"Gone.dll"})
+	path.Updated = []string{"Changed.dll"}
+	path.CreatedDirectories = []string{"BepInEx/plugins/EmptyFolder"}
+
+	optional, _ := partition(syncplan.Plan{Paths: []syncplan.PathPlan{path}}, true)
+
+	kinds := map[string]string{}
+	for _, change := range optional {
+		kinds[change.Path] = change.Kind
+	}
+
+	for path, want := range map[string]string{
+		"New.dll":                     "add",
+		"Changed.dll":                 "update",
+		"Gone.dll":                    "delete",
+		"BepInEx/plugins/EmptyFolder": "add",
+	} {
+		if kinds[path] != want {
+			t.Errorf("%s = %q, want %q", path, kinds[path], want)
+		}
+	}
 }

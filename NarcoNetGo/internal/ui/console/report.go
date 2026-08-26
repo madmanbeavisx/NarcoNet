@@ -50,6 +50,11 @@ func (r *Reporter) Detailf(format string, arguments ...any) {
 	r.Detail(fmt.Sprintf(format, arguments...))
 }
 
+// Fact prints "label: value", which is what these lines have always been here.
+func (r *Reporter) Fact(label, value string) {
+	r.Detail(label + ": " + value)
+}
+
 // Warn says something worth reading even when quiet.
 func (r *Reporter) Warn(message string) {
 	fmt.Fprintln(os.Stderr, "  warning:", message)

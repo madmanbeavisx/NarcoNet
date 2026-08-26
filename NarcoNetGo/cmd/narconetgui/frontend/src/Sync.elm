@@ -1,11 +1,16 @@
 module Sync exposing
-    ( Event(..)
+    ( Change
+    , Event(..)
+    , Fact
+    , Failure
+    , Kind(..)
     , Line
     , Plan
     , Progress
     , Result
     , State(..)
     , canSkip
+    , mark
     , decodeEvent
     , keepDeletedOffered
     , summary
@@ -21,17 +26,28 @@ client's question rather than a new one.
 -}
 
 import Json.Decode as D
-import Json.Decode.Pipeline exposing (optional)
+import Json.Decode.Pipeline exposing (optional, required)
 
 
 {-| One thing a run had to say.
 -}
 type Event
     = Said Line
+    | Stated Fact
     | Planned Plan
     | Asking
     | Progressed Progress
     | Finished Result
+
+
+{-| A standing truth about the run: which install, which server, which settings
+file. Not something that happened, so it belongs in a panel of its own rather
+than in the commentary, where it scrolls away under the file list.
+-}
+type alias Fact =
+    { label : String
+    , value : String
+    }
 
 
 type alias Line =
@@ -50,10 +66,45 @@ question is answered. Optional ones are what SKIP UPDATE declines.
 type alias Plan =
     { downloads : Int
     , deletions : Int
-    , optional : List String
-    , required : List String
+    , optional : List Change
+    , required : List Change
     , hasRemovals : Bool
     }
+
+
+{-| One file, and what is about to happen to it.
+
+The kind travels with the path because a column of bare paths reads as one
+undifferentiated pile — what someone wants to know first is whether a line is
+arriving, changing or going away.
+
+-}
+type alias Change =
+    { path : String
+    , kind : Kind
+    }
+
+
+type Kind
+    = Added
+    | Updated
+    | Removed
+
+
+{-| The one character in front of a path. Borrowed from every diff anyone has
+already read.
+-}
+mark : Kind -> String
+mark kind =
+    case kind of
+        Added ->
+            "+"
+
+        Updated ->
+            "M"
+
+        Removed ->
+            "-"
 
 
 type alias Progress =
@@ -70,6 +121,16 @@ type alias Result =
     , dirsMade : Int
     , kept : List String
     , problems : List String
+    , failed : List Failure
+    }
+
+
+{-| One file a run could not do what it intended to.
+-}
+type alias Failure =
+    { path : String
+    , action : String
+    , reason : String
     }
 
 
@@ -81,6 +142,9 @@ type State
     | Confirming Plan
     | Applying Progress
     | Done Result
+      -- A comparison ran and found nothing to do. The only claim of being in step that is worth
+      -- anything, because it is the one a comparison actually made.
+    | InStep
     | Stopped String
 
 
@@ -133,6 +197,9 @@ byKind kind =
         "plan" ->
             D.map Planned decodePlan
 
+        "fact" ->
+            D.map Stated decodeFact
+
         "confirm" ->
             D.succeed Asking
 
@@ -159,9 +226,43 @@ decodePlan =
     D.succeed Plan
         |> optional "downloads" D.int 0
         |> optional "deletions" D.int 0
-        |> optional "optional" (D.list D.string) []
-        |> optional "required" (D.list D.string) []
+        |> optional "optional" (D.list decodeChange) []
+        |> optional "required" (D.list decodeChange) []
         |> optional "hasRemovals" D.bool False
+
+
+decodeFact : D.Decoder Fact
+decodeFact =
+    D.succeed Fact
+        |> optional "label" D.string ""
+        |> optional "value" D.string ""
+
+
+decodeChange : D.Decoder Change
+decodeChange =
+    D.succeed Change
+        |> required "path" D.string
+        |> optional "kind" decodeKind Updated
+
+
+{-| An unknown kind reads as a change rather than as a decode failure: a newer
+runner naming one should cost a neutral mark, not an empty list.
+-}
+decodeKind : D.Decoder Kind
+decodeKind =
+    D.string
+        |> D.map
+            (\raw ->
+                case raw of
+                    "add" ->
+                        Added
+
+                    "delete" ->
+                        Removed
+
+                    _ ->
+                        Updated
+            )
 
 
 decodeProgress : D.Decoder Progress
@@ -182,3 +283,12 @@ decodeResult =
         |> optional "dirsMade" D.int 0
         |> optional "kept" (D.list D.string) []
         |> optional "problems" (D.list D.string) []
+        |> optional "failed" (D.list decodeFailure) []
+
+
+decodeFailure : D.Decoder Failure
+decodeFailure =
+    D.succeed Failure
+        |> required "path" D.string
+        |> optional "action" D.string ""
+        |> optional "reason" D.string ""

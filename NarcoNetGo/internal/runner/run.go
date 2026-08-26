@@ -35,7 +35,7 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	install := gameroot.Install{Root: options.GameDir}
 
 	out.Headingf("NarcoNetSync %s", Version)
-	out.Detailf("install: %s", install.Root)
+	out.Fact("install", install.Root)
 
 	if install.GameExecutableIsLocked() && !options.Force {
 		return fmt.Errorf(
@@ -50,9 +50,9 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	}
 
 	if settings.Source != "" {
-		out.Detailf("settings: %s", settings.Source)
+		out.Fact("settings", settings.Source)
 	} else {
-		out.Detail("settings: none yet, using the server's defaults")
+		out.Fact("settings", "none yet, using the server's defaults")
 	}
 
 	deleteRemoved := settings.DeleteRemovedFiles
@@ -76,7 +76,7 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	profile := strings.TrimSpace(options.Profile)
 	if profile == "" && install.IsHeadless() {
 		profile = gameroot.HeadlessProfile
-		out.Detailf("profile: %s (inferred, this install has the Fika headless plugin)", profile)
+		out.Fact("profile", profile+" (inferred, this install has the Fika headless plugin)")
 	}
 
 	owner, err := resolveOwner(options, out)
@@ -621,13 +621,13 @@ func resolveServer(
 	ctx context.Context, install gameroot.Install, options Options, out Reporter, ask Chooser,
 ) (string, error) {
 	if options.Server != "" {
-		out.Detailf("server: %s", options.Server)
+		out.Fact("server", options.Server)
 		return options.Server, nil
 	}
 
 	if !install.Exists(gameroot.LauncherConfig) {
 		if headless := gameroot.HeadlessServer(); headless != "" {
-			out.Detailf("server: %s (from SERVER_URL and SERVER_PORT)", headless)
+			out.Fact("server", headless+" (from SERVER_URL and SERVER_PORT)")
 			return headless, nil
 		}
 	}
@@ -643,7 +643,7 @@ func resolveServer(
 		return "", err
 	}
 
-	out.Detailf("server: %s", server)
+	out.Fact("server", server.String())
 
 	return server.URL(), nil
 }

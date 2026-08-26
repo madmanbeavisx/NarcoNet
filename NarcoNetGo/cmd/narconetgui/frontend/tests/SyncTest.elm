@@ -19,10 +19,15 @@ plan : List String -> List String -> Bool -> Sync.Plan
 plan optional required hasRemovals =
     { downloads = List.length optional + List.length required
     , deletions = 0
-    , optional = optional
-    , required = required
+    , optional = List.map added optional
+    , required = List.map added required
     , hasRemovals = hasRemovals
     }
+
+
+added : String -> Sync.Change
+added path =
+    { path = path, kind = Sync.Added }
 
 
 decode : String -> Result String Sync.Event
@@ -60,20 +65,81 @@ suite =
                     Sync.summary { downloads = 12, deletions = 3, optional = [], required = [], hasRemovals = True }
                         |> Expect.equal "12 to download · 3 to delete"
             ]
+        , describe "standing facts"
+            [ test "arrive as a label and a value, not as a line of prose" <|
+                -- The window puts them in a panel of their own, so it must not have to pick them
+                -- back out of a sentence it was handed.
+                \_ ->
+                    decode """{ "kind": "fact", "label": "install", "value": "C:\\\\spt410" }"""
+                        |> Expect.equal (Ok (Sync.Stated { label = "install", value = "C:\\spt410" }))
+            , test "a fact is not a log line" <|
+                \_ ->
+                    decode """{ "kind": "fact", "label": "server", "value": "Figaro" }"""
+                        |> Result.map
+                            (\event ->
+                                case event of
+                                    Sync.Said _ ->
+                                        "log"
+
+                                    Sync.Stated _ ->
+                                        "fact"
+
+                                    _ ->
+                                        "other"
+                            )
+                        |> Expect.equal (Ok "fact")
+            ]
+        , describe "what each change is marked with"
+            [ test "borrowed from every diff anyone has already read" <|
+                \_ ->
+                    List.map Sync.mark [ Sync.Added, Sync.Updated, Sync.Removed ]
+                        |> Expect.equal [ "+", "M", "-" ]
+            , test "a kind this build has never heard of is a change, not a decode failure" <|
+                -- A newer runner naming one should cost a neutral mark, not an empty list.
+                \_ ->
+                    decode """
+                    { "kind": "plan", "optional": [ { "path": "x", "kind": "somethingNew" } ] }
+                    """
+                        |> Result.map
+                            (\event ->
+                                case event of
+                                    Sync.Planned decoded ->
+                                        List.map .kind decoded.optional
+
+                                    _ ->
+                                        []
+                            )
+                        |> Expect.equal (Ok [ Sync.Updated ])
+            , test "a change with no kind at all still lists its path" <|
+                \_ ->
+                    decode """{ "kind": "plan", "optional": [ { "path": "x" } ] }"""
+                        |> Result.map
+                            (\event ->
+                                case event of
+                                    Sync.Planned decoded ->
+                                        List.map .path decoded.optional
+
+                                    _ ->
+                                        []
+                            )
+                        |> Expect.equal (Ok [ "x" ])
+            ]
         , describe "decoding what a run says"
             [ test "a plan arrives split" <|
                 \_ ->
                     decode """
                     { "kind": "plan", "downloads": 2, "deletions": 1
-                    , "optional": ["Optional.dll"], "required": ["Pinned.json"], "hasRemovals": true }
+                    , "optional": [ { "path": "Optional.dll", "kind": "add" } ]
+                    , "required": [ { "path": "Pinned.json", "kind": "delete" } ]
+                    , "hasRemovals": true }
                     """
                         |> Expect.equal
                             (Ok
                                 (Sync.Planned
                                     { downloads = 2
                                     , deletions = 1
-                                    , optional = [ "Optional.dll" ]
-                                    , required = [ "Pinned.json" ]
+                                    , optional = [ { path = "Optional.dll", kind = Sync.Added } ]
+                                    , required = [ { path = "Pinned.json", kind = Sync.Removed } ]
                                     , hasRemovals = True
                                     }
                                 )
@@ -89,7 +155,34 @@ suite =
                 \_ ->
                     decode """{ "kind": "result", "downloads": 4, "deleted": 1 }"""
                         |> Expect.equal
-                            (Ok (Sync.Finished { downloaded = 4, deleted = 1, dirsMade = 0, kept = [], problems = [] }))
+                            (Ok
+                                (Sync.Finished
+                                    { downloaded = 4
+                                    , deleted = 1
+                                    , dirsMade = 0
+                                    , kept = []
+                                    , problems = []
+                                    , failed = []
+                                    }
+                                )
+                            )
+            , test "a result names the files it could not apply" <|
+                -- "0 downloaded" and a paragraph of prose is not enough to act on.
+                \_ ->
+                    decode """
+                    { "kind": "result", "downloads": 0
+                    , "failed": [ { "path": "a/b.dll", "action": "download", "reason": "hash mismatch" } ] }
+                    """
+                        |> Result.map
+                            (\event ->
+                                case event of
+                                    Sync.Finished result ->
+                                        List.map (\f -> ( f.path, f.action )) result.failed
+
+                                    _ ->
+                                        []
+                            )
+                        |> Expect.equal (Ok [ ( "a/b.dll", "download" ) ])
             , test "anything else is a line of commentary rather than a failure" <|
                 -- A newer runner saying something this build has not heard of should read as a log
                 -- line, not stop the sync screen dead.
