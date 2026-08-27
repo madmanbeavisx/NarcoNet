@@ -35,6 +35,7 @@ public class ProfilesSectionAppendTests : IDisposable
 
     private async Task<NarcoNetConfig> LoadAsync(string content)
     {
+        TestMigrations.AlreadyApplied(_dir);
         await File.WriteAllTextAsync(ConfigPath, content);
         return await _configService.LoadConfigAsync(_dir);
     }

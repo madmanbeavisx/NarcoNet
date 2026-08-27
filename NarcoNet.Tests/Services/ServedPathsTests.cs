@@ -14,8 +14,12 @@ public class ServedPathsTests
 {
     private static readonly DateTime Now = new(2026, 8, 23, 12, 0, 0, DateTimeKind.Utc);
 
+    /// <summary>A path this server has had files behind, which is what makes it retirable.</summary>
     private static ServedPath Served(string path, TimeSpan ago = default) =>
-        new(path, path, Now - ago);
+        new(path, path, Now - ago, Now - ago);
+
+    /// <summary>Configured and recorded, but never with anything behind it.</summary>
+    private static ServedPath NeverServed(string path) => new(path, path, Now);
 
     private static (List<SyncPath> Tombstones, List<ServedPath> Record) Resolve(
         List<ServedPath> previous, List<SyncPath> configured, params string[] onDisk)
@@ -46,6 +50,21 @@ public class ServedPathsTests
 
         Assert.True(tombstones[0].Retired);
         Assert.False(tombstones[0].IsChoice);
+    }
+
+    /// <summary>
+    ///     An opt-in entry for a mod this server does not have, since deleted from the config. No
+    ///     client was ever sent anything under it, so retiring it is an instruction about nothing —
+    ///     and one every client would be given for the whole retention window.
+    /// </summary>
+    [Fact]
+    public void APathThatNeverHadFiles_IsNotRetired()
+    {
+        (List<SyncPath> tombstones, List<ServedPath> record) =
+            Resolve([NeverServed("EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll")], []);
+
+        Assert.Empty(tombstones);
+        Assert.Empty(record);
     }
 
     [Fact]

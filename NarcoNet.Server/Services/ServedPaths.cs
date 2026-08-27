@@ -94,6 +94,14 @@ public static class ServedPaths
                 continue;
             }
 
+            // Configured once but never with files behind it — an opt-in entry for a mod this server
+            // does not have, since deleted. No client was ever sent anything, so "uninstall it" is an
+            // instruction about nothing, and it would be given to every client for the whole window.
+            if (entry.LastPresentUtc is null)
+            {
+                continue;
+            }
+
             tombstones.Add(new SyncPath(
                 Path: path,
                 Name: entry.Name,

@@ -49,6 +49,7 @@ public class CreatedFileAccessTests : IDisposable
         if (!Unix) return;   // xUnit 2 has no conditional skip; this suite runs on Linux anyway
 
         // A config with no profiles section gets one appended, which produces a backup.
+        TestMigrations.AlreadyApplied(_dir);
         await File.WriteAllTextAsync(Path.Combine(_dir, "config.yaml"), """
                                                                         syncPaths:
                                                                           - BepInEx/plugins
