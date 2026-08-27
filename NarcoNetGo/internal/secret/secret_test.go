@@ -10,14 +10,15 @@ import (
 
 // The system store is replaced with an in-process one, so these test this package rather than
 // whichever keyring the machine running them happens to have.
+//
+// One store for the whole binary, and go-keyring's mock does not lock its map, so no test here runs
+// in parallel.
 func TestMain(m *testing.M) {
 	keyring.MockInit()
 	m.Run()
 }
 
 func TestAKeyComesBack(t *testing.T) {
-	t.Parallel()
-
 	store := secret.New()
 	store.Set("https://one:6969", "the-key")
 
@@ -28,8 +29,6 @@ func TestAKeyComesBack(t *testing.T) {
 }
 
 func TestServersDoNotShareAKey(t *testing.T) {
-	t.Parallel()
-
 	// An admin of two servers should not be made to retype one when they switch.
 	store := secret.New()
 	store.Set("https://one:6969", "first")
@@ -41,16 +40,12 @@ func TestServersDoNotShareAKey(t *testing.T) {
 }
 
 func TestAnUnknownServerHasNoKey(t *testing.T) {
-	t.Parallel()
-
 	if _, ok := secret.New().Get("https://never-seen:6969"); ok {
 		t.Fatal("reported a key for a server it has never been given one for")
 	}
 }
 
 func TestForgettingRemovesIt(t *testing.T) {
-	t.Parallel()
-
 	store := secret.New()
 	store.Set("https://three:6969", "the-key")
 	store.Forget("https://three:6969")
@@ -61,8 +56,6 @@ func TestForgettingRemovesIt(t *testing.T) {
 }
 
 func TestStoringIsReportedAsDurable(t *testing.T) {
-	t.Parallel()
-
 	store := secret.New()
 	store.Set("https://four:6969", "the-key")
 
@@ -74,8 +67,6 @@ func TestStoringIsReportedAsDurable(t *testing.T) {
 }
 
 func TestAKeyIsNeverPutOnDiskByThisPackage(t *testing.T) {
-	t.Parallel()
-
 	// The fallback is memory, for a Linux desktop with no Secret Service running. A file would be
 	// the very thing keeping the key out of a file was for.
 	store := secret.New()

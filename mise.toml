@@ -345,9 +345,12 @@ run = "bash GameReferences/push.sh"
 # zip; on Linux it is an AppImage addon, because a Wails app links the system GTK and WebKit and
 # there is no static binary to ship.
 
+# cgo because the generator typechecks the package, and on Linux wails' own platform code is behind
+# a cgo build tag. Without it the run reports "undefined: pointer" from inside wails and stops.
 [tasks."gui:bindings"]
 description = "Generate the JS bindings the Elm bridge imports"
 dir = "NarcoNetGo/cmd/narconetgui"
+env = { CGO_ENABLED = "1" }
 # -b bundles the runtime, which keeps npm out of an otherwise Elm-only frontend.
 run = "go run $WAILS3 generate bindings -b -d frontend/dist/bindings"
 
@@ -365,12 +368,6 @@ sources = ["styles/**/*.scss"]
 outputs = ["dist/app.css"]
 run = "sass styles/main.scss dist/app.css --style=expanded --no-source-map"
 
-# On Linux the window is the one thing here that cannot be a static binary: it links the system GTK
-# and WebKit through cgo. NarcoNetGo/mise.toml turns cgo off for everything else, so this turns it
-# back on — without it the build fails deep inside wails with "undefined: pointer", the cgo-generated
-# type that only exists when cgo is on.
-#
-# Windows needs none of it: there wails uses WebView2, which is not cgo.
 [tasks."gui:test"]
 description = "Run the Elm tests"
 dir = "NarcoNetGo/cmd/narconetgui/frontend"
@@ -391,6 +388,8 @@ VERSION="${VERSION:-$(sed -n 's/.*<VersionPrefix>\(.*\)<.*/\1/p' Directory.Build
 printf -- '-X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version=%s' "${VERSION:-0.0.0-dev}"
 '''
 
+# On Linux the window is the one thing here that cannot be a static binary: it links the system GTK
+# and WebKit through cgo. Windows needs none of it — there wails uses WebView2.
 [tasks."gui:build"]
 description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
