@@ -10,6 +10,10 @@ namespace NarcoNet.Utilities;
 ///     <c>Retired</c> is not a setting an admin writes. The server derives it for a path that used
 ///     to be served and is now gone, and advertises it with an empty listing so clients uninstall
 ///     their copies.
+///
+///     <c>Auto</c> records that the admin wrote <c>enabled: auto</c> and the server is deciding
+///     <c>Enabled</c> from what is on disk. Server-side only — clients are told the answer, never
+///     the question, so it has no place in <c>SyncPathDto</c>.
 /// </summary>
 public record SyncPath(
     string Path,
@@ -19,7 +23,8 @@ public record SyncPath(
     bool Silent = false,
     bool RestartRequired = true,
     bool Optional = false,
-    bool Retired = false)
+    bool Retired = false,
+    bool Auto = false)
 {
     public string Name { get; init; } = string.IsNullOrEmpty(Name) ? Path : Name;
 

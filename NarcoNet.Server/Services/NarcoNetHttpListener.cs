@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -50,6 +51,12 @@ public class NarcoNetHttpListener(
 
     /// <summary>Client versions already reported as out of date, so one stale client says it once.</summary>
     private readonly HashSet<string> _announcedOldClients = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether any path is still under 'enabled: auto', so the common config costs nothing.</summary>
+    private bool _hasAutoPaths;
+
+    /// <summary>Last state announced per 'auto' path, so a busy server speaks only when it changes.</summary>
+    private readonly ConcurrentDictionary<string, bool> _announcedAutoPaths = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     ///     What this client may be shown.
@@ -116,6 +123,8 @@ public class NarcoNetHttpListener(
         logger.LogDebug("HttpListener.Initialize() called with version {Version}", modVersion);
         _config = config;
         _modVersion = modVersion;
+        _hasAutoPaths = config.SyncPaths.Any(syncPath => syncPath.Auto)
+                        || config.Profiles.Values.Any(profile => profile.SyncPathsToAdd.Any(syncPath => syncPath.Auto));
         _isInitialized = true;
         logger.LogDebug("HttpListener initialized successfully (_isInitialized={IsInit})", _isInitialized);
     }
@@ -154,6 +163,8 @@ public class NarcoNetHttpListener(
         ResolvedProfile profile = ProfileResolver.Resolve(
             requested, _config!.SyncPaths, _config.Exclusions, _config.Profiles, paths.ToDisk);
 
+        profile = ResolveAutoPaths(profile);
+
         // Narrowed here rather than per endpoint, because this is the one place that both sees the
         // request and decides what the client may have — and every endpoint reads SyncPaths off the
         // resolved profile, fetch included. Narrowing only the advertised list would leave an old
@@ -173,6 +184,60 @@ public class NarcoNetHttpListener(
 
         AnnounceProfile(profile);
         return profile;
+    }
+
+    /// <summary>
+    ///     Answer 'enabled: auto' from what is on disk right now, rather than from what was there
+    ///     when the server started.
+    ///
+    ///     An admin who installs the mod — or uploads it through NarcoNet, which lands files in
+    ///     exactly these places — would otherwise have to restart the server before the path came
+    ///     alive. The hash cache expires on its own, so the files follow within its window.
+    ///
+    ///     Only paths the config left as <c>Auto</c> reach here. One this server has served before is
+    ///     a plain enabled path by then, and stays on whatever disk says.
+    /// </summary>
+    private ResolvedProfile ResolveAutoPaths(ResolvedProfile profile)
+    {
+        if (!_hasAutoPaths)
+        {
+            return profile;
+        }
+
+        var resolved = new List<SyncPath>(profile.SyncPaths.Count);
+
+        foreach (SyncPath syncPath in profile.SyncPaths)
+        {
+            if (!syncPath.Auto)
+            {
+                resolved.Add(syncPath);
+                continue;
+            }
+
+            string fullPath = paths.ResolveFullPath(syncPath.Path);
+            bool present = File.Exists(fullPath) || Directory.Exists(fullPath);
+
+            AnnounceAutoPath(syncPath.Path, present);
+            resolved.Add(syncPath with { Enabled = present });
+        }
+
+        return profile with { SyncPaths = resolved };
+    }
+
+    private void AnnounceAutoPath(string path, bool present)
+    {
+        if (_announcedAutoPaths.TryGetValue(path, out bool announced) && announced == present)
+        {
+            return;
+        }
+
+        _announcedAutoPaths[path] = present;
+
+        logger.LogInformation(
+            present
+                ? "NarcoNet: '{Path}' is now on disk, so its 'enabled: auto' path is being served."
+                : "NarcoNet: '{Path}' is not on disk, so its 'enabled: auto' path is not being served.",
+            path);
     }
 
     private void AnnounceProfile(ResolvedProfile profile)

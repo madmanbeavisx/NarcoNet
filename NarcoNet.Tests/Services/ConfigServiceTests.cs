@@ -88,15 +88,16 @@ public class ConfigServiceTests
     [Theory]
     [InlineData("EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll")]
     [InlineData("EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll")]
-    public void DefaultYamlConfig_Ships_DynamicMaps_Managed_Targets_Disabled(string expectedPath)
+    public void DefaultYamlConfig_Ships_DynamicMaps_Managed_Targets_Auto(string expectedPath)
     {
         (List<SyncPath> syncPaths, _, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         SyncPath entry = Assert.Single(syncPaths, sp => sp.Path == expectedPath);
 
-        // Must ship disabled: the file only exists on servers whose admin put it there, and an
-        // enabled path with no server-side file makes clients delete their own copy.
+        // The file only exists on servers whose admin put it there, so the server answers this from
+        // disk rather than the admin having to remember. Before that answer it is off.
+        Assert.True(entry.Auto);
         Assert.False(entry.Enabled);
 
         // The game loads these assemblies, so they can only be swapped in across a restart.

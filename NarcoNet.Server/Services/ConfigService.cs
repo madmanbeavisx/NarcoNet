@@ -38,6 +38,9 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>Glob metacharacters, which are valid in exclusions but never in a sync path.</summary>
     private static readonly char[] GlobCharacters = ['*', '?', '[', ']', '{', '}'];
 
+    /// <summary>The third value 'enabled' accepts, alongside true and false.</summary>
+    internal const string AutoKeyword = "auto";
+
     /// <summary>
     ///     Names of the template files embedded from Config/ at build time. Each must match the
     ///     LogicalName its EmbeddedResource carries in NarcoNet.Server.csproj.
@@ -115,6 +118,22 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         // Migrate old-format paths (with ../ prefix) to gameroot-relative paths
         MigrateOldFormatPaths(ref rawSyncPaths, ref exclusions);
 
+        // Read once, used twice: 'auto' asks it whether a path has ever had files, and the
+        // tombstones ask it what has been retired. Reading it after the tombstones rewrote it would
+        // find every configured path stamped afresh and answer "served" for all of them.
+        List<ServedPath> served = ReadServedPaths(modPath);
+
+        // Before validation, so the missing-path warnings below see what each 'auto' path settled on.
+        rawSyncPaths = ResolveAutoPaths(rawSyncPaths, served);
+
+        // A profile's own 'syncPaths.add' entries settle the same way, against the same record.
+        foreach (ProfileOverride profile in profiles.Values)
+        {
+            List<SyncPath> resolved = ResolveAutoPaths(profile.SyncPathsToAdd, served);
+            profile.SyncPathsToAdd.Clear();
+            profile.SyncPathsToAdd.AddRange(resolved);
+        }
+
         ValidateConfig(rawSyncPaths, exclusions, profiles, configPath);
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
@@ -132,7 +151,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         // A path the admin has deleted, advertised once more as empty so clients uninstall it.
         // Joins the ordinary list and the sort: a retired path must still out-rank the catch-all
         // that encloses it, or the catch-all claims its slot and nothing is ever retired.
-        List<SyncPath> tombstones = ResolveTombstones(modPath, rawSyncPaths);
+        List<SyncPath> tombstones = ResolveTombstones(modPath, rawSyncPaths, served);
 
         // Sorted longest-first, so a more specific path claims its files before the catch-all above it.
         var syncPaths = rawSyncPaths.Concat(tombstones).OrderByDescending(sp => sp.Path.Length).ToList();
@@ -157,18 +176,12 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     ///     this to the behaviour NarcoNet had before retirement existed, which is a mod that lingers
     ///     on clients — annoying, and nothing worse.
     /// </summary>
-    private List<SyncPath> ResolveTombstones(string modPath, List<SyncPath> configured)
+    private List<SyncPath> ResolveTombstones(string modPath, List<SyncPath> configured, List<ServedPath> previous)
     {
-        string recordPath = Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName, ServedPaths.FileName);
+        string recordPath = RecordPath(modPath);
 
         try
         {
-            List<ServedPath> previous = [];
-            if (File.Exists(recordPath))
-            {
-                previous = JsonSerializer.Deserialize<List<ServedPath>>(File.ReadAllText(recordPath)) ?? [];
-            }
-
             (List<SyncPath> tombstones, List<ServedPath> record) = ServedPaths.Resolve(
                 previous,
                 configured,
@@ -198,6 +211,73 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                 ServedPaths.FileName, e.Message);
             return [];
         }
+    }
+
+    private static string RecordPath(string modPath) =>
+        Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName, ServedPaths.FileName);
+
+    /// <summary>
+    ///     Read the served-paths record. An unreadable one reads as empty, which costs a retirement
+    ///     and turns every 'auto' path back into a plain question about what is on disk now.
+    /// </summary>
+    private List<ServedPath> ReadServedPaths(string modPath)
+    {
+        string recordPath = RecordPath(modPath);
+
+        try
+        {
+            return File.Exists(recordPath)
+                ? JsonSerializer.Deserialize<List<ServedPath>>(File.ReadAllText(recordPath)) ?? []
+                : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            logger.LogWarning("NarcoNet: could not read {File} ({Reason}).", ServedPaths.FileName, e.Message);
+            return [];
+        }
+    }
+
+    /// <summary>
+    ///     Settle every 'enabled: auto' path against what is on disk.
+    ///
+    ///     On where the path has files behind it. Off where it has none and this server has never
+    ///     served it — the admin does not have that mod, so NarcoNet has nothing to say about it, and
+    ///     a client that installed it itself is left alone.
+    ///
+    ///     A path this server HAS served stays on even with its files gone. That is a server which
+    ///     has lost sight of its own files — a moved install, a wrong NARCONET_SERVER_DIR — and
+    ///     switching it off there would uninstall the mod from every client. Left on, the empty
+    ///     listing meets the client's full-wipe guard instead, which refuses it and says so.
+    ///     Retiring a mod on purpose is done by deleting its entry, which is what tombstones are for.
+    /// </summary>
+    private List<SyncPath> ResolveAutoPaths(List<SyncPath> configured, List<ServedPath> served)
+    {
+        var resolved = new List<SyncPath>(configured.Count);
+
+        foreach (SyncPath syncPath in configured)
+        {
+            if (!syncPath.Auto)
+            {
+                resolved.Add(syncPath);
+                continue;
+            }
+
+            bool present = PathExists(paths.ResolveFullPath(syncPath.Path));
+            bool servedBefore = ServedPaths.HasServed(served, syncPath.Path);
+
+            logger.LogInformation(
+                "NarcoNet: '{Path}' is 'enabled: auto' and resolved to {State} ({Reason}).",
+                syncPath.Path,
+                present || servedBefore ? "on" : "off",
+                present ? "the files are here" : servedBefore ? "the files are gone but this server has served them" : "this server has never had them");
+
+            // Once a server has served a path, disk stops being the question — see the summary.
+            resolved.Add(servedBefore
+                ? syncPath with { Enabled = true, Auto = false }
+                : syncPath with { Enabled = present });
+        }
+
+        return resolved;
     }
 
     private static bool PathExists(string fullPath) => File.Exists(fullPath) || Directory.Exists(fullPath);
@@ -586,16 +666,9 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                         ? p.ToString()
                         : throw new InvalidOperationException("Missing 'path' in syncPath object");
 
-                    var enabledValue = true;
-                    if (dict.TryGetValue("enabled", out object? e))
-                    {
-                        enabledValue = e switch
-                        {
-                            bool b => b,
-                            string s2 => bool.Parse(s2),
-                            _ => true
-                        };
-                    }
+                    (bool enabledValue, bool autoValue) = dict.TryGetValue("enabled", out object? e)
+                        ? ReadEnabled(e, path!)
+                        : (true, false);
 
                     var enforcedValue = false;
                     if (dict.TryGetValue("enforced", out object? enf))
@@ -648,12 +721,45 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                         Enforced: enforcedValue,
                         Silent: silentValue,
                         RestartRequired: restartValue,
-                        Optional: optionalValue
+                        Optional: optionalValue,
+                        Auto: autoValue
                     ), ReadScopedExclusions(dict, path!));
                 }
             default:
                 throw new InvalidOperationException(
                     $"NarcoNet: unsupported syncPath entry '{item}'. Use a path string or an object with a 'path' key.");
+        }
+    }
+
+    /// <summary>Unwrap a JSON scalar to the bool or string <see cref="ReadEnabled" /> expects.</summary>
+    private static object? JsonScalar(JsonNode node) => node.GetValueKind() switch
+    {
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.String => node.GetValue<string>(),
+        _ => node.ToJsonString(),
+    };
+
+    /// <summary>
+    /// Read the 'enabled' key, which is true, false, or 'auto'.
+    ///
+    /// 'auto' leaves the answer to the server: on where the path has files behind it, off where it
+    /// has none. Written as a string, so it reaches here as one in YAML and in JSON alike.
+    /// </summary>
+    /// <returns>The value to start from, and whether the server decides it.</returns>
+    private static (bool Enabled, bool Auto) ReadEnabled(object? raw, string path)
+    {
+        switch (raw)
+        {
+            case bool b:
+                return (b, false);
+            case string s when s.Trim().Equals(AutoKeyword, StringComparison.OrdinalIgnoreCase):
+                return (false, true);
+            case string s when bool.TryParse(s.Trim(), out bool parsed):
+                return (parsed, false);
+            default:
+                throw new InvalidOperationException(
+                    $"NarcoNet: sync path '{path}' has 'enabled: {raw}'. Write true, false, or '{AutoKeyword}'.");
         }
     }
 
@@ -756,14 +862,19 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                         {
                             // Object path
                             string path = obj["path"]?.GetValue<string>() ?? throw new InvalidOperationException("Missing 'path' in syncPath object");
+                            (bool enabled, bool auto) = obj["enabled"] is { } enabledNode
+                                ? ReadEnabled(JsonScalar(enabledNode), path)
+                                : (true, false);
+
                             rawSyncPaths.Add(new SyncPath(
                                 Path: path,
                                 Name: obj["name"]?.GetValue<string>() ?? path,
-                                Enabled: obj["enabled"]?.GetValue<bool>() ?? true,
+                                Enabled: enabled,
                                 Enforced: obj["enforced"]?.GetValue<bool>() ?? false,
                                 Silent: obj["silent"]?.GetValue<bool>() ?? false,
                                 RestartRequired: obj["restartRequired"]?.GetValue<bool>() ?? true,
-                                Optional: obj["optional"]?.GetValue<bool>() ?? false
+                                Optional: obj["optional"]?.GetValue<bool>() ?? false,
+                                Auto: auto
                             ));
 
                             foreach (JsonNode? exclusion in obj["exclusions"]?.AsArray() ?? [])

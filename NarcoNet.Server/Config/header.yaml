@@ -119,6 +119,10 @@ syncPaths:
     # still advertised, so a player can switch it on for themselves; set it
     # to true to sync it to everyone by default. To withhold a path from
     # players entirely, comment it out rather than disabling it.
+    #
+    # 'auto' is the third value: on when the path has files behind it on the
+    # server, off when it does not. For a mod you may or may not have — see
+    # the DynamicMaps entries at the bottom of this list.
     enabled: false
     optional: false          # If true, on by default but the player may untick it
     enforced: false          # If true, client cannot opt out via local exclusions
@@ -152,25 +156,27 @@ syncPaths:
   # Managed folder. A folder sync path whose server-side copy is
   # missing tells clients "the server has nothing here", and with
   # deleteRemovedFiles they will delete their own game assemblies.
+  # NarcoNet refuses to start rather than serve one.
   #
-  # BEFORE enabling any entry below, the file must exist ON THE
-  # SERVER at the same path relative to the game root. If your
+  # The entries below are 'enabled: auto', so there is nothing to
+  # switch on: put the files on the server at the same path relative
+  # to the game root and they start syncing. A server that does not
+  # have them advertises nothing and touches no client. If your
   # server does not sit inside a game install (e.g. Docker), create
   # EscapeFromTarkov_Data/Managed/ next to SPT_Runtime/ and put the
-  # files there. Enabling an entry whose server-side file is missing
-  # will DELETE that file on every client that has it.
+  # files there.
 
   # DynamicMaps — needs both of these alongside BepInEx/plugins/mpstark-dynamicmaps/
   - name: "(Optional) DynamicMaps — Unity.VectorGraphics"
     path: EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll
-    enabled: false           # Set to true once the file exists on the server
+    enabled: auto            # On once the file is on the server
     enforced: false
     silent: false
     restartRequired: true    # Loaded by the game — only applies after a restart
 
   - name: "(Optional) DynamicMaps — Unity.InternalAPIEngineBridge.003"
     path: EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll
-    enabled: false           # Set to true once the file exists on the server
+    enabled: auto            # On once the file is on the server
     enforced: false
     silent: false
     restartRequired: true    # Loaded by the game — only applies after a restart

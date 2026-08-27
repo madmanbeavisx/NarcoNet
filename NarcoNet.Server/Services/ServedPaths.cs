@@ -4,8 +4,14 @@ using NarcoNet.Utilities;
 
 namespace NarcoNet.Server.Services;
 
-/// <summary>One sync path this server has served, and when it was last configured.</summary>
-public sealed record ServedPath(string Path, string Name, DateTime LastSeenUtc);
+/// <summary>
+///     One sync path this server has served, and when it was last configured.
+///
+///     <paramref name="LastPresentUtc" /> is the last time the path resolved to something on disk,
+///     or null if it never has. Being configured is not the same as having files: an opt-in entry
+///     for a mod the admin does not have is recorded every start and has never served anything.
+/// </summary>
+public sealed record ServedPath(string Path, string Name, DateTime LastSeenUtc, DateTime? LastPresentUtc = null);
 
 /// <summary>
 ///     What the server offered last time it started, so a path that has since been retired can be
@@ -57,7 +63,13 @@ public static class ServedPaths
         // Everything currently configured is recorded afresh, so its clock restarts.
         foreach (SyncPath syncPath in configured)
         {
-            record.Add(new ServedPath(PathHelper.ToUnixPath(syncPath.Path), syncPath.Name, now));
+            string path = PathHelper.ToUnixPath(syncPath.Path);
+
+            record.Add(new ServedPath(
+                path,
+                syncPath.Name,
+                now,
+                existsOnDisk(path) ? now : LastPresent(previous, path)));
         }
 
         foreach (ServedPath entry in previous)
@@ -99,4 +111,17 @@ public static class ServedPaths
 
         return (tombstones, record);
     }
+
+    /// <summary>
+    ///     Has this server ever had files behind this path?
+    ///
+    ///     What tells "the admin never had this mod" apart from "the admin had it and the files are
+    ///     gone" — the two cases an <c>enabled: auto</c> path resolves in opposite directions.
+    /// </summary>
+    public static bool HasServed(IReadOnlyList<ServedPath> previous, string path) =>
+        LastPresent(previous, PathHelper.ToUnixPath(path)) is not null;
+
+    private static DateTime? LastPresent(IReadOnlyList<ServedPath> previous, string path) =>
+        previous.FirstOrDefault(entry =>
+            PathHelper.ToUnixPath(entry.Path).Equals(path, StringComparison.OrdinalIgnoreCase))?.LastPresentUtc;
 }
