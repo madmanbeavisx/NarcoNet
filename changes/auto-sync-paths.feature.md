@@ -1,1 +1,0 @@
-A sync path can be `enabled: auto`, which syncs it when the server has the files behind it and leaves it alone when it does not — the shipped DynamicMaps entries now use it, so nothing has to be switched on by hand.

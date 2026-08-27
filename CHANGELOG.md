@@ -2,6 +2,22 @@
 
 <!-- towncrier release notes start -->
 
+## [1.7.0] - 2026-08-27
+
+### Features
+
+- A sync path can be `enabled: auto`, which syncs it when the server has the files behind it and leaves it alone when it does not — the shipped DynamicMaps entries now use it, so nothing has to be switched on by hand.
+
+
+### Bug Fixes
+
+- A sync path deleted from the config is no longer advertised as retired when the server never had files behind it, which had every client running an uninstall pass over nothing for 30 days.
+
+
+### Improvements
+
+- A config written before the DynamicMaps sync paths existed gets them added once, so a server that already runs stops shipping the mod half-installed without its admin reading a changelog.
+
 ## [1.6.0] - 2026-08-27
 
 ### Features
