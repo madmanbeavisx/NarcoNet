@@ -182,6 +182,9 @@ package:
     # sptbuild release looks for the zips here, named after UPLOAD_PACKAGE_NAME.
     PACKAGE_OUT: bin/upload
   before_script:
+    # Both packaging tasks end in a zip, and the dotnet image ships without one.
+    - apt-get update
+    - apt-get install -y --no-install-recommends zip
     - !reference [.nuget, before_script]
     - !reference [.mise, before_script]
   script:
