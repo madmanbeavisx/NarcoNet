@@ -49,6 +49,9 @@ func main() {
 
 	narconet := &NarcoNetService{options: options, answers: make(chan runner.Decision, 1)}
 
+	state, restored := loadWindowState(windowStatePath())
+	memory := newWindowMemory(windowStatePath(), state, restored)
+
 	app := application.New(application.Options{
 		Name:        "NarcoNet",
 		Description: "Mods on this server, and a way to add to them",
@@ -58,20 +61,37 @@ func main() {
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
 		},
+
+		// Quitting is the last chance to write down where the window ended up.
+		OnShutdown: memory.flush,
 	})
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	geometry := application.WebviewWindowOptions{
 		Title:  "NarcoNet " + runner.Version,
-		Width:  1000,
-		Height: 720,
+		Width:  state.Width,
+		Height: state.Height,
 
 		// Below this the list has nothing left to drop and starts eating the mod names.
-		MinWidth:  640,
-		MinHeight: 420,
+		MinWidth:  minWidth,
+		MinHeight: minHeight,
 
 		// Dropping a handful of archives on the window is the whole point of the upload screen.
 		EnableFileDrop: true,
-	})
+	}
+
+	// Without a remembered position the window is centred, which is what the toolkit does anyway.
+	if restored {
+		geometry.InitialPosition = application.WindowXY
+		geometry.X, geometry.Y = state.X, state.Y
+	}
+
+	if state.Maximised {
+		geometry.StartState = application.WindowStateMaximised
+	}
+
+	window := app.Window.NewWithOptions(geometry)
+
+	memory.watch(app, window)
 
 	narconet.app = app
 
