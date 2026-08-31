@@ -392,3 +392,6 @@ GameReferences/tools/
 
 # mise tool cache, which CI keeps under the project so GitLab can cache it.
 .mise/
+
+# Mutation testing reports, written per run by `mise run mutate`.
+StrykerOutput/
