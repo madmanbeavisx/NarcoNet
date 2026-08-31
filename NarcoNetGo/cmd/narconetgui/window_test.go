@@ -157,3 +157,32 @@ func TestASavedWindowIsNeverSmallerThanTheMinimum(t *testing.T) {
 		t.Errorf("expected the window opened at %dx%d, got %dx%d", minWidth, minHeight, state.Width, state.Height)
 	}
 }
+
+// A window moved and then closed within the save delay is the ordinary case, not a corner: the
+// delay is a second and closing a window takes less. Nothing may be waiting on a timer by then, and
+// nothing may be asked of a window that is going away — so what closing writes is what the last
+// move already recorded.
+func TestClosingWritesWhatIsStillWaitingOnTheDelay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "window.json")
+	moved := windowState{X: 457, Y: 470, Width: 1082, Height: 851}
+
+	memory := newWindowMemory(path, defaultWindowState(), false)
+
+	// What a move and a resize leave behind: recorded, with only the writing outstanding.
+	memory.state = moved
+	memory.scheduleSave()
+
+	// Closing, in the order the hook does it.
+	memory.closing.Store(true)
+	memory.save()
+
+	read, restored := loadWindowState(path)
+
+	if !restored {
+		t.Fatal("closing wrote nothing, so the move was lost")
+	}
+
+	if read != moved {
+		t.Errorf("expected %+v, got %+v", moved, read)
+	}
+}

@@ -22,6 +22,10 @@ import (
 var assets embed.FS
 
 func main() {
+	// First, so that everything after it — including a failure to parse the options — is written
+	// somewhere readable on a build with no console.
+	startLogging()
+
 	// Both before anything loads the webview.
 	useBundledWebKit()
 	allowWebViewToStart()
@@ -49,8 +53,12 @@ func main() {
 
 	narconet := &NarcoNetService{options: options, answers: make(chan runner.Decision, 1)}
 
-	state, restored := loadWindowState(windowStatePath())
-	memory := newWindowMemory(windowStatePath(), state, restored)
+	statePath := windowStatePath()
+	state, restored := loadWindowState(statePath)
+	memory := newWindowMemory(statePath, state, restored)
+
+	log.Printf("narconet: window state %q, restored=%v, %dx%d at %d,%d maximised=%v",
+		statePath, restored, state.Width, state.Height, state.X, state.Y, state.Maximised)
 
 	app := application.New(application.Options{
 		Name:        "NarcoNet",

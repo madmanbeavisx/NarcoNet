@@ -216,6 +216,10 @@ type windowMemory struct {
 	// closing stops every question to a window whose surface is going away under it.
 	closing atomic.Bool
 
+	// seen counts the move and resize events that arrived, so a run that saved nothing can say
+	// whether the toolkit never reported anything or the writing is what failed.
+	seen atomic.Int64
+
 	mutex   sync.Mutex
 	state   windowState
 	pending *time.Timer
@@ -232,8 +236,16 @@ func (m *windowMemory) watch(app *application.App, window *application.WebviewWi
 
 	// A hook rather than a listener: listeners run in their own goroutine, and by the time one
 	// asking the window anything is scheduled the surface it would read is already freed.
+	//
+	// Written here rather than left to the delay or to shutdown. The delay is a second long, so a
+	// window moved and then closed inside it loses the move; and OnShutdown does not reliably run on
+	// Windows, which is what made this look like the geometry was remembered only sometimes.
+	//
+	// Nothing is asked of the window: every move and resize has already been recorded by the time
+	// its event returned, and only the writing was waiting.
 	window.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 		m.closing.Store(true)
+		m.save()
 	})
 
 	var once sync.Once
@@ -253,6 +265,7 @@ func (m *windowMemory) watch(app *application.App, window *application.WebviewWi
 
 	for _, change := range changes {
 		window.OnWindowEvent(change, func(*application.WindowEvent) {
+			m.seen.Add(1)
 			m.note()
 			m.scheduleSave()
 		})
@@ -369,6 +382,10 @@ func (m *windowMemory) save() {
 	m.mutex.Unlock()
 
 	if err := saveWindowState(m.path, state); err != nil {
-		log.Printf("narconet: saving the window geometry: %v", err)
+		log.Printf("narconet: saving the window geometry to %q: %v", m.path, err)
+		return
 	}
+
+	log.Printf("narconet: saved window geometry %dx%d at %d,%d maximised=%v after %d event(s) to %q",
+		state.Width, state.Height, state.X, state.Y, state.Maximised, m.seen.Load(), m.path)
 }
