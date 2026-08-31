@@ -10,6 +10,36 @@ import (
 // so it neither provides a dependency nor declares one that matters.
 const pluginRoot = "BepInEx/plugins/"
 
+// narcoNetPlugins is what this mod's own client half declares itself as, mirroring
+// NarcoNetConstants.PluginGuid the way internal/gameroot mirrors its directory name.
+var narcoNetPlugins = []string{
+	"com.madmanbeavis.narconet",
+	"com.madmanbeavis.narconet.client",
+}
+
+// alwaysPresent are the plugins a client has whatever this server serves.
+//
+// Both sit under a path excluded from sync — BepInEx/plugins/spt and
+// BepInEx/plugins/MadManBeavis-NarcoNet — so a check against what the server serves would find
+// neither and call every mod in the world broken. SPT's own modules come with the client's SPT
+// install, and NarcoNet's plugin is how the client is talking to this server at all.
+//
+// For SPT there is a second reason: whether this server is new enough is what Incompatible answers,
+// and a worse second answer beside a good one helps nobody.
+func alwaysPresent(guid string) bool {
+	if sptPlugin(guid) {
+		return true
+	}
+
+	for _, known := range narcoNetPlugins {
+		if strings.EqualFold(guid, known) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // Provided is a plugin an archive would install, by the GUID a dependent names it with.
 type Provided struct {
 	Path    string `json:"path"`
@@ -103,10 +133,7 @@ func (i *Inspection) declare(one assembly) {
 	}
 
 	for _, dependency := range dependencies {
-		// SPT's own modules are left out: whether this server is new enough for them is already
-		// answered in Incompatible, and clients carry them from their own install rather than from
-		// anything the server serves.
-		if sptPlugin(dependency.GUID) {
+		if alwaysPresent(dependency.GUID) {
 			continue
 		}
 

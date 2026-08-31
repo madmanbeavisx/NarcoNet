@@ -4,14 +4,18 @@ module Upload exposing
     , Plan
     , Preflight
     , Progress
+    , Provided
     , Report
+    , Required
     , State(..)
+    , Step(..)
     , decodePlan
     , decodePreflight
     , decodeProgress
     , decodeReport
     , next
     , queued
+    , unmet
     , warnings
     )
 
@@ -33,6 +37,8 @@ type State
       Waiting
       -- Read here before a byte is sent, so a large archive is not spent finding out.
     | Inspecting
+      -- Read, and waiting its turn on the wire.
+    | Checked
     | Sending
     | Staged Plan
     | Installing
@@ -66,6 +72,31 @@ type alias Job =
 
     -- How far the step it is on has got, when that step is one worth watching.
     , progress : Maybe Progress
+
+    -- What reading it here found. `read` is false until it has been read through, and nothing may
+    -- be concluded absent from an archive only partly seen.
+    , read : Bool
+    , provides : List Provided
+    , requires : List Required
+    }
+
+
+{-| A plugin something would install, by the GUID a dependent names it with.
+-}
+type alias Provided =
+    { guid : String
+    , version : String
+    , path : String
+    }
+
+
+{-| A plugin something needs loaded before it.
+-}
+type alias Required =
+    { guid : String
+    , minimum : String
+    , hard : Bool
+    , path : String
     }
 
 
@@ -118,25 +149,54 @@ type alias Report =
 
 queued : String -> Job
 queued path =
-    { path = path, name = basename path, state = Waiting, progress = Nothing }
+    { path = path
+    , name = basename path
+    , state = Waiting
+    , progress = Nothing
+    , read = False
+    , provides = []
+    , requires = []
+    }
 
 
-{-| The archive to start next, or nothing while one is already on its way.
+{-| What to do next with the queue.
+-}
+type Step
+    = Read String
+    | Send String
 
-One at a time is the server's rule: it refuses a second upload while one is in
-flight. A staged archive is not in flight — it is waiting on an answer — so the
-queue moves past it and several can sit staged at once.
+
+{-| The archive to get on with, or nothing while one is already occupied.
+
+Everything is read before anything is sent. Reading is local and sending is not,
+so the order costs nothing — and it means no archive can be answered before the
+rest of the drop has said what it holds, which is what makes a dependency one of
+them provides visible rather than reported missing.
+
+One at a time on the wire is the server's rule: it refuses a second upload while
+one is in flight. A staged archive is not in flight — it is waiting on an answer
+— so the queue moves past it and several can sit staged at once.
 
 -}
-next : List Job -> Maybe String
+next : List Job -> Maybe Step
 next jobs =
     if List.any (\job -> inFlight job.state) jobs then
         Nothing
 
     else
-        List.filter (\job -> job.state == Waiting) jobs
-            |> List.head
-            |> Maybe.map .path
+        case firstAt Waiting jobs of
+            Just path ->
+                Just (Read path)
+
+            Nothing ->
+                Maybe.map Send (firstAt Checked jobs)
+
+
+firstAt : State -> List Job -> Maybe String
+firstAt wanted jobs =
+    List.filter (\job -> job.state == wanted) jobs
+        |> List.head
+        |> Maybe.map .path
 
 
 inFlight : State -> Bool
@@ -154,6 +214,9 @@ inFlight state =
         Waiting ->
             False
 
+        Checked ->
+            False
+
         Staged _ ->
             False
 
@@ -162,6 +225,109 @@ inFlight state =
 
         Refused _ ->
             False
+
+
+{-| The hard dependencies of one archive that nothing would provide.
+
+Three things can satisfy one: a plugin the server already serves, one another
+archive in the same drop would install, or one of the plugins every client has
+whatever the server serves — SPT's own modules and NarcoNet's, which are
+filtered out before they ever reach here.
+
+Nothing is reported while any archive in the queue is still unread. One of them
+may hold exactly what this is asking for, and a warning that retracts itself a
+moment later is worse than one that waits.
+
+-}
+unmet : List Provided -> List Job -> Job -> List Required
+unmet installed jobs job =
+    let
+        -- A refused archive is not going to be installed, so it promises nothing.
+        promised : List Provided
+        promised =
+            List.concatMap .provides (List.filter (\one -> not (isRefused one.state)) jobs)
+
+        providers : List Provided
+        providers =
+            installed ++ promised
+    in
+    if not (List.all .read jobs) then
+        []
+
+    else
+        List.filter (\needed -> needed.hard && not (provided providers needed)) job.requires
+
+
+isRefused : State -> Bool
+isRefused state =
+    case state of
+        Refused _ ->
+            True
+
+        _ ->
+            False
+
+
+provided : List Provided -> Required -> Bool
+provided providers needed =
+    List.any
+        (\one -> sameGuid one.guid needed.guid && meets one.version needed.minimum)
+        providers
+
+
+{-| Nothing normalises the casing a mod author writes, so neither does this.
+-}
+sameGuid : String -> String -> Bool
+sameGuid one other =
+    String.toLower one == String.toLower other
+
+
+{-| Whether a version clears the floor a dependency states.
+
+BepInEx reads both as dotted numbers. A version either side states in some other
+shape is not evidence of anything, so it clears.
+
+-}
+meets : String -> String -> Bool
+meets version minimum =
+    case ( numbers version, numbers minimum ) of
+        ( Just have, Just want ) ->
+            atLeast have want
+
+        _ ->
+            True
+
+
+numbers : String -> Maybe (List Int)
+numbers value =
+    if String.isEmpty value then
+        Nothing
+
+    else
+        String.split "." value
+            |> List.foldr
+                (\part rest -> Maybe.map2 (::) (String.toInt part) rest)
+                (Just [])
+
+
+atLeast : List Int -> List Int -> Bool
+atLeast have want =
+    case ( have, want ) of
+        ( [], [] ) ->
+            True
+
+        ( [], _ ) ->
+            atLeast [ 0 ] want
+
+        ( _, [] ) ->
+            atLeast have [ 0 ]
+
+        ( first :: restHave, other :: restWant ) ->
+            if first /= other then
+                first > other
+
+            else
+                atLeast restHave restWant
 
 
 basename : String -> String
@@ -254,6 +420,12 @@ type alias Preflight =
     { checked : Bool
     , incompatible : List Incompatible
     , refused : List Incompatible
+
+    -- Whether the archive was read through. What it declares is readable even when there was no SPT
+    -- version to judge it against, so this is not `checked`.
+    , read : Bool
+    , provides : List Provided
+    , requires : List Required
     }
 
 
@@ -265,3 +437,23 @@ decodePreflight =
         -- Entries the server would refuse the whole archive over, which is a blunter failure than an
         -- assembly that would not load: nothing in it lands, whatever else it holds.
         |> optional "refused" (D.list decodeIncompatible) []
+        |> optional "read" D.bool False
+        |> optional "provides" (D.list decodeProvided) []
+        |> optional "requires" (D.list decodeRequired) []
+
+
+decodeProvided : D.Decoder Provided
+decodeProvided =
+    D.succeed Provided
+        |> required "guid" D.string
+        |> required "version" D.string
+        |> required "path" D.string
+
+
+decodeRequired : D.Decoder Required
+decodeRequired =
+    D.succeed Required
+        |> required "guid" D.string
+        |> optional "minimum" D.string ""
+        |> optional "hard" D.bool True
+        |> required "path" D.string

@@ -72,7 +72,7 @@ body : String -> D.Decoder Msg
 body reply =
     case reply of
         "mods" ->
-            payload (D.map (ModsLoaded << Ok) Api.decodeMods) (ModsLoaded << Err)
+            payload (D.map (ModsLoaded << Ok) Api.decodeInventory) (ModsLoaded << Err)
 
         "versions" ->
             -- A local read that fails leaves the list showing the server's side alone, which is what

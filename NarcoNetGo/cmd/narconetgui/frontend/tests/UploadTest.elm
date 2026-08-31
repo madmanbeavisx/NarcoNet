@@ -41,6 +41,40 @@ at state path =
     { job | state = state }
 
 
+{-| An archive that has been read, holding one plugin and asking for whatever it is given.
+-}
+holding : String -> List Upload.Provided -> List Upload.Required -> Upload.Job
+holding path provides requires =
+    let
+        job : Upload.Job
+        job =
+            at Upload.Checked path
+    in
+    { job | read = True, provides = provides, requires = requires }
+
+
+gives : String -> String -> Upload.Provided
+gives guid version =
+    { guid = guid, version = version, path = "BepInEx/plugins/M/M.dll" }
+
+
+needs : String -> String -> Upload.Required
+needs guid minimum =
+    { guid = guid, minimum = minimum, hard = True, path = "BepInEx/plugins/M/M.dll" }
+
+
+{-| One archive asking for `minimum` against a server serving `installed`.
+-}
+unmetAgainst : String -> String -> List Upload.Required
+unmetAgainst installed minimum =
+    let
+        job : Upload.Job
+        job =
+            holding "/m.zip" [] [ needs "com.waypoints" minimum ]
+    in
+    Upload.unmet [ gives "com.waypoints" installed ] [ job ] job
+
+
 suite : Test
 suite =
     describe "Upload"
@@ -130,7 +164,7 @@ suite =
             [ test "is the first one still in line" <|
                 \_ ->
                     Upload.next [ Upload.queued "/a.zip", Upload.queued "/b.zip" ]
-                        |> Expect.equal (Just "/a.zip")
+                        |> Expect.equal (Just (Upload.Read "/a.zip"))
             , test "is nothing while one is on its way" <|
                 \_ ->
                     Upload.next [ at Upload.Sending "/a.zip", Upload.queued "/b.zip" ]
@@ -138,15 +172,126 @@ suite =
             , test "skips the ones already dealt with" <|
                 \_ ->
                     Upload.next [ at (Upload.Refused "no") "/a.zip", Upload.queued "/b.zip" ]
-                        |> Expect.equal (Just "/b.zip")
+                        |> Expect.equal (Just (Upload.Read "/b.zip"))
             , test "moves past one waiting to be answered" <|
                 -- Staged is not in flight: it holds a directory on the server and an answer from the
                 -- admin, neither of which stops the next archive being read and sent.
                 \_ ->
                     Upload.next [ at (Upload.Staged quiet) "/a.zip", Upload.queued "/b.zip" ]
-                        |> Expect.equal (Just "/b.zip")
+                        |> Expect.equal (Just (Upload.Read "/b.zip"))
             , test "is nothing when the queue is empty" <|
                 \_ -> Upload.next [] |> Expect.equal Nothing
+            , test "reads everything before it sends anything" <|
+                -- An archive that has not been read yet may hold what another one is asking for, so
+                -- nothing reaches a decision before the whole drop has spoken.
+                \_ ->
+                    Upload.next [ at Upload.Checked "/a.zip", Upload.queued "/b.zip" ]
+                        |> Expect.equal (Just (Upload.Read "/b.zip"))
+            , test "sends once there is nothing left to read" <|
+                \_ ->
+                    Upload.next [ at Upload.Checked "/a.zip", at Upload.Checked "/b.zip" ]
+                        |> Expect.equal (Just (Upload.Send "/a.zip"))
+            ]
+        , describe "what nothing would provide"
+            [ test "a dependency the server already serves is met" <|
+                -- The ordinary case: SAIN alone, because Waypoints has been installed for months.
+                \_ ->
+                    let
+                        job : Upload.Job
+                        job =
+                            holding "/sain.zip" [] [ needs "com.waypoints" "1.6.0" ]
+                    in
+                    Upload.unmet [ gives "com.waypoints" "1.6.0" ] [ job ] job
+                        |> Expect.equal []
+            , test "a dependency another archive in the drop would install is met" <|
+                -- A mod and its dependency dropped together, which is the whole reason this waits
+                -- for the queue to be read before it says anything.
+                \_ ->
+                    let
+                        sain : Upload.Job
+                        sain =
+                            holding "/sain.zip" [] [ needs "com.waypoints" "" ]
+
+                        waypoints : Upload.Job
+                        waypoints =
+                            holding "/waypoints.zip" [ gives "com.waypoints" "1.6.0" ] []
+                    in
+                    Upload.unmet [] [ sain, waypoints ] sain |> Expect.equal []
+            , test "a dependency nothing provides is reported" <|
+                \_ ->
+                    let
+                        job : Upload.Job
+                        job =
+                            holding "/sain.zip" [] [ needs "com.waypoints" "" ]
+                    in
+                    Upload.unmet [ gives "com.somethingelse" "1.0.0" ] [ job ] job
+                        |> List.map .guid
+                        |> Expect.equal [ "com.waypoints" ]
+            , test "a soft dependency is never reported" <|
+                -- BepInEx loads the plugin without it; it only orders the two.
+                \_ ->
+                    let
+                        job : Upload.Job
+                        job =
+                            holding "/m.zip" [] [ { guid = "com.optional", minimum = "", hard = False, path = "p" } ]
+                    in
+                    Upload.unmet [] [ job ] job |> Expect.equal []
+            , test "nothing is said while an archive in the queue is unread" <|
+                -- It may hold exactly what this is asking for.
+                \_ ->
+                    let
+                        sain : Upload.Job
+                        sain =
+                            holding "/sain.zip" [] [ needs "com.waypoints" "" ]
+                    in
+                    Upload.unmet [] [ sain, Upload.queued "/unknown.zip" ] sain
+                        |> Expect.equal []
+            , test "an archive that would be refused promises nothing" <|
+                \_ ->
+                    let
+                        sain : Upload.Job
+                        sain =
+                            holding "/sain.zip" [] [ needs "com.waypoints" "" ]
+
+                        turnedAway : Upload.Job
+                        turnedAway =
+                            let
+                                job : Upload.Job
+                                job =
+                                    holding "/waypoints.zip" [ gives "com.waypoints" "1.6.0" ] []
+                            in
+                            { job | state = Upload.Refused "wrong place" }
+                    in
+                    Upload.unmet [] [ sain, turnedAway ] sain
+                        |> List.map .guid
+                        |> Expect.equal [ "com.waypoints" ]
+            , test "casing does not decide whether a dependency is met" <|
+                \_ ->
+                    let
+                        job : Upload.Job
+                        job =
+                            holding "/m.zip" [] [ needs "COM.Waypoints" "" ]
+                    in
+                    Upload.unmet [ gives "com.waypoints" "1.6.0" ] [ job ] job
+                        |> Expect.equal []
+            ]
+        , describe "the floor a dependency states"
+            [ test "an installed version above it is fine" <|
+                \_ -> unmetAgainst "1.6.0" "1.5.0" |> Expect.equal []
+            , test "the same version is fine" <|
+                -- BepInEx reads it as a floor, not a target.
+                \_ -> unmetAgainst "1.5.0" "1.5.0" |> Expect.equal []
+            , test "an installed version below it is reported" <|
+                \_ -> unmetAgainst "1.5.0" "1.6.0" |> List.length |> Expect.equal 1
+            , test "shorter and longer versions compare on what they share" <|
+                \_ ->
+                    ( unmetAgainst "1.6" "1.6.0", unmetAgainst "1.6" "1.6.1" )
+                        |> Expect.equal ( [], unmetAgainst "1.6" "1.6.1" )
+            , test "a version neither side can compare is not evidence of anything" <|
+                -- Withheld rather than guessed at, as everywhere else a number will not parse.
+                \_ -> unmetAgainst "1.6.0-beta" "1.7.0" |> Expect.equal []
+            , test "a dependency stating no floor takes any version" <|
+                \_ -> unmetAgainst "0.1.0" "" |> Expect.equal []
             ]
         , describe "what would not load here"
             [ test "a mod this SPT would refuse is warned about" <|

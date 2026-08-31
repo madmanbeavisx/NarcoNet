@@ -21,7 +21,7 @@ view model =
         SignedIn _ ->
             div []
                 [ dropZone
-                , div [ class "jobs" ] (List.map card model.jobs)
+                , div [ class "jobs" ] (List.map (card model) model.jobs)
                 ]
 
         _ ->
@@ -70,15 +70,42 @@ width held =
         Html.Attributes.style "width" (String.fromInt (held.done * 100 // held.total) ++ "%")
 
 
-card : Job -> Html Msg
-card job =
+card : Model -> Job -> Html Msg
+card model job =
     div [ class "job" ]
         [ div [ class "job-head" ]
             [ span [ class "job-name" ] [ text job.name ]
             , span [ class "job-state" ] [ text (summary job) ]
             ]
-        , body job
+        , body model job
         ]
+
+
+{-| What this archive asks for that nothing would provide.
+
+Worked out here rather than kept on the job, so clearing one card that was going
+to provide something updates what the others say about it.
+
+-}
+missing : Model -> Job -> List String
+missing model job =
+    Upload.unmet model.plugins model.jobs job
+        |> List.map
+            (\needed ->
+                "Needs "
+                    ++ needed.guid
+                    ++ floor needed.minimum
+                    ++ ", and this server does not provides it"
+            )
+
+
+floor : String -> String
+floor minimum =
+    if String.isEmpty minimum then
+        ""
+
+    else
+        " " ++ minimum ++ " or later"
 
 
 {-| Which of the four steps this archive is on.
@@ -96,6 +123,9 @@ summary job =
 
         Inspecting ->
             "1/4 checking here"
+
+        Checked ->
+            "waiting to upload"
 
         Sending ->
             "2/4 uploading"
@@ -121,16 +151,19 @@ summary job =
             "refused"
 
 
-body : Job -> Html Msg
-body job =
+body : Model -> Job -> Html Msg
+body model job =
     case job.state of
         -- Nothing has started, so dropping one by mistake is still undoable.
         Waiting ->
-            div [ class "job-actions" ]
-                [ button [ class "button is-quiet", onClick (Forget job.path) ] [ text "Remove" ] ]
+            removable job
 
         Inspecting ->
             progress job
+
+        -- Nothing has been sent yet either, and the queue reads everything before it sends anything.
+        Checked ->
+            removable job
 
         Sending ->
             progress job
@@ -140,7 +173,7 @@ body job =
 
         Staged plan ->
             div []
-                [ div [ class "notes" ] (List.map note (Upload.warnings plan))
+                [ div [ class "notes" ] (List.map note (Upload.warnings plan ++ missing model job))
                 , div [ class "job-actions" ]
                     [ button [ class "button is-quiet", onClick (Discard job.path plan.id) ] [ text "Discard" ]
                     , button [ class "button", onClick (Install job.path plan.id) ] [ text "Install" ]
@@ -200,6 +233,12 @@ afterwards report =
             roots ->
                 Just ("No sync path covers " ++ String.join ", " roots ++ " — clients will not receive it")
         ]
+
+
+removable : Job -> Html Msg
+removable job =
+    div [ class "job-actions" ]
+        [ button [ class "button is-quiet", onClick (Forget job.path) ] [ text "Remove" ] ]
 
 
 note : String -> Html Msg

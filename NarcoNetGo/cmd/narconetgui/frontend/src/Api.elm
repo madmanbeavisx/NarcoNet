@@ -8,11 +8,13 @@ module Api exposing
     , Version
     , attributionLabel
     , Candidate
+    , Inventory
+    , Plugin
     , System
     , decodeChoice
     , decodeSystem
     , decodeLocal
-    , decodeMods
+    , decodeInventory
     , versionPaths
     , kindLabel
     )
@@ -78,9 +80,41 @@ type alias Mod =
     }
 
 
-decodeMods : D.Decoder (List Mod)
-decodeMods =
-    D.field "Mods" (D.list decodeMod)
+{-| One BepInEx plugin the server serves, by the GUID a dependent names it with.
+
+Flat rather than grouped under a mod: a mod is a grouping for a person to read,
+where BepInEx resolves plugins, and one folder can hold several of them.
+
+-}
+type alias Plugin =
+    { guid : String
+    , version : String
+    , path : String
+    }
+
+
+{-| What the server serves, both ways of counting it.
+-}
+type alias Inventory =
+    { mods : List Mod
+    , plugins : List Plugin
+    }
+
+
+decodeInventory : D.Decoder Inventory
+decodeInventory =
+    D.succeed Inventory
+        |> required "Mods" (D.list decodeMod)
+        -- Optional: a server too old to say which plugins it serves simply says nothing about it.
+        |> optional "Plugins" (D.list decodePlugin) []
+
+
+decodePlugin : D.Decoder Plugin
+decodePlugin =
+    D.succeed Plugin
+        |> required "Guid" D.string
+        |> required "Version" D.string
+        |> required "Path" D.string
 
 
 decodeMod : D.Decoder Mod

@@ -16,7 +16,12 @@ import Test exposing (Test, describe, test)
 
 decode : String -> Result String (List Api.Mod)
 decode json =
-    D.decodeString Api.decodeMods json |> Result.mapError D.errorToString
+    inventory json |> Result.map .mods
+
+
+inventory : String -> Result String Api.Inventory
+inventory json =
+    D.decodeString Api.decodeInventory json |> Result.mapError D.errorToString
 
 
 one : String -> Result String Api.Mod

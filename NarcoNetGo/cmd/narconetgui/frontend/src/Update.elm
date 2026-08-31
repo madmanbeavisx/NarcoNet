@@ -37,10 +37,12 @@ update msg model =
         SearchChanged search ->
             ( { model | search = search }, Cmd.none )
 
-        ModsLoaded (Ok mods) ->
+        ModsLoaded (Ok inventory) ->
             -- Asked for only once the server has answered: what to read locally is whatever files it
             -- says it read its own versions from.
-            ( { model | mods = Loaded mods }, Ports.loadVersions (Api.versionPaths mods) )
+            ( { model | mods = Loaded inventory.mods, plugins = inventory.plugins }
+            , Ports.loadVersions (Api.versionPaths inventory.mods)
+            )
 
         VersionsLoaded local ->
             ( { model | local = local }, Cmd.none )
@@ -168,8 +170,9 @@ update msg model =
 
         Preflighted path (Err _) ->
             -- The check is a courtesy; the server's is the one that counts. A check that could not
-            -- run must not stop an upload that would have been fine.
-            ( sending path model, Ports.upload path )
+            -- run must not stop an upload that would have been fine. It leaves `read` false, so
+            -- nothing is said about what any archive in the queue depends on.
+            pump (Model.updateJob path (\job -> { job | state = Checked, progress = Nothing }) model)
 
         UploadStaged path (Ok value) ->
             pump (Model.updateJob path (staged value) model)
@@ -317,9 +320,14 @@ drains on its own instead of stopping after the first.
 pump : Model -> ( Model, Cmd Msg )
 pump model =
     case Upload.next model.jobs of
-        Just path ->
+        Just (Upload.Read path) ->
             ( Model.updateJob path (\job -> { job | state = Inspecting, progress = Nothing }) model
             , Ports.preflight path
+            )
+
+        Just (Upload.Send path) ->
+            ( Model.updateJob path (\job -> { job | state = Sending, progress = Nothing }) model
+            , Ports.upload path
             )
 
         Nothing ->
@@ -338,35 +346,42 @@ preflighted : String -> D.Value -> Model -> ( Model, Cmd Msg )
 preflighted path value model =
     case D.decodeValue Upload.decodePreflight value of
         Ok found ->
-            case ( found.checked, found.refused, found.incompatible ) of
-                ( True, first :: rest, _ ) ->
-                    -- The whole archive would be turned away, so there is nothing to weigh file by
-                    -- file: it is in the wrong place for this server entirely.
-                    pump
-                        (Model.updateJob path
-                            (\job -> { job | state = Refused (misplaced (first :: rest)) })
-                            model
-                        )
-
-                ( True, [], first :: rest ) ->
-                    pump
-                        (Model.updateJob path
-                            (\job -> { job | state = Refused (refusal (first :: rest)) })
-                            model
-                        )
-
-                _ ->
-                    ( sending path model, Ports.upload path )
+            pump (Model.updateJob path (checked found) model)
 
         Err _ ->
-            ( sending path model, Ports.upload path )
+            pump (Model.updateJob path (\job -> { job | state = Checked, progress = Nothing }) model)
 
 
-{-| On its way across, with the local check's bar cleared for the sending one.
+{-| What the local check found, kept whatever the verdict.
+
+A refused archive still says what it holds: it may be the one providing what
+another in the same drop is asking for, and it can be cleared and replaced
+without the rest of the queue forgetting.
+
 -}
-sending : String -> Model -> Model
-sending path model =
-    Model.updateJob path (\job -> { job | state = Sending, progress = Nothing }) model
+checked : Upload.Preflight -> Upload.Job -> Upload.Job
+checked found job =
+    let
+        noted : Upload.Job
+        noted =
+            { job
+                | progress = Nothing
+                , read = found.read
+                , provides = found.provides
+                , requires = found.requires
+            }
+    in
+    case ( found.checked, found.refused, found.incompatible ) of
+        ( True, first :: rest, _ ) ->
+            -- The whole archive would be turned away, so there is nothing to weigh file by file: it
+            -- is in the wrong place for this server entirely.
+            { noted | state = Refused (misplaced (first :: rest)) }
+
+        ( True, [], first :: rest ) ->
+            { noted | state = Refused (refusal (first :: rest)) }
+
+        _ ->
+            { noted | state = Checked }
 
 
 misplaced : List Upload.Incompatible -> String

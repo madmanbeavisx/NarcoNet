@@ -3,6 +3,7 @@ module UpdateTest exposing (suite)
 {-| State changes worth pinning on their own.
 -}
 
+import Api
 import Drawer
 import Expect
 import Json.Encode as E
@@ -67,6 +68,9 @@ where_ state =
         Upload.Inspecting ->
             "inspecting"
 
+        Upload.Checked ->
+            "checked"
+
         Upload.Sending ->
             "sending"
 
@@ -83,11 +87,11 @@ where_ state =
             "refused"
 
 
-{-| A local check that found nothing to object to.
+{-| A local check that read the archive through and found nothing to object to.
 -}
 clean : E.Value
 clean =
-    E.object [ ( "checked", E.bool True ) ]
+    E.object [ ( "checked", E.bool True ), ( "read", E.bool True ) ]
 
 
 {-| A local check that found the archive laid out for somewhere else.
@@ -138,6 +142,92 @@ upTo path =
     [ Preflighted path (Ok clean), UploadStaged path (Ok (plan path)) ]
 
 
+{-| Every archive in a drop read through, which is what happens before any is sent.
+-}
+read : List String -> List Msg
+read paths =
+    List.map (\path -> Preflighted path (Ok clean)) paths
+
+
+{-| Each one arriving at the server, in the order the queue sends them.
+-}
+arriving : List String -> List Msg
+arriving paths =
+    List.map (\path -> UploadStaged path (Ok (plan path))) paths
+
+
+waypoints : Api.Plugin
+waypoints =
+    { guid = "com.waypoints", version = "1.6.0", path = "BepInEx/plugins/Waypoints/Waypoints.dll" }
+
+
+{-| A local check that read the archive through and found it holds and asks for these.
+-}
+declaring : List String -> List String -> E.Value
+declaring provides requires =
+    E.object
+        [ ( "checked", E.bool True )
+        , ( "read", E.bool True )
+        , ( "provides"
+          , E.list identity
+                (List.map
+                    (\guid ->
+                        E.object
+                            [ ( "guid", E.string guid )
+                            , ( "version", E.string "1.6.0" )
+                            , ( "path", E.string "BepInEx/plugins/M/M.dll" )
+                            ]
+                    )
+                    provides
+                )
+          )
+        , ( "requires"
+          , E.list identity
+                (List.map
+                    (\guid ->
+                        E.object
+                            [ ( "guid", E.string guid )
+                            , ( "hard", E.bool True )
+                            , ( "path", E.string "BepInEx/plugins/M/M.dll" )
+                            ]
+                    )
+                    requires
+                )
+          )
+        ]
+
+
+{-| A drop where every archive has been read, against a server serving `installed`.
+-}
+queued : List Api.Plugin -> List ( String, List String, List String ) -> Model.Model
+queued installed archives =
+    init
+        |> step (ModsLoaded (Ok { mods = [], plugins = installed }))
+        |> step (FilesPicked (List.map (\( path, _, _ ) -> path) archives))
+        |> steps
+            (List.map
+                (\( path, provides, requires ) ->
+                    Preflighted path (Ok (declaring provides requires))
+                )
+                archives
+            )
+
+
+{-| What the first archive in the queue is short of.
+-}
+reported : Model.Model -> List String
+reported model =
+    List.head model.jobs
+        |> Maybe.map (Upload.unmet model.plugins model.jobs)
+        |> Maybe.withDefault []
+        |> List.map .guid
+
+
+unmetAfter : List Api.Plugin -> List ( String, List String, List String ) -> List String
+unmetAfter installed archives =
+    reported (queued installed archives)
+
+
 {-| An archive in line with nothing on its way to make it wait.
 
 Read off the states rather than asked of `Upload.next`, so this says the update
@@ -151,7 +241,7 @@ stalled model =
         reached =
             List.map (\job -> where_ job.state) model.jobs
     in
-    List.member "waiting" reached
+    List.any (\one -> List.member one [ "waiting", "checked" ]) reached
         && not (List.any (\one -> List.member one [ "inspecting", "sending", "installing" ]) reached)
 
 
@@ -248,27 +338,46 @@ suite =
                 -- A mod and its dependencies go in as one drop, so stopping after the first leaves
                 -- the rest sitting there forever.
                 \_ ->
+                    let
+                        dropped : List String
+                        dropped =
+                            [ "/a.zip", "/b.zip", "/c.zip" ]
+                    in
                     init
-                        |> step (FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ])
-                        |> steps (upTo "/a.zip" ++ upTo "/b.zip" ++ upTo "/c.zip")
+                        |> step (FilesPicked dropped)
+                        |> steps (read dropped ++ arriving dropped)
                         |> states
                         |> Expect.equal
                             [ ( "a.zip", "staged" )
                             , ( "b.zip", "staged" )
                             , ( "c.zip", "staged" )
                             ]
+            , test "the whole drop is read before any of it is sent" <|
+                -- An archive not yet read may hold what another one is asking for, so nothing
+                -- reaches a decision until every card has said what it holds.
+                \_ ->
+                    let
+                        reading : Model.Model
+                        reading =
+                            init
+                                |> step (FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ])
+                                |> step (Preflighted "/a.zip" (Ok clean))
+                    in
+                    ( states reading
+                    , states (steps [ Preflighted "/b.zip" (Ok clean), Preflighted "/c.zip" (Ok clean) ] reading)
+                    )
+                        |> Expect.equal
+                            ( [ ( "a.zip", "checked" ), ( "b.zip", "inspecting" ), ( "c.zip", "waiting" ) ]
+                            , [ ( "a.zip", "sending" ), ( "b.zip", "checked" ), ( "c.zip", "checked" ) ]
+                            )
             , test "only one is on its way at a time" <|
                 -- The server refuses a second upload while one is in flight.
                 \_ ->
                     init
-                        |> step (FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ])
-                        |> step (Preflighted "/a.zip" (Ok clean))
+                        |> step (FilesPicked [ "/a.zip", "/b.zip" ])
+                        |> steps [ Preflighted "/a.zip" (Ok clean), Preflighted "/b.zip" (Ok clean) ]
                         |> states
-                        |> Expect.equal
-                            [ ( "a.zip", "sending" )
-                            , ( "b.zip", "waiting" )
-                            , ( "c.zip", "waiting" )
-                            ]
+                        |> Expect.equal [ ( "a.zip", "sending" ), ( "b.zip", "checked" ) ]
             , test "a refused archive does not take the queue down with it" <|
                 \_ ->
                     init
@@ -319,13 +428,15 @@ suite =
                     let
                         drive : List Msg
                         drive =
-                            FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ]
-                                :: upTo "/a.zip"
-                                ++ [ Install "/a.zip" "/a.zip"
-                                   , UploadInstalled "/a.zip" (Ok report)
-                                   ]
-                                ++ upTo "/b.zip"
-                                ++ [ Preflighted "/c.zip" (Ok misplaced) ]
+                            [ FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ]
+                            , Preflighted "/a.zip" (Ok clean)
+                            , Preflighted "/b.zip" (Ok clean)
+                            , Preflighted "/c.zip" (Ok misplaced)
+                            , UploadStaged "/a.zip" (Ok (plan "/a.zip"))
+                            , Install "/a.zip" "/a.zip"
+                            , UploadInstalled "/a.zip" (Ok report)
+                            , UploadStaged "/b.zip" (Ok (plan "/b.zip"))
+                            ]
 
                         ( ended, stalls ) =
                             List.foldl
@@ -363,6 +474,53 @@ suite =
                         |> step (FilesPicked [ "/b.zip" ])
                         |> states
                         |> Expect.equal [ ( "a.zip", "inspecting" ), ( "b.zip", "waiting" ) ]
+            ]
+        , describe "what a drop depends on"
+            [ test "the server's plugins arrive with its mod list" <|
+                \_ ->
+                    step (ModsLoaded (Ok { mods = [], plugins = [ waypoints ] })) init
+                        |> .plugins
+                        |> List.map .guid
+                        |> Expect.equal [ "com.waypoints" ]
+            , test "an archive keeps what reading it found" <|
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/sain.zip" ])
+                        |> step (Preflighted "/sain.zip" (Ok (declaring [] [ "com.waypoints" ])))
+                        |> .jobs
+                        |> List.concatMap (List.map .guid << .requires)
+                        |> Expect.equal [ "com.waypoints" ]
+            , test "a dependency the server already serves is not complained about" <|
+                -- SAIN on its own, because Waypoints has been installed for months.
+                \_ ->
+                    unmetAfter [ waypoints ] [ ( "/sain.zip", [], [ "com.waypoints" ] ) ]
+                        |> Expect.equal []
+            , test "a dependency the same drop provides is not complained about" <|
+                -- The mod and its dependency dropped together, which is what started all this.
+                \_ ->
+                    unmetAfter []
+                        [ ( "/sain.zip", [], [ "com.waypoints" ] )
+                        , ( "/waypoints.zip", [ "com.waypoints" ], [] )
+                        ]
+                        |> Expect.equal []
+            , test "a dependency nothing anywhere provides is complained about" <|
+                \_ ->
+                    unmetAfter [] [ ( "/sain.zip", [], [ "com.waypoints" ] ) ]
+                        |> Expect.equal [ "com.waypoints" ]
+            , test "clearing the archive that was providing it brings the complaint back" <|
+                -- Worked out when the card is drawn, so what one card says follows what the others
+                -- are still going to do.
+                \_ ->
+                    let
+                        both : Model.Model
+                        both =
+                            queued []
+                                [ ( "/sain.zip", [], [ "com.waypoints" ] )
+                                , ( "/waypoints.zip", [ "com.waypoints" ], [] )
+                                ]
+                    in
+                    ( reported both, reported (step (Forget "/waypoints.zip") both) )
+                        |> Expect.equal ( [], [ "com.waypoints" ] )
             ]
         , describe "standing facts"
             [ test "are kept in the order the run states them" <|

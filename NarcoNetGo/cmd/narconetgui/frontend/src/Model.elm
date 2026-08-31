@@ -60,6 +60,10 @@ type alias Model =
     , auth : Auth
     , key : String
     , jobs : List Job
+
+    -- What the server serves, as BepInEx resolves it. Kept beside the mod list rather than in it:
+    -- one mod folder can hold several plugins.
+    , plugins : List Api.Plugin
     }
 
 
@@ -83,6 +87,7 @@ init =
     , auth = Checking
     , key = ""
     , jobs = []
+    , plugins = []
     }
 
 
