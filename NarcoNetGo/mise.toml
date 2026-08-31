@@ -106,6 +106,23 @@ description = "The same for the window; needs the GTK and WebKit development hea
 env = { CGO_ENABLED = "1" }
 run = "go tool govulncheck ./cmd/narconetgui/..."
 
+# The race detector, which the ordinary test run does not use. What it watches is real: downloads run
+# under an errgroup, the hasher walks with a concurrency limit, and the window's service holds a mutex
+# over a sync while the frontend calls into it.
+#
+# Around twenty-five times slower than the same tests without it, nearly all of that in
+# internal/compat, where the archive tests decompress enough for the instrumentation to dominate. It
+# needs cgo, which is why this cannot follow lint in leaving CGO_ENABLED alone.
+[tasks.race]
+description = "Run the Go tests under the race detector — minutes, not seconds"
+env = { CGO_ENABLED = "1" }
+run = "go test -race ./cmd/narconetsync/... ./internal/... ./tools/..."
+
+[tasks."gui:race"]
+description = "The same for the window; needs the GTK and WebKit development headers"
+env = { CGO_ENABLED = "1" }
+run = "go test -race ./cmd/narconetgui/..."
+
 # ── Run from time to time, never in a pipeline ────────────────────────────────
 #
 # Both of these are open-ended: they take as long as they are given and get better the longer they

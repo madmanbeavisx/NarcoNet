@@ -127,6 +127,24 @@ go:lint:
     # headers, and the linter typechecks the cgo inside wails itself.
     - golangci-lint run ./cmd/narconetsync/... ./internal/... ./tools/... ./e2e/...
 
+go:race:
+  stage: test
+  image: golang:1.26
+  before_script: []
+  needs: []
+  # cgo, which the race detector requires and the shipped binaries are built without. The image has a
+  # compiler; the window is still excluded, as in go:build, because it wants gtk and webkit headers
+  # this one has not got — `mise run gui:race` covers it where they are.
+  #
+  # Minutes rather than seconds, nearly all of it in internal/compat where the archive tests
+  # decompress enough for the instrumentation to dominate. It runs beside the other test jobs rather
+  # than after them, so it costs wall-clock only if it is the slowest.
+  variables:
+    CGO_ENABLED: "1"
+  script:
+    - cd NarcoNetGo
+    - go test -race ./cmd/narconetsync/... ./internal/... ./tools/...
+
 go:vuln:
   stage: test
   image: golang:1.26

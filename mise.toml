@@ -210,6 +210,14 @@ run = "mise run -C NarcoNetGo vuln"
 description = "The same for the window; needs the GTK and WebKit development headers"
 run = "mise run -C NarcoNetGo gui:vuln"
 
+[tasks."go:race"]
+description = "Run the NarcoNetGo tests under the race detector — minutes, not seconds"
+run = "mise run -C NarcoNetGo race"
+
+[tasks."gui:race"]
+description = "The same for the window; needs the GTK and WebKit development headers"
+run = "mise run -C NarcoNetGo gui:race"
+
 # Neither of these is in CI. They take as long as they are given and get better the longer they run,
 # so there is no duration that means "passed" — see the note above the tasks themselves.
 [tasks."go:fuzz"]
