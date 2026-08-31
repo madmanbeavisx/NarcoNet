@@ -31,6 +31,16 @@ quiet =
     }
 
 
+at : Upload.State -> String -> Upload.Job
+at state path =
+    let
+        job : Upload.Job
+        job =
+            Upload.queued path
+    in
+    { job | state = state }
+
+
 suite : Test
 suite =
     describe "Upload"
@@ -113,6 +123,30 @@ suite =
                     Upload.queued "C:\\Users\\someone\\SAIN.zip"
                         |> .name
                         |> Expect.equal "SAIN.zip"
+            , test "a fresh job is in line, not started" <|
+                \_ -> Upload.queued "/a.zip" |> .state |> Expect.equal Upload.Waiting
+            ]
+        , describe "next"
+            [ test "is the first one still in line" <|
+                \_ ->
+                    Upload.next [ Upload.queued "/a.zip", Upload.queued "/b.zip" ]
+                        |> Expect.equal (Just "/a.zip")
+            , test "is nothing while one is on its way" <|
+                \_ ->
+                    Upload.next [ at Upload.Sending "/a.zip", Upload.queued "/b.zip" ]
+                        |> Expect.equal Nothing
+            , test "skips the ones already dealt with" <|
+                \_ ->
+                    Upload.next [ at (Upload.Refused "no") "/a.zip", Upload.queued "/b.zip" ]
+                        |> Expect.equal (Just "/b.zip")
+            , test "moves past one waiting to be answered" <|
+                -- Staged is not in flight: it holds a directory on the server and an answer from the
+                -- admin, neither of which stops the next archive being read and sent.
+                \_ ->
+                    Upload.next [ at (Upload.Staged quiet) "/a.zip", Upload.queued "/b.zip" ]
+                        |> Expect.equal (Just "/b.zip")
+            , test "is nothing when the queue is empty" <|
+                \_ -> Upload.next [] |> Expect.equal Nothing
             ]
         , describe "what would not load here"
             [ test "a mod this SPT would refuse is warned about" <|

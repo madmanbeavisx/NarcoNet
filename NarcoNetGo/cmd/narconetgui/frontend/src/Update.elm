@@ -169,13 +169,13 @@ update msg model =
         Preflighted path (Err _) ->
             -- The check is a courtesy; the server's is the one that counts. A check that could not
             -- run must not stop an upload that would have been fine.
-            ( model, Ports.upload path )
+            ( sending path model, Ports.upload path )
 
         UploadStaged path (Ok value) ->
-            ( Model.updateJob path (staged value) model, Cmd.none )
+            pump (Model.updateJob path (staged value) model)
 
         UploadStaged path (Err reason) ->
-            ( Model.updateJob path (\job -> { job | state = Refused reason }) model, Cmd.none )
+            pump (Model.updateJob path (\job -> { job | state = Refused reason }) model)
 
         Install path id ->
             ( Model.updateJob path (\job -> { job | state = Installing }) model
@@ -183,19 +183,23 @@ update msg model =
             )
 
         UploadInstalled path (Ok value) ->
-            ( Model.updateJob path (installed value) model, Ports.loadMods )
+            let
+                ( next, started ) =
+                    pump (Model.updateJob path (installed value) model)
+            in
+            ( next, Cmd.batch [ Ports.loadMods, started ] )
 
         UploadInstalled path (Err reason) ->
-            ( Model.updateJob path (\job -> { job | state = Refused reason }) model, Cmd.none )
+            pump (Model.updateJob path (\job -> { job | state = Refused reason }) model)
 
         Discard path id ->
             ( model, Ports.discard path id )
 
         Discarded path ->
-            ( forget path model, Cmd.none )
+            pump (forget path model)
 
         Forget path ->
-            ( forget path model, Cmd.none )
+            pump (forget path model)
 
 
 {-| A settled server is what everything else waits on: the mod list is the
@@ -301,34 +305,25 @@ queue paths model =
         jobs =
             model.jobs ++ List.map Upload.queued fresh
     in
-    ( { model | jobs = jobs, screen = Screen.Upload }
-    , case ( busy model.jobs, fresh ) of
-        ( False, first :: _ ) ->
-            Ports.preflight first
-
-        _ ->
-            Cmd.none
-    )
+    pump { model | jobs = jobs, screen = Screen.Upload }
 
 
-busy : List Upload.Job -> Bool
-busy jobs =
-    List.any
-        (\job ->
-            case job.state of
-                Inspecting ->
-                    True
+{-| Start the next archive in line, if there is one and nothing is on its way.
 
-                Sending ->
-                    True
+Every step that ends an archive's turn goes through here, so a queue of several
+drains on its own instead of stopping after the first.
 
-                Installing ->
-                    True
+-}
+pump : Model -> ( Model, Cmd Msg )
+pump model =
+    case Upload.next model.jobs of
+        Just path ->
+            ( Model.updateJob path (\job -> { job | state = Inspecting, progress = Nothing }) model
+            , Ports.preflight path
+            )
 
-                _ ->
-                    False
-        )
-        jobs
+        Nothing ->
+            ( model, Cmd.none )
 
 
 {-| What the local check found.
@@ -347,28 +342,31 @@ preflighted path value model =
                 ( True, first :: rest, _ ) ->
                     -- The whole archive would be turned away, so there is nothing to weigh file by
                     -- file: it is in the wrong place for this server entirely.
-                    ( Model.updateJob path
-                        (\job -> { job | state = Refused (misplaced (first :: rest)) })
-                        model
-                    , Cmd.none
-                    )
+                    pump
+                        (Model.updateJob path
+                            (\job -> { job | state = Refused (misplaced (first :: rest)) })
+                            model
+                        )
 
                 ( True, [], first :: rest ) ->
-                    ( Model.updateJob path
-                        (\job -> { job | state = Refused (refusal (first :: rest)) })
-                        model
-                    , Cmd.none
-                    )
+                    pump
+                        (Model.updateJob path
+                            (\job -> { job | state = Refused (refusal (first :: rest)) })
+                            model
+                        )
 
                 _ ->
-                    ( Model.updateJob path
-                        (\job -> { job | state = Sending, progress = Nothing })
-                        model
-                    , Ports.upload path
-                    )
+                    ( sending path model, Ports.upload path )
 
         Err _ ->
-            ( model, Ports.upload path )
+            ( sending path model, Ports.upload path )
+
+
+{-| On its way across, with the local check's bar cleared for the sending one.
+-}
+sending : String -> Model -> Model
+sending path model =
+    Model.updateJob path (\job -> { job | state = Sending, progress = Nothing }) model
 
 
 misplaced : List Upload.Incompatible -> String

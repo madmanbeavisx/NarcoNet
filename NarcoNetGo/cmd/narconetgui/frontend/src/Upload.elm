@@ -10,6 +10,7 @@ module Upload exposing
     , decodePreflight
     , decodeProgress
     , decodeReport
+    , next
     , queued
     , warnings
     )
@@ -28,8 +29,10 @@ import Json.Decode.Pipeline exposing (optional, required)
 {-| Where an archive has got to. The order here is the order it moves through.
 -}
 type State
-    = -- Read here before a byte is sent, so a large archive is not spent finding out.
-      Inspecting
+    = -- In line behind another archive, nothing started.
+      Waiting
+      -- Read here before a byte is sent, so a large archive is not spent finding out.
+    | Inspecting
     | Sending
     | Staged Plan
     | Installing
@@ -115,7 +118,50 @@ type alias Report =
 
 queued : String -> Job
 queued path =
-    { path = path, name = basename path, state = Inspecting, progress = Nothing }
+    { path = path, name = basename path, state = Waiting, progress = Nothing }
+
+
+{-| The archive to start next, or nothing while one is already on its way.
+
+One at a time is the server's rule: it refuses a second upload while one is in
+flight. A staged archive is not in flight — it is waiting on an answer — so the
+queue moves past it and several can sit staged at once.
+
+-}
+next : List Job -> Maybe String
+next jobs =
+    if List.any (\job -> inFlight job.state) jobs then
+        Nothing
+
+    else
+        List.filter (\job -> job.state == Waiting) jobs
+            |> List.head
+            |> Maybe.map .path
+
+
+inFlight : State -> Bool
+inFlight state =
+    case state of
+        Inspecting ->
+            True
+
+        Sending ->
+            True
+
+        Installing ->
+            True
+
+        Waiting ->
+            False
+
+        Staged _ ->
+            False
+
+        Installed _ ->
+            False
+
+        Refused _ ->
+            False
 
 
 basename : String -> String

@@ -91,6 +91,9 @@ it or what it would mean to fail.
 summary : Job -> String
 summary job =
     case job.state of
+        Waiting ->
+            "in the queue"
+
         Inspecting ->
             "1/4 checking here"
 
@@ -121,6 +124,11 @@ summary job =
 body : Job -> Html Msg
 body job =
     case job.state of
+        -- Nothing has started, so dropping one by mistake is still undoable.
+        Waiting ->
+            div [ class "job-actions" ]
+                [ button [ class "button is-quiet", onClick (Forget job.path) ] [ text "Remove" ] ]
+
         Inspecting ->
             progress job
 

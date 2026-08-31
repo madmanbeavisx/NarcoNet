@@ -5,12 +5,14 @@ module UpdateTest exposing (suite)
 
 import Drawer
 import Expect
+import Json.Encode as E
 import Model
 import Screen
 import Msg exposing (Msg(..))
 import Sync
 import Test exposing (Test, describe, test)
 import Update
+import Upload
 
 
 run : List Sync.Fact -> List Sync.Fact
@@ -42,6 +44,115 @@ step msg model =
 toggle : Drawer.Drawer -> Model.Model -> Drawer.Drawer
 toggle wanted model =
     Update.update (ToggleDrawer wanted) model |> Tuple.first |> .drawer
+
+
+steps : List Msg -> Model.Model -> Model.Model
+steps msgs model =
+    List.foldl step model msgs
+
+
+{-| Each archive and where it has got to, in queue order.
+-}
+states : Model.Model -> List ( String, String )
+states model =
+    List.map (\job -> ( job.name, where_ job.state )) model.jobs
+
+
+where_ : Upload.State -> String
+where_ state =
+    case state of
+        Upload.Waiting ->
+            "waiting"
+
+        Upload.Inspecting ->
+            "inspecting"
+
+        Upload.Sending ->
+            "sending"
+
+        Upload.Staged _ ->
+            "staged"
+
+        Upload.Installing ->
+            "installing"
+
+        Upload.Installed _ ->
+            "installed"
+
+        Upload.Refused _ ->
+            "refused"
+
+
+{-| A local check that found nothing to object to.
+-}
+clean : E.Value
+clean =
+    E.object [ ( "checked", E.bool True ) ]
+
+
+{-| A local check that found the archive laid out for somewhere else.
+-}
+misplaced : E.Value
+misplaced =
+    E.object
+        [ ( "checked", E.bool True )
+        , ( "refused"
+          , E.list identity
+                [ E.object
+                    [ ( "Path", E.string "wrong/place.dll" )
+                    , ( "Reason", E.string "is not under any upload root" )
+                    ]
+                ]
+          )
+        ]
+
+
+plan : String -> E.Value
+plan id =
+    E.object
+        [ ( "Id", E.string id )
+        , ( "Bytes", E.int 10 )
+        , ( "RestartRequired", E.bool False )
+        , ( "GameRunning", E.bool False )
+        , ( "Roots", E.list E.string [] )
+        , ( "UnservedRoots", E.list E.string [] )
+        , ( "Files", E.list E.string [] )
+        ]
+
+
+report : E.Value
+report =
+    E.object
+        [ ( "RestartRequired", E.bool False )
+        , ( "GameRunning", E.bool False )
+        , ( "UnservedRoots", E.list E.string [] )
+        , ( "RenamedAside", E.list E.string [] )
+        , ( "Files", E.list E.string [] )
+        ]
+
+
+{-| One archive from dropped to staged, which is where it waits to be answered.
+-}
+upTo : String -> List Msg
+upTo path =
+    [ Preflighted path (Ok clean), UploadStaged path (Ok (plan path)) ]
+
+
+{-| An archive in line with nothing on its way to make it wait.
+
+Read off the states rather than asked of `Upload.next`, so this says the update
+loop started the next one and not merely that it could have worked out which.
+
+-}
+stalled : Model.Model -> Bool
+stalled model =
+    let
+        reached : List String
+        reached =
+            List.map (\job -> where_ job.state) model.jobs
+    in
+    List.member "waiting" reached
+        && not (List.any (\one -> List.member one [ "inspecting", "sending", "installing" ]) reached)
 
 
 suite : Test
@@ -122,6 +233,136 @@ suite =
                         |> toggle Drawer.System
                         |> (\open -> toggle Drawer.System { init | drawer = open })
                         |> Expect.equal Drawer.Closed
+            ]
+        , describe "the upload queue"
+            [ test "several dropped at once all queue, and the first starts" <|
+                \_ ->
+                    step (FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ]) init
+                        |> states
+                        |> Expect.equal
+                            [ ( "a.zip", "inspecting" )
+                            , ( "b.zip", "waiting" )
+                            , ( "c.zip", "waiting" )
+                            ]
+            , test "each one reaching the server hands over to the next" <|
+                -- A mod and its dependencies go in as one drop, so stopping after the first leaves
+                -- the rest sitting there forever.
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ])
+                        |> steps (upTo "/a.zip" ++ upTo "/b.zip" ++ upTo "/c.zip")
+                        |> states
+                        |> Expect.equal
+                            [ ( "a.zip", "staged" )
+                            , ( "b.zip", "staged" )
+                            , ( "c.zip", "staged" )
+                            ]
+            , test "only one is on its way at a time" <|
+                -- The server refuses a second upload while one is in flight.
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ])
+                        |> step (Preflighted "/a.zip" (Ok clean))
+                        |> states
+                        |> Expect.equal
+                            [ ( "a.zip", "sending" )
+                            , ( "b.zip", "waiting" )
+                            , ( "c.zip", "waiting" )
+                            ]
+            , test "a refused archive does not take the queue down with it" <|
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip", "/b.zip" ])
+                        |> step (Preflighted "/a.zip" (Ok misplaced))
+                        |> states
+                        |> Expect.equal [ ( "a.zip", "refused" ), ( "b.zip", "inspecting" ) ]
+            , test "one the server turned away does not either" <|
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip", "/b.zip" ])
+                        |> step (Preflighted "/a.zip" (Ok clean))
+                        |> step (UploadStaged "/a.zip" (Err "413 too large"))
+                        |> states
+                        |> Expect.equal [ ( "a.zip", "refused" ), ( "b.zip", "inspecting" ) ]
+            , test "installing one holds the queue until it is done" <|
+                \_ ->
+                    let
+                        installing : Model.Model
+                        installing =
+                            init
+                                |> step (FilesPicked [ "/a.zip" ])
+                                |> steps (upTo "/a.zip")
+                                |> step (Install "/a.zip" "/a.zip")
+                                |> step (FilesPicked [ "/b.zip" ])
+                    in
+                    ( states installing
+                    , states (step (UploadInstalled "/a.zip" (Ok report)) installing)
+                    )
+                        |> Expect.equal
+                            ( [ ( "a.zip", "installing" ), ( "b.zip", "waiting" ) ]
+                            , [ ( "a.zip", "installed" ), ( "b.zip", "inspecting" ) ]
+                            )
+            , test "discarding one that is holding the queue lets the next go" <|
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip" ])
+                        |> steps (upTo "/a.zip")
+                        |> step (Install "/a.zip" "/a.zip")
+                        |> step (FilesPicked [ "/b.zip" ])
+                        |> step (Discarded "/a.zip")
+                        |> states
+                        |> Expect.equal [ ( "b.zip", "inspecting" ) ]
+            , test "nothing is ever left in line while the queue sits idle" <|
+                -- The whole failure: a queue that stops after the first archive and never picks up
+                -- again, leaving the rest showing a step they are not on.
+                \_ ->
+                    let
+                        drive : List Msg
+                        drive =
+                            FilesPicked [ "/a.zip", "/b.zip", "/c.zip" ]
+                                :: upTo "/a.zip"
+                                ++ [ Install "/a.zip" "/a.zip"
+                                   , UploadInstalled "/a.zip" (Ok report)
+                                   ]
+                                ++ upTo "/b.zip"
+                                ++ [ Preflighted "/c.zip" (Ok misplaced) ]
+
+                        ( ended, stalls ) =
+                            List.foldl
+                                (\msg ( model, seen ) ->
+                                    let
+                                        moved : Model.Model
+                                        moved =
+                                            step msg model
+                                    in
+                                    ( moved, seen ++ [ stalled moved ] )
+                                )
+                                ( init, [] )
+                                drive
+                    in
+                    ( List.member True stalls, states ended )
+                        |> Expect.equal
+                            ( False
+                            , [ ( "a.zip", "installed" )
+                              , ( "b.zip", "staged" )
+                              , ( "c.zip", "refused" )
+                              ]
+                            )
+            , test "an archive already in the queue is not queued twice" <|
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip", "/b.zip" ])
+                        |> step (FilesPicked [ "/b.zip", "/c.zip" ])
+                        |> states
+                        |> List.map Tuple.first
+                        |> Expect.equal [ "a.zip", "b.zip", "c.zip" ]
+            , test "a drop while one is on its way starts nothing new" <|
+                \_ ->
+                    init
+                        |> step (FilesPicked [ "/a.zip" ])
+                        |> step (FilesPicked [ "/b.zip" ])
+                        |> states
+                        |> Expect.equal [ ( "a.zip", "inspecting" ), ( "b.zip", "waiting" ) ]
             ]
         , describe "standing facts"
             [ test "are kept in the order the run states them" <|
