@@ -22,9 +22,9 @@ import (
 const outdatedVersion = "1.4.0"
 
 var (
-	outdatedOnce   sync.Once
-	outdatedBinary string
-	outdatedErr    error
+	outdatedOnce     sync.Once
+	outdatedBinary   string
+	errOutdatedBuild error
 )
 
 // outdated is an install running a client the server considers too old, built once and shared.
@@ -32,11 +32,11 @@ func outdated(t *testing.T) *install {
 	t.Helper()
 
 	outdatedOnce.Do(func() {
-		outdatedBinary, outdatedErr = buildClientAs(outdatedVersion)
+		outdatedBinary, errOutdatedBuild = buildClientAs(outdatedVersion)
 	})
 
-	if outdatedErr != nil {
-		t.Fatalf("building a %s client: %v", outdatedVersion, outdatedErr)
+	if errOutdatedBuild != nil {
+		t.Fatalf("building a %s client: %v", outdatedVersion, errOutdatedBuild)
 	}
 
 	game := newInstall(t)

@@ -8,7 +8,9 @@
 package e2e
 
 import (
+	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -167,7 +169,7 @@ func buildClientAs(version string) (string, error) {
 		return "", err
 	}
 
-	command := exec.Command("go", "build",
+	command := exec.CommandContext(context.Background(), "go", "build",
 		"-ldflags", "-X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version="+version,
 		"-o", output, "./cmd/narconetsync")
 	command.Dir = ".."
@@ -187,23 +189,23 @@ func declaredVersion() (string, error) {
 		return "", fmt.Errorf("reading the version: %w", err)
 	}
 
-	const open, close = "<VersionPrefix>", "</VersionPrefix>"
+	const opening, closing = "<VersionPrefix>", "</VersionPrefix>"
 
-	start := strings.Index(string(contents), open)
+	start := strings.Index(string(contents), opening)
 	if start < 0 {
-		return "", fmt.Errorf("no %s in Directory.Build.props", open)
+		return "", fmt.Errorf("no %s in Directory.Build.props", opening)
 	}
 
-	rest := string(contents)[start+len(open):]
+	rest := string(contents)[start+len(opening):]
 
-	end := strings.Index(rest, close)
+	end := strings.Index(rest, closing)
 	if end < 0 {
-		return "", fmt.Errorf("unterminated %s in Directory.Build.props", open)
+		return "", fmt.Errorf("unterminated %s in Directory.Build.props", opening)
 	}
 
 	version := strings.TrimSpace(rest[:end])
 	if version == "" {
-		return "", fmt.Errorf("empty %s in Directory.Build.props", open)
+		return "", fmt.Errorf("empty %s in Directory.Build.props", opening)
 	}
 
 	return version, nil
@@ -291,7 +293,7 @@ func findServerBuild() (string, error) {
 		}
 	}
 
-	return "", fmt.Errorf("no server mod build found — run 'mise run build:server' first")
+	return "", errors.New("no server mod build found — run 'mise run build:server' first")
 }
 
 // waitForNarcoNet polls the mod's own endpoint. /health goes live before the mod has loaded, so it
@@ -299,14 +301,20 @@ func findServerBuild() (string, error) {
 func waitForNarcoNet() error {
 	client := &http.Client{
 		Timeout:   5 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // self-signed by design
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
 	}
 
 	deadline := time.Now().Add(readyDeadline)
 	var lastErr error
 
 	for time.Now().Before(deadline) {
-		response, err := client.Get(serverURL + "/narconet/version")
+		request, err := http.NewRequestWithContext(
+			context.Background(), http.MethodGet, serverURL+"/narconet/version", nil)
+		if err != nil {
+			return err
+		}
+
+		response, err := client.Do(request)
 		if err == nil {
 			_ = response.Body.Close()
 			if response.StatusCode == http.StatusOK {
@@ -325,7 +333,8 @@ func waitForNarcoNet() error {
 }
 
 func compose(arguments ...string) error {
-	command := exec.Command("docker", append([]string{"compose", "-f", "docker-compose.yml"}, arguments...)...)
+	command := exec.CommandContext(
+		context.Background(), "docker", append([]string{"compose", "-f", "docker-compose.yml"}, arguments...)...)
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 

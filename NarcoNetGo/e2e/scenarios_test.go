@@ -325,7 +325,7 @@ func TestTheClientDoesNotReplaceItself(t *testing.T) {
 
 	// Run the copy from inside the install, with no --game-dir, so it locates the root the way a
 	// double-click would and recognises itself.
-	command := exec.Command(game.path(own), "--no-pause")
+	command := exec.CommandContext(t.Context(), game.path(own), "--no-pause")
 	command.Dir = game.Root
 	command.Env = append(os.Environ(), "NARCONET_PROFILE=")
 

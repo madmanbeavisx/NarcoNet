@@ -24,14 +24,19 @@ const serverModsPath = "SPT_Runtime/user/mods"
 func httpClient() *http.Client {
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // self-signed by design
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
 	}
 }
 
 func get(t *testing.T, path string) (int, string) {
 	t.Helper()
 
-	response, err := httpClient().Get(serverURL + path)
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, serverURL+path, nil)
+	if err != nil {
+		t.Fatalf("GET %s: %v", path, err)
+	}
+
+	response, err := httpClient().Do(request)
 	if err != nil {
 		t.Fatalf("GET %s: %v", path, err)
 	}

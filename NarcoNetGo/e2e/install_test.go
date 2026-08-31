@@ -175,7 +175,7 @@ func (i *install) runWithEnv(environment []string, arguments ...string) (string,
 
 	arguments = append([]string{"--game-dir", i.Root, "--no-pause"}, arguments...)
 
-	command := exec.Command(i.client, arguments...)
+	command := exec.CommandContext(i.t.Context(), i.client, arguments...)
 	// Cleared rather than inherited: a developer's shell should not change what a test asserts.
 	command.Env = append(os.Environ(), "NARCONET_PROFILE=")
 	command.Env = append(command.Env, environment...)

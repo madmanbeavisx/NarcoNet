@@ -65,7 +65,7 @@ func offer(t *testing.T, key string, declared int64, body *counted) (int, error)
 
 	sending := &http.Client{
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // self-signed by design
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 
 			// Without this the transport does not wait for the 100 at all: it writes the body
 			// immediately and the header becomes decoration.
@@ -201,14 +201,14 @@ func TestAnUploadedModIsRecordedRatherThanWorkedOut(t *testing.T) {
 	}
 
 	var plan struct {
-		Id string `json:"Id"`
+		ID string `json:"Id"`
 	}
 
 	if err := json.Unmarshal(raw, &plan); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := held.Apply(context.Background(), plan.Id, key); err != nil {
+	if _, err := held.Apply(context.Background(), plan.ID, key); err != nil {
 		t.Fatalf("installing: %v", err)
 	}
 
@@ -239,7 +239,7 @@ func dataArchive(t *testing.T, name, contents string) string {
 
 	path := filepath.Join(t.TempDir(), "data.zip")
 
-	file, err := os.Create(path) //nolint:gosec // under t.TempDir()
+	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}

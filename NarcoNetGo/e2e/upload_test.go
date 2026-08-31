@@ -110,7 +110,7 @@ func bulkArchive(t *testing.T, name string, size int) string {
 
 	path := filepath.Join(t.TempDir(), "bulk.zip")
 
-	file, err := os.Create(path) //nolint:gosec // under t.TempDir()
+	file, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestAnArchiveLargerThanKestrelsOwnLimitStillArrives(t *testing.T) {
 	}
 
 	var plan struct {
-		Id    string `json:"Id"`
+		ID    string `json:"Id"`
 		Bytes int64  `json:"Bytes"`
 	}
 
@@ -169,7 +169,7 @@ func TestAnArchiveLargerThanKestrelsOwnLimitStillArrives(t *testing.T) {
 
 	// Discarded rather than installed: what it holds is padding, and installing it would put 32 MB
 	// into the tree every later test compares against.
-	if err := api(t).Discard(context.Background(), plan.Id, uploadKey(t)); err != nil {
+	if err := api(t).Discard(context.Background(), plan.ID, uploadKey(t)); err != nil {
 		t.Errorf("discarding: %v", err)
 	}
 }
@@ -223,7 +223,7 @@ func TestASecondUploadWhileOneIsInFlightIsRefused(t *testing.T) {
 	request.ContentLength = int64(len(body))
 
 	sending := &http.Client{
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // self-signed by design
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
 		Timeout:   time.Minute,
 	}
 
@@ -246,12 +246,12 @@ func TestASecondUploadWhileOneIsInFlightIsRefused(t *testing.T) {
 		defer func() { _ = response.Body.Close() }()
 
 		var plan struct {
-			Id string `json:"Id"`
+			ID string `json:"Id"`
 		}
 
 		_ = json.NewDecoder(response.Body).Decode(&plan)
 
-		first <- arrival{status: response.StatusCode, id: plan.Id}
+		first <- arrival{status: response.StatusCode, id: plan.ID}
 	}()
 
 	t.Cleanup(func() {
@@ -286,7 +286,7 @@ func TestASecondUploadWhileOneIsInFlightIsRefused(t *testing.T) {
 
 // servedPlugin is one entry of the Plugins array the mods endpoint reports.
 type servedPlugin struct {
-	Guid    string `json:"Guid"`
+	GUID    string `json:"Guid"`
 	Version string `json:"Version"`
 	Path    string `json:"Path"`
 }
@@ -317,7 +317,7 @@ func TestTheServerSaysWhichPluginsAClientWouldReceive(t *testing.T) {
 		t.Fatalf("got %+v, want the one served plugin", found)
 	}
 
-	if found[0].Guid != "flir.enemymarkers" || found[0].Version != "1.4.0" {
+	if found[0].GUID != "flir.enemymarkers" || found[0].Version != "1.4.0" {
 		t.Errorf("got %+v, want flir.enemymarkers 1.4.0", found[0])
 	}
 
@@ -351,7 +351,7 @@ func TestAnArchiveIsStagedAndOnlyInstalledWhenAsked(t *testing.T) {
 	}
 
 	var plan struct {
-		Id    string `json:"Id"`
+		ID    string `json:"Id"`
 		Files []struct {
 			Path string `json:"Path"`
 		} `json:"Files"`
@@ -361,7 +361,7 @@ func TestAnArchiveIsStagedAndOnlyInstalledWhenAsked(t *testing.T) {
 		t.Fatalf("reading the plan: %v", err)
 	}
 
-	if plan.Id == "" {
+	if plan.ID == "" {
 		t.Fatal("a staged archive has an id to answer about")
 	}
 
@@ -375,7 +375,7 @@ func TestAnArchiveIsStagedAndOnlyInstalledWhenAsked(t *testing.T) {
 		t.Fatal("staging wrote the file before anyone agreed to it")
 	}
 
-	if _, err := held.Apply(context.Background(), plan.Id, key); err != nil {
+	if _, err := held.Apply(context.Background(), plan.ID, key); err != nil {
 		t.Fatalf("installing: %v", err)
 	}
 
@@ -402,14 +402,14 @@ func TestADiscardedArchiveInstallsNothing(t *testing.T) {
 	}
 
 	var plan struct {
-		Id string `json:"Id"`
+		ID string `json:"Id"`
 	}
 
 	if err := json.Unmarshal(raw, &plan); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := held.Discard(context.Background(), plan.Id, key); err != nil {
+	if err := held.Discard(context.Background(), plan.ID, key); err != nil {
 		t.Fatalf("discarding: %v", err)
 	}
 
@@ -512,14 +512,14 @@ func TestAnInstalledPluginBecomesOneTheServerSaysItServes(t *testing.T) {
 	}
 
 	var plan struct {
-		Id string `json:"Id"`
+		ID string `json:"Id"`
 	}
 
 	if err := json.Unmarshal(raw, &plan); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := held.Apply(context.Background(), plan.Id, key); err != nil {
+	if _, err := held.Apply(context.Background(), plan.ID, key); err != nil {
 		t.Fatalf("installing: %v", err)
 	}
 
@@ -541,7 +541,7 @@ func TestAnInstalledPluginBecomesOneTheServerSaysItServes(t *testing.T) {
 		t.Fatalf("what was installed is not what the server says it serves: %+v", servedPlugins(t))
 	}
 
-	if landed.Guid != "flir.enemymarkers" || landed.Version != "1.4.0" {
+	if landed.GUID != "flir.enemymarkers" || landed.Version != "1.4.0" {
 		t.Errorf("got %+v, want the plugin as the game would read it", landed)
 	}
 
