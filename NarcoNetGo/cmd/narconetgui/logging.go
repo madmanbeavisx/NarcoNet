@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
 )
@@ -22,8 +23,8 @@ const logFileName = "narconetgui.log"
 // nothing. Every message this program already writes was invisible on the one platform where being
 // able to read them matters most.
 //
-// Truncated per run rather than appended to. What is wanted is the last run, and a file nobody
-// rotates is a file that grows until somebody notices.
+// Two runs are kept: this one and the one before it. Appending would grow without limit, and
+// keeping only the current run loses the evidence whenever the answer is "it worked the time before".
 //
 // The file is left open for the life of the process. Nothing here buffers, so every message has
 // reached the operating system by the time it returns — and the paths worth reading about are the
@@ -33,6 +34,8 @@ func startLogging() {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			continue
 		}
+
+		keepPrevious(path)
 
 		file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
@@ -44,6 +47,23 @@ func startLogging() {
 
 		return
 	}
+}
+
+// keepPrevious moves the last run's log aside, over whatever was there before it. Two runs is the
+// whole of the retention: the rename drops the third.
+//
+// Best effort. A log that could not be moved aside is not a reason to start without one, and the
+// first run of all has nothing to move.
+func keepPrevious(path string) {
+	_ = os.Rename(path, previousLog(path))
+}
+
+// previousLog is where the run before this one is kept: narconetgui.log becomes
+// narconetgui.previous.log, so the two sort together and neither looks like a stray.
+func previousLog(path string) string {
+	extension := filepath.Ext(path)
+
+	return strings.TrimSuffix(path, extension) + ".previous" + extension
 }
 
 // logDestinations is where the log may go, best first. The temporary directory is the fallback for
