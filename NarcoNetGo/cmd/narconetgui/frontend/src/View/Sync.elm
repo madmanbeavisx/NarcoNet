@@ -11,7 +11,7 @@ have to work out a second dialect of it here.
 import Html exposing (Html, button, div, input, label, li, p, span, text, ul)
 import Html.Attributes exposing (checked, class, classList, disabled, title, type_)
 import Html.Events exposing (onCheck, onClick)
-import Model exposing (Model)
+import Model exposing (Model, Remote(..))
 import Msg exposing (Msg(..))
 import Sync exposing (State(..))
 
@@ -77,30 +77,50 @@ fact held =
         ]
 
 
-{-| Nothing has run yet. Without a game install there is nothing to sync, and
-saying so beats a button that only fails.
+{-| Nothing has run yet.
+
+Two different things stop a run and they are not the same news. Somewhere with
+no game install has nothing to sync and never will. A server that has not
+answered has everything to sync and no way to know what — which is worth
+another try, not a description of an empty room.
+
+Asked of the install rather than of `local`, which is the versions read off disk
+once the server has said which files to read. Without a server that stays empty,
+so judging by it told a player inside a perfectly good install that they were not
+in one.
+
 -}
 idle : Model -> Html Msg
 idle model =
-    if model.local.found then
-        div []
-            [ p [] [ text "Check this install against the server and bring it in step." ]
-            , div [ class "sync-actions" ] [ start model "Check for changes" ]
-            ]
-
-    else
+    if not model.servers.installFound then
         div [ class "empty" ]
             [ p [] [ text "No game data here" ]
             , p [ class "muted" ]
                 [ text "This window is not inside a game install, so there is nothing to sync." ]
             ]
 
+    else
+        case model.mods of
+            Failed reason ->
+                div [ class "empty" ]
+                    [ p [] [ text "Not connected to the server, so there is nothing to compare against." ]
+                    , p [ class "reason is-bad" ] [ text reason ]
+                    , div [ class "sync-actions" ]
+                        [ button [ class "button", onClick Reload ] [ text "Try again" ] ]
+                    ]
+
+            _ ->
+                div []
+                    [ p [] [ text "Check this install against the server and bring it in step." ]
+                    , div [ class "sync-actions" ] [ start model "Check for changes" ]
+                    ]
+
 
 start : Model -> String -> Html Msg
 start model caption =
     button
         [ class "button"
-        , disabled (not model.local.found)
+        , disabled (not model.servers.installFound)
         , onClick StartSync
         ]
         [ text caption ]
