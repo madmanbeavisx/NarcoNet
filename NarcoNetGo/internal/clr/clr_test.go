@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -162,6 +163,19 @@ func TestAnAssemblyDeclaringNoMetadataSaysNothing(t *testing.T) {
 
 	if declared != nil {
 		t.Errorf("got %+v, want nothing", declared)
+	}
+}
+
+func TestTheFixturePluginDeclaresTheSptItNeeds(t *testing.T) {
+	found, err := clr.Dependencies(pluginFixture)
+	if err != nil {
+		t.Fatalf("reading the fixture: %v", err)
+	}
+
+	want := []clr.Dependency{{GUID: "com.SPT.core", Minimum: "4.0.0", Hard: true}}
+
+	if !reflect.DeepEqual(found, want) {
+		t.Errorf("got %+v, want %+v", found, want)
 	}
 }
 

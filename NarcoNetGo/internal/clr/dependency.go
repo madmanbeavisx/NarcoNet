@@ -12,10 +12,17 @@ type Dependency struct {
 
 	// Minimum is empty when the attribute stated flags instead of a version.
 	Minimum string
+
+	// Hard is BepInEx skipping the plugin entirely when this is absent. A soft dependency only
+	// orders the two when both are present.
+	Hard bool
 }
 
 // dependencyAttribute is what a plugin says it needs loaded before it.
 const dependencyAttribute = "BepInDependency"
+
+// dependencyFlagHard is DependencyFlags.HardDependency.
+const dependencyFlagHard = 1
 
 // Dependencies reads every [BepInDependency] a plugin declares.
 //
@@ -45,26 +52,49 @@ func (i *image) dependencies() []Dependency {
 	var found []Dependency
 
 	i.attributes(func(name string, value []byte, _ uint32) bool {
-		if name != dependencyAttribute || len(value) < 2 || binary.LittleEndian.Uint16(value) != blobProlog {
+		if name != dependencyAttribute {
 			return true
 		}
 
-		guid, rest, ok := serString(value[2:])
-		if !ok || guid == "" {
-			return true
+		if dependency, ok := decodeDependency(value); ok {
+			found = append(found, dependency)
 		}
-
-		minimum := ""
-		if candidate, _, ok := serString(rest); ok && looksLikeVersion(candidate) {
-			minimum = candidate
-		}
-
-		found = append(found, Dependency{GUID: guid, Minimum: minimum})
 
 		return true
 	})
 
 	return found
+}
+
+// decodeDependency reads one [BepInDependency] blob.
+func decodeDependency(value []byte) (Dependency, bool) {
+	if len(value) < 2 || binary.LittleEndian.Uint16(value) != blobProlog {
+		return Dependency{}, false
+	}
+
+	guid, rest, ok := serString(value[2:])
+	if !ok || guid == "" {
+		return Dependency{}, false
+	}
+
+	// The version overload, which BepInEx defines in terms of the hard one.
+	if candidate, _, ok := serString(rest); ok && looksLikeVersion(candidate) {
+		return Dependency{GUID: guid, Minimum: candidate, Hard: true}, true
+	}
+
+	return Dependency{GUID: guid, Hard: hard(rest)}, true
+}
+
+// hard reads the DependencyFlags the attribute stated.
+//
+// A tail too short to hold the enum is read as a hard dependency, which is the attribute's own
+// default.
+func hard(rest []byte) bool {
+	if len(rest) < 4 {
+		return true
+	}
+
+	return binary.LittleEndian.Uint32(rest)&dependencyFlagHard != 0
 }
 
 // looksLikeVersion is digits and dots. The flags overload's bytes do not read as one.

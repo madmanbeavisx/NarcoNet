@@ -7,7 +7,11 @@ namespace NarcoNet.Server.Utilities;
 internal sealed record PluginIdentity(string Guid, string Name, string Version);
 
 /// <summary>What a plugin needs loaded before it, and the oldest version that will do.</summary>
-internal sealed record PluginDependency(string Guid, string? Minimum);
+/// <summary>
+///     What a plugin needs loaded before it. <paramref name="Hard"/> is BepInEx skipping the plugin
+///     entirely when this is absent; a soft dependency only orders the two when both are present.
+/// </summary>
+internal sealed record PluginDependency(string Guid, string? Minimum, bool Hard);
 
 /// <summary>
 ///     Reads the <c>[BepInPlugin]</c> a client plugin declares, which carries the name and version a
@@ -30,6 +34,9 @@ internal static class PluginMetadata
 
     /// <summary>What a plugin says it needs loaded before it.</summary>
     private const string DependencyAttribute = "BepInDependency";
+
+    /// <summary>DependencyFlags.HardDependency.</summary>
+    private const int HardDependency = 1;
 
     /// <summary>The prolog every custom attribute blob starts with.</summary>
     private const ushort BlobProlog = 1;
@@ -167,13 +174,46 @@ internal static class PluginMetadata
                 return null;
             }
 
-            string? minimum = blob.RemainingBytes > 0 ? blob.ReadSerializedString() : null;
+            // Two struct copies, each positioned just after the guid: which overload was used is
+            // only knowable by trying to read the tail as a version.
+            string? minimum = Minimum(blob);
 
-            return new PluginDependency(guid, LooksLikeVersion(minimum) ? minimum : null);
+            return new PluginDependency(guid, minimum, minimum != null || Hard(blob));
         }
         catch (Exception e) when (e is BadImageFormatException or ArgumentOutOfRangeException)
         {
             return null;
+        }
+    }
+
+    /// <summary>The version the attribute stated, or null for the flags overload.</summary>
+    private static string? Minimum(BlobReader tail)
+    {
+        try
+        {
+            string? candidate = tail.RemainingBytes > 0 ? tail.ReadSerializedString() : null;
+
+            return LooksLikeVersion(candidate) ? candidate : null;
+        }
+        catch (BadImageFormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    ///     The DependencyFlags the attribute stated. A tail too short to hold the enum is read as a
+    ///     hard dependency, which is the attribute's own default.
+    /// </summary>
+    private static bool Hard(BlobReader tail)
+    {
+        try
+        {
+            return tail.RemainingBytes < sizeof(int) || (tail.ReadInt32() & HardDependency) != 0;
+        }
+        catch (BadImageFormatException)
+        {
+            return true;
         }
     }
 

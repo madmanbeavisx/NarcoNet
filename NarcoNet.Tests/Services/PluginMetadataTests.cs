@@ -132,4 +132,115 @@ public class PluginMetadataTests
     {
         Assert.Null(PluginMetadata.Read(Path.GetTempPath()));
     }
+
+    [Fact]
+    public void The_Fixture_Declares_The_Spt_It_Needs()
+    {
+        PluginDependency dependency = Assert.Single(PluginMetadata.ReadDependencies(SamplePlugin));
+
+        Assert.Equal("com.SPT.core", dependency.Guid);
+        Assert.Equal("4.0.0", dependency.Minimum);
+        Assert.True(dependency.Hard);
+    }
+
+    /// <summary>
+    ///     The two overloads, read off blobs this repository's own compiler emitted.
+    ///
+    ///     <see cref="BepInDependency"/> here is a stand-in: BepInEx is not referenced, and the
+    ///     reader matches on the type name alone, so what the compiler writes for these is the same
+    ///     blob a real plugin carries.
+    /// </summary>
+    private static PluginDependency Declared(string guid)
+    {
+        IReadOnlyList<PluginDependency> found =
+            PluginMetadata.ReadDependencies(typeof(PluginMetadataTests).Assembly.Location);
+
+        return Assert.Single(found, dependency => dependency.Guid == guid);
+    }
+
+    [Fact]
+    public void A_Stated_Version_Is_A_Hard_Dependency()
+    {
+        PluginDependency dependency = Declared("test.version.overload");
+
+        Assert.Equal("2.1.0", dependency.Minimum);
+        Assert.True(dependency.Hard);
+    }
+
+    [Fact]
+    public void A_Bare_Dependency_Is_Hard()
+    {
+        // No flags written, so the compiler fills in the attribute's own default.
+        PluginDependency dependency = Declared("test.bare");
+
+        Assert.Null(dependency.Minimum);
+        Assert.True(dependency.Hard);
+    }
+
+    [Fact]
+    public void A_Soft_Dependency_Is_Not_Hard()
+    {
+        // BepInEx loads the plugin without this one present; it only orders the two.
+        PluginDependency dependency = Declared("test.soft");
+
+        Assert.Null(dependency.Minimum);
+        Assert.False(dependency.Hard);
+    }
+
+    [Fact]
+    public void An_Explicit_Hard_Flag_Is_Hard()
+    {
+        Assert.True(Declared("test.hard").Hard);
+    }
+
+    [Fact]
+    public void Flags_Are_Not_Read_As_A_Version()
+    {
+        // The enum's bytes put a NUL where a version's first digit would be, which is the only thing
+        // telling the two overloads apart.
+        Assert.All(
+            new[] { "test.bare", "test.soft", "test.hard" },
+            guid => Assert.Null(Declared(guid).Minimum));
+    }
 }
+
+/// <summary>What BepInEx means by a dependency it will and will not start without.</summary>
+[Flags]
+internal enum DependencyFlags
+{
+    HardDependency = 1,
+    SoftDependency = 2,
+}
+
+/// <summary>
+///     Stands in for BepInEx's attribute, which is not referenced here. Named exactly as BepInEx
+///     names it, which is what the reader matches on.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
+internal sealed class BepInDependency : Attribute
+{
+    public BepInDependency(string dependencyGuid, DependencyFlags flags = DependencyFlags.HardDependency)
+    {
+        DependencyGuid = dependencyGuid;
+        Flags = flags;
+    }
+
+    public BepInDependency(string dependencyGuid, string minimumVersion)
+    {
+        DependencyGuid = dependencyGuid;
+        MinimumVersion = minimumVersion;
+    }
+
+    public string DependencyGuid { get; }
+
+    public DependencyFlags Flags { get; }
+
+    public string? MinimumVersion { get; }
+}
+
+/// <summary>Carries the declarations the tests above read back out of this assembly.</summary>
+[BepInDependency("test.version.overload", "2.1.0")]
+[BepInDependency("test.bare")]
+[BepInDependency("test.soft", DependencyFlags.SoftDependency)]
+[BepInDependency("test.hard", DependencyFlags.HardDependency)]
+internal sealed class DeclaresDependencies;
