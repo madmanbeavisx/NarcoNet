@@ -15,8 +15,10 @@ func dependencyBlob(args ...[]byte) []byte {
 	return append(value, 0x00, 0x00)
 }
 
+// serText is a length-prefixed string. One byte of prefix covers anything up to 0x7F, which every
+// guid and version here is far short of.
 func serText(value string) []byte {
-	return append([]byte{byte(len(value))}, value...)
+	return append([]byte{byte(len(value))}, value...) //nolint:gosec // test literals, all under 0x7F
 }
 
 func serFlags(value uint32) []byte {

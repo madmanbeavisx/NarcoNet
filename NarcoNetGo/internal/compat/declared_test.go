@@ -34,7 +34,7 @@ func rebranded(t *testing.T, guid string) string {
 	}
 
 	path := filepath.Join(t.TempDir(), "rebranded.dll")
-	if err := os.WriteFile(path, swapped, 0o600); err != nil {
+	if err := os.WriteFile(path, swapped, 0o600); err != nil { //nolint:gosec // under t.TempDir()
 		t.Fatal(err)
 	}
 
