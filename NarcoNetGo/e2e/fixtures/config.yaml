@@ -40,6 +40,23 @@ syncPaths:
     silent: false
     restartRequired: false
 
+  # 'auto': on once the files are on the server, off while they are not, and it stays on once this
+  # server has served it even if the files later vanish. Both sit inside the BepInEx/plugins
+  # catch-all, so each owns its own files and its resolved state is what decides whether they sync.
+  - name: "(Optional) Auto, present"
+    path: BepInEx/plugins/AutoPresent
+    enabled: auto
+    enforced: false
+    silent: false
+    restartRequired: false
+
+  - name: "(Optional) Auto, never here"
+    path: BepInEx/plugins/AutoAbsent
+    enabled: auto
+    enforced: false
+    silent: false
+    restartRequired: false
+
   # The client's own data folder, synced. An admin can point a sync path anywhere, and NarcoNet
   # keeps its bookkeeping here — the record of what it installed, staged updates, the standalone
   # client's settings. The server holds one file under it and none of those, so without protection

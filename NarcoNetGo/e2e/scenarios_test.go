@@ -19,6 +19,7 @@ import (
 var everything = []string{
 	"BepInEx/patchers/Patcher.dll",
 	"BepInEx/plugins/AlphaMod/Alpha.dll",
+	"BepInEx/plugins/AutoPresent/Auto.dll",
 	"BepInEx/plugins/AlphaMod/data/nested.js",
 	"BepInEx/plugins/BetaMod.dll",
 	"BepInEx/plugins/EnemyMarkers/EnemyMarkers.dll",

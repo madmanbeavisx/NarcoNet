@@ -41,6 +41,10 @@ var serverFiles = map[string]string{
 	"BepInEx/plugins/OptOut/Opt.dll":          "opt-out mod",
 	"BepInEx/plugins/OptIn/OptIn.dll":         "opt-in mod, nobody gets this by default",
 
+	// Behind an 'enabled: auto' sync path, which resolves on because this is here. Its twin,
+	// AutoAbsent, has no files at all and resolves off.
+	"BepInEx/plugins/AutoPresent/Auto.dll": "auto, and the files are here",
+
 	// Rewritten mid-run by TestAChangeOnTheServerReachesTheNextSync, so nothing else asserts what it
 	// holds. Its content is the only thing that ever changes while the server is up.
 	"BepInEx/plugins/Volatile/Volatile.dll": volatileFirst,

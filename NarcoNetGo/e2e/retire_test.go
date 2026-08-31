@@ -137,6 +137,70 @@ func TestARetiredModIsNotMistakenForAMisconfiguredServer(t *testing.T) {
 	}
 }
 
+// dropOptOutFromConfig takes the opt-out mod out of the config and leaves its files where they are.
+//
+// The half of retirement that must not retire anything. BepInEx/plugins sits above this path, so
+// with the entry gone the catch-all serves those same files — and a tombstone would tell clients to
+// delete what the server is still handing them.
+func dropOptOutFromConfig(t *testing.T) {
+	t.Helper()
+
+	original, err := os.ReadFile(serverConfigPath)
+	if err != nil {
+		t.Fatalf("reading the server config: %v", err)
+	}
+
+	if !strings.Contains(string(original), optOutBlock) {
+		t.Fatalf("the opt-out block is not in %s as written here — the fixture and this test have drifted",
+			serverConfigPath)
+	}
+
+	t.Cleanup(func() {
+		if err := os.WriteFile(serverConfigPath, original, 0o644); err != nil {
+			t.Errorf("restoring the server config: %v", err)
+		}
+
+		restartServer(t)
+	})
+
+	updated := strings.Replace(string(original), optOutBlock, "", 1)
+	if err := os.WriteFile(serverConfigPath, []byte(updated), 0o644); err != nil {
+		t.Fatalf("rewriting the server config: %v", err)
+	}
+
+	restartServer(t)
+}
+
+// TestAPathDroppedFromTheConfigButStillOnDiskIsNotRetired is the inverse of retirement, and the one
+// where a wrong answer deletes files the server is actively serving.
+//
+// An admin folding a mod back into the catch-all above it removes only the entry. Nothing about the
+// mod changed — the same files go to the same clients — so nothing may be uninstalled.
+func TestAPathDroppedFromTheConfigButStillOnDiskIsNotRetired(t *testing.T) {
+	game := newInstall(t)
+
+	game.run()
+	if !game.exists(optOutFile) {
+		t.Fatal("precondition: the mod should be installed before its entry is dropped")
+	}
+
+	dropOptOutFromConfig(t)
+
+	output := game.run()
+
+	if !game.exists(optOutFile) {
+		t.Error("a path still on disk was retired, and the client deleted what the catch-all serves")
+	}
+
+	if strings.Contains(output, "removed from the server") {
+		t.Errorf("nothing was retired, so nothing should say so, got:\n%s", output)
+	}
+
+	if strings.Contains(output, "refusing to delete") {
+		t.Errorf("the files are still served, so no path went empty, got:\n%s", output)
+	}
+}
+
 // TestAClientThatNeverHadTheModIsUnaffected: a retirement is an instruction to undo an install, and
 // an install that never happened has nothing to undo.
 func TestAClientThatNeverHadTheModIsUnaffected(t *testing.T) {
