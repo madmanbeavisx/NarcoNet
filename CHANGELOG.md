@@ -2,6 +2,20 @@
 
 <!-- towncrier release notes start -->
 
+## [1.8.0] - 2026-09-01
+
+### Features
+
+- The uploader warns when a mod needs a plugin nothing on the server provides, counting the rest of the drop as well as what is already installed.
+- Reopen the window where it was. Keep geometry.
+
+
+### Bug Fixes
+
+- An out-of-date client no longer empties the served file list for every other client on its profile, which could make them delete their synced mods.
+- The sync tab no longer says the game install is not found when only the server is unreachable.
+- Uploading several archives at once now works.
+
 ## [1.7.0] - 2026-08-27
 
 ### Features
