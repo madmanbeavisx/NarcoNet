@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -190,6 +189,18 @@ type PreflightResult struct {
 	// Refused are entries the server would refuse the whole archive over, which is a different and
 	// blunter failure: nothing in it lands, whatever else it holds.
 	Refused []compat.PathProblem `json:"refused"`
+
+	// Read is false when the archive would not open here, or the walk stopped at its bounds.
+	// Provides and Requires are then part of what it holds rather than all of it, and a caller must
+	// not conclude anything is absent from them.
+	Read bool `json:"read"`
+
+	// Provides is what this archive would install, by the GUID a dependent names it with.
+	Provides []compat.Provided `json:"provides"`
+
+	// Requires is what those plugins need loaded before them. SPT's own modules are not in it:
+	// whether this server is new enough for them is what Incompatible answers.
+	Requires []compat.Required `json:"requires"`
 }
 
 // Preflight checks an archive against the server's SPT before uploading it.
@@ -217,26 +228,34 @@ func (s *NarcoNetService) Preflight(path string) (PreflightResult, error) {
 		}
 	}
 
+	// A server too old to answer, or one that will not, leaves nothing to judge compatibility
+	// against. What the archive declares is worth reading either way, so the read happens regardless
+	// and Judged says whether the SPT half of it was asked.
 	spt, err := api.SptVersion(context.Background())
-	if err != nil || strings.TrimSpace(spt) == "" {
-		// A server too old to answer, or one that will not. Uploading and letting it judge is the
-		// honest fallback; refusing here on no information would be worse.
-		return PreflightResult{}, nil
+	if err != nil {
+		spt = ""
 	}
 
 	checking := &throttle{}
 
-	found, complete, err := compat.CheckWithProgress(path, spt, func(done, total int) {
+	found, err := compat.Inspect(path, spt, func(done, total int) {
 		s.progress(checking, path, "checking", int64(done), int64(total))
 	})
 
-	if err != nil || !complete {
-		// Unreadable here does not mean unreadable there, and a walk that stopped at its bounds saw
-		// only part of the archive. Neither is a verdict: it goes up, and the server answers.
+	if err != nil {
+		// Unreadable here does not mean unreadable there. Not a verdict: it goes up, and the server
+		// answers.
 		return PreflightResult{}, nil
 	}
 
-	return PreflightResult{Checked: true, Incompatible: found}, nil
+	return PreflightResult{
+		// A walk that stopped at its bounds saw only part of the archive, so it has not cleared it.
+		Checked:      found.Complete && found.Judged,
+		Incompatible: found.Incompatible,
+		Read:         found.Complete,
+		Provides:     found.Provides,
+		Requires:     found.Requires,
+	}, nil
 }
 
 // Apply installs a staged archive, after the admin has read what it would do.

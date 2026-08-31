@@ -668,9 +668,23 @@ func Plugin(path string) (*Identity, error) {
 		return nil, err
 	}
 
+	return img.plugin(), nil
+}
+
+// PluginOf is the same for an assembly held in memory, as one inside an archive is.
+func PluginOf(assembly []byte) (*Identity, error) {
+	img, err := read(assembly)
+	if err != nil {
+		return nil, err
+	}
+
+	return img.plugin(), nil
+}
+
+func (i *image) plugin() *Identity {
 	var found *Identity
 
-	img.attributes(func(name string, value []byte, _ uint32) bool {
+	i.attributes(func(name string, value []byte, _ uint32) bool {
 		if name != "BepInPlugin" || len(value) < 2 || binary.LittleEndian.Uint16(value) != blobProlog {
 			return true
 		}
@@ -701,7 +715,7 @@ func Plugin(path string) (*Identity, error) {
 		return false
 	})
 
-	return found, nil
+	return found
 }
 
 // release drops the build metadata a semantic version carries after a plus. "1.0.4+f27d58af…" is

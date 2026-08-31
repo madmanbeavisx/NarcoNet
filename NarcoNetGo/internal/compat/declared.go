@@ -1,0 +1,120 @@
+package compat
+
+import (
+	"strings"
+
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/clr"
+)
+
+// pluginRoot is where BepInEx looks. An attributed assembly anywhere else is never loaded as one,
+// so it neither provides a dependency nor declares one that matters.
+const pluginRoot = "BepInEx/plugins/"
+
+// Provided is a plugin an archive would install, by the GUID a dependent names it with.
+type Provided struct {
+	Path    string `json:"path"`
+	GUID    string `json:"guid"`
+	Version string `json:"version"`
+}
+
+// Required is what a plugin in an archive needs loaded before it.
+type Required struct {
+	Path string `json:"path"`
+	GUID string `json:"guid"`
+
+	// Minimum is empty when the attribute stated flags instead of a version.
+	Minimum string `json:"minimum"`
+
+	// Hard is BepInEx skipping the plugin entirely when this is absent.
+	Hard bool `json:"hard"`
+}
+
+// Inspection is everything one read of an archive can say about it.
+type Inspection struct {
+	// Complete is false when the archive would not open here, or the walk stopped at its bounds.
+	// Provides and Requires are then part of what it holds rather than all of it, and a caller must
+	// not conclude anything is absent from them.
+	Complete bool
+
+	// Judged is false when there was no SPT version to compare against. Not a verdict: Incompatible
+	// is empty because nothing was asked, not because nothing was wrong.
+	Judged bool
+
+	// Incompatible is what this SPT would refuse to load.
+	Incompatible []Incompatible
+
+	// Provides and Requires cover the client plugins only, and are readable whether or not the SPT
+	// version was.
+	Provides []Provided
+	Requires []Required
+}
+
+// Inspect reads every assembly in an archive once and reports everything that read can say.
+//
+// One walk, because extracting the assemblies is the expensive part and a large archive must not be
+// read twice to answer two questions about the same bytes.
+func Inspect(archivePath, sptVersion string, onProgress func(done, total int)) (Inspection, error) {
+	held, complete, err := assemblies(archivePath, onProgress)
+	if err != nil {
+		return Inspection{}, err
+	}
+
+	spt := parseVersion(sptVersion)
+	found := Inspection{Complete: complete, Judged: spt != nil}
+
+	for _, one := range held {
+		serverMod := strings.HasPrefix(strings.ToLower(one.path), strings.ToLower(serverModRoot))
+
+		if spt != nil {
+			var reason string
+
+			if serverMod {
+				reason = serverRefusal(spt, one.bytes)
+			} else {
+				reason = pluginRefusal(spt, one.bytes)
+			}
+
+			if reason != "" {
+				found.Incompatible = append(found.Incompatible, Incompatible{Path: one.path, Reason: reason})
+			}
+		}
+
+		if !serverMod && strings.HasPrefix(strings.ToLower(one.path), strings.ToLower(pluginRoot)) {
+			found.declare(one)
+		}
+	}
+
+	return found, nil
+}
+
+// declare records what one client plugin is and what it asks for.
+func (i *Inspection) declare(one assembly) {
+	if identity, err := clr.PluginOf(one.bytes); err == nil && identity != nil {
+		i.Provides = append(i.Provides, Provided{
+			Path:    one.path,
+			GUID:    identity.GUID,
+			Version: identity.Version,
+		})
+	}
+
+	dependencies, err := clr.DependenciesOf(one.bytes)
+	if err != nil {
+		return
+	}
+
+	for _, dependency := range dependencies {
+		// SPT's own modules are left out: whether this server is new enough for them is already
+		// answered in Incompatible, and clients carry them from their own install rather than from
+		// anything the server serves.
+		if sptPlugin(dependency.GUID) {
+			continue
+		}
+
+		i.Requires = append(i.Requires, Required{
+			Path:    one.path,
+			GUID:    dependency.GUID,
+			Minimum: dependency.Minimum,
+			Hard:    dependency.Hard,
+		})
+	}
+}

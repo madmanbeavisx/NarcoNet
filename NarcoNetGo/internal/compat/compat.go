@@ -52,34 +52,14 @@ func Check(archivePath, sptVersion string) (found []Incompatible, complete bool,
 func CheckWithProgress(
 	archivePath, sptVersion string, onProgress func(done, total int),
 ) (found []Incompatible, complete bool, err error) {
-	assemblies, complete, err := assemblies(archivePath, onProgress)
+	inspection, err := Inspect(archivePath, sptVersion, onProgress)
 	if err != nil {
 		return nil, false, err
 	}
 
-	spt := parseVersion(sptVersion)
-	if spt == nil {
-		// Nothing to judge against, and a made-up verdict is worse than none.
-		return nil, false, nil
-	}
-
-	var refused []Incompatible
-
-	for _, held := range assemblies {
-		var reason string
-
-		if strings.HasPrefix(strings.ToLower(held.path), strings.ToLower(serverModRoot)) {
-			reason = serverRefusal(spt, held.bytes)
-		} else {
-			reason = pluginRefusal(spt, held.bytes)
-		}
-
-		if reason != "" {
-			refused = append(refused, Incompatible{Path: held.path, Reason: reason})
-		}
-	}
-
-	return refused, complete, nil
+	// Nothing to judge against reads as incomplete here, because a caller of this asks only about
+	// compatibility and an empty answer to a question never put must not pass for a clean one.
+	return inspection.Incompatible, inspection.Complete && inspection.Judged, nil
 }
 
 // serverRefusal is a server mod's declared range, which SPT enforces.
