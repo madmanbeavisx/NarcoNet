@@ -135,13 +135,25 @@ func runSuite(m *testing.M) (int, error) {
 
 // buildClient compiles the binary under test, so the tests exercise what ships rather than the
 // package internals.
+//
+// Stamped with the version the way the shipped builds are. An unstamped binary reports 0.0.0-dev,
+// which is below the floor the server hands its full configuration to: it would be served
+// NarcoNet's own folder alone, withhold every removal, and write no installed record — so the tests
+// that turn on any of those would be measuring a client nobody runs.
 func buildClient() (string, error) {
 	output, err := filepath.Abs(filepath.Join(os.TempDir(), "narconetsync-e2e"))
 	if err != nil {
 		return "", err
 	}
 
-	command := exec.Command("go", "build", "-o", output, "./cmd/narconetsync")
+	version, err := declaredVersion()
+	if err != nil {
+		return "", err
+	}
+
+	command := exec.Command("go", "build",
+		"-ldflags", "-X gitlab.com/flir063-spt/narconet/narconetgo/internal/runner.Version="+version,
+		"-o", output, "./cmd/narconetsync")
 	command.Dir = ".."
 	command.Stderr = os.Stderr
 
@@ -150,6 +162,35 @@ func buildClient() (string, error) {
 	}
 
 	return output, nil
+}
+
+// declaredVersion is what this tree builds as, read from where the mise ldflags task reads it.
+func declaredVersion() (string, error) {
+	contents, err := os.ReadFile(filepath.Join("..", "..", "Directory.Build.props"))
+	if err != nil {
+		return "", fmt.Errorf("reading the version: %w", err)
+	}
+
+	const open, close = "<VersionPrefix>", "</VersionPrefix>"
+
+	start := strings.Index(string(contents), open)
+	if start < 0 {
+		return "", fmt.Errorf("no %s in Directory.Build.props", open)
+	}
+
+	rest := string(contents)[start+len(open):]
+
+	end := strings.Index(rest, close)
+	if end < 0 {
+		return "", fmt.Errorf("unterminated %s in Directory.Build.props", open)
+	}
+
+	version := strings.TrimSpace(rest[:end])
+	if version == "" {
+		return "", fmt.Errorf("empty %s in Directory.Build.props", open)
+	}
+
+	return version, nil
 }
 
 // buildServerTree lays out what the server will serve, plus the mod that serves it.
