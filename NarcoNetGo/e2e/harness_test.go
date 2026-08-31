@@ -141,12 +141,18 @@ func runSuite(m *testing.M) (int, error) {
 // NarcoNet's own folder alone, withhold every removal, and write no installed record — so the tests
 // that turn on any of those would be measuring a client nobody runs.
 func buildClient() (string, error) {
-	output, err := filepath.Abs(filepath.Join(os.TempDir(), "narconetsync-e2e"))
+	version, err := declaredVersion()
 	if err != nil {
 		return "", err
 	}
 
-	version, err := declaredVersion()
+	return buildClientAs(version)
+}
+
+// buildClientAs is the same, stamped with a version of the caller's choosing. What a client reports
+// decides whether the server hands it the whole configuration, so a test about that needs to pick.
+func buildClientAs(version string) (string, error) {
+	output, err := filepath.Abs(filepath.Join(os.TempDir(), "narconetsync-e2e-"+version))
 	if err != nil {
 		return "", err
 	}

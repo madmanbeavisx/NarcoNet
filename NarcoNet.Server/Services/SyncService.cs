@@ -264,6 +264,13 @@ public class SyncService
             // different set of enabled paths extends the entry instead of invalidating it.
             HashSet<string> covered = requested;
 
+            // Only ever as far as this profile actually serves. An out-of-date client is handed a
+            // profile carrying the self-update path alone, on the same cache key; taking coverage
+            // from a fuller entry would record paths this computation never walked, and the next
+            // client to ask for them would be told they hold nothing at all.
+            HashSet<string> servable =
+                [.. profile.SyncPaths.Select(syncPath => PathHelper.ToUnixPath(syncPath.Path))];
+
             lock (_hashCache)
             {
                 // A stale entry is not extended, only replaced: carrying its coverage forward would
@@ -272,6 +279,7 @@ public class SyncService
                 if (_hashCache.TryGetValue(cacheKey, out ProfileHashCache? existing) && !IsStale(existing))
                 {
                     covered = [.. requested, .. existing.CoveredPaths];
+                    covered.IntersectWith(servable);
                 }
             }
 

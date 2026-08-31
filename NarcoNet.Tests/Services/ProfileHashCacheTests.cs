@@ -185,4 +185,32 @@ public class ProfileHashCacheTests : IDisposable
         var patchersAgain = await _syncService.HashModFilesAsync([Patchers], profile);
         Assert.Single(patchersAgain["BepInEx/patchers"]);
     }
+
+    /// <summary>
+    ///     An out-of-date client is handed a profile carrying the self-update path alone, under the
+    ///     same cache key as everyone else on that profile. Its computation walks only that path, so
+    ///     an entry that took its coverage from a fuller one would claim paths nothing had walked.
+    ///
+    ///     The client that asked for them next is not gated, so nothing withholds the removals it
+    ///     would draw from an empty answer: it would delete every synced mod on the install.
+    /// </summary>
+    [Fact]
+    public async Task A_Gated_Client_Does_Not_Empty_The_Entry_For_Everyone_Else()
+    {
+        ResolvedProfile everything = Profile(string.Empty, [Plugins, Patchers]);
+        ResolvedProfile gated = Profile(string.Empty, [Patchers]);
+
+        // A current client warms the entry, covering the paths it had switched on.
+        await _syncService.HashModFilesAsync([Plugins], everything);
+
+        // Then one too old to be served the rest asks for the one path it is offered. It is not in
+        // the warm entry, so this recomputes — over the single path this profile carries.
+        var narrow = await _syncService.HashModFilesAsync([Patchers], gated);
+        Assert.Single(narrow["BepInEx/patchers"]);
+
+        var afterwards = await _syncService.HashModFilesAsync([Plugins, Patchers], everything);
+
+        Assert.Equal(2, afterwards["BepInEx/plugins"].Count);
+        Assert.Single(afterwards["BepInEx/patchers"]);
+    }
 }

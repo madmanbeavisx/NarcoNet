@@ -15,6 +15,10 @@ import (
 type install struct {
 	t    *testing.T
 	Root string
+
+	// client is the binary this install runs. The suite's own build unless a test picks another,
+	// which is how a version the server treats differently gets exercised.
+	client string
 }
 
 // newInstall builds the minimum that makes a directory look like a game install: BepInEx, and
@@ -27,7 +31,7 @@ func newInstall(t *testing.T) *install {
 	t.Helper()
 
 	root := t.TempDir()
-	game := &install{t: t, Root: root}
+	game := &install{t: t, Root: root, client: binary}
 
 	game.mkdir("BepInEx/plugins")
 	game.write("SPT_Runtime/user/Launcher/LauncherSettings.json", `{
@@ -171,7 +175,7 @@ func (i *install) runWithEnv(environment []string, arguments ...string) (string,
 
 	arguments = append([]string{"--game-dir", i.Root, "--no-pause"}, arguments...)
 
-	command := exec.Command(binary, arguments...)
+	command := exec.Command(i.client, arguments...)
 	// Cleared rather than inherited: a developer's shell should not change what a test asserts.
 	command.Env = append(os.Environ(), "NARCONET_PROFILE=")
 	command.Env = append(command.Env, environment...)
