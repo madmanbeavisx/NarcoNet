@@ -927,9 +927,42 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "Mods"
+                    "Mods",
+                    "Plugins"
                   ],
                   "properties": {
+                    "Plugins": {
+                      "type": "array",
+                      "description": "Every BepInEx plugin a machine populated only from this server would end up\nwith, flat rather than grouped: BepInEx resolves plugins, where a mod is a\ngrouping for a person to read, and one folder can hold several of them.\n\nRead from the same listing clients sync against, so a plugin the server holds\nbut does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and\nclients have SPT's own plugins from their install rather than from here.\n\nA client too old to be told this simply sees nothing; a server too old to say\nit omits the field.\n",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "Guid",
+                          "Version",
+                          "Path"
+                        ],
+                        "properties": {
+                          "Guid": {
+                            "type": "string",
+                            "description": "What the assembly declares through BepInPlugin, and what another plugin's BepInDependency names.",
+                            "examples": [
+                              "com.SAIN.core"
+                            ]
+                          },
+                          "Version": {
+                            "type": "string",
+                            "description": "The plugin's own declared version, which is the floor a dependent's\nBepInDependency is compared against.\n",
+                            "examples": [
+                              "3.2.1"
+                            ]
+                          },
+                          "Path": {
+                            "type": "string",
+                            "description": "Game-root-relative, forward slashes. The file the attribute was read from."
+                          }
+                        }
+                      }
+                    },
                     "Mods": {
                       "type": "array",
                       "items": {

@@ -6,10 +6,10 @@ namespace NarcoNet.Server.Utilities;
 /// <summary>What a plugin says about itself, as the game will read it.</summary>
 internal sealed record PluginIdentity(string Guid, string Name, string Version);
 
-/// <summary>What a plugin needs loaded before it, and the oldest version that will do.</summary>
 /// <summary>
-///     What a plugin needs loaded before it. <paramref name="Hard"/> is BepInEx skipping the plugin
-///     entirely when this is absent; a soft dependency only orders the two when both are present.
+///     What a plugin needs loaded before it, and the oldest version that will do. <c>Hard</c> is
+///     BepInEx skipping the plugin entirely when this is absent; a soft dependency only orders the
+///     two when both are present.
 /// </summary>
 internal sealed record PluginDependency(string Guid, string? Minimum, bool Hard);
 

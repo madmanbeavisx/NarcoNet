@@ -501,15 +501,29 @@ public class NarcoNetHttpListener(
         IReadOnlyList<InstalledMod> mods = ModInventory.Build(
             files, paths.ResolveFullPath, uploadProvenance.Reader(served.Contains));
 
+        // Alongside the mods rather than on their own endpoint: a mod is a grouping for a person to
+        // read, where BepInEx resolves plugins, and one folder can hold several of them. Both are
+        // read off the listing that was walked here anyway.
+        IReadOnlyList<ServedPlugin> plugins = ServedPlugins.In(files, paths.ResolveFullPath);
+
         var payload = new JsonObject
         {
             ["Mods"] = new JsonArray([.. mods.Select(Describe)]),
+            ["Plugins"] = new JsonArray([.. plugins.Select(Describe)]),
         };
 
         context.Response.ContentType = "application/json";
         context.Response.StatusCode = 200;
         await context.Response.WriteAsync(payload.ToJsonString(), cancellationToken);
     }
+
+    private static JsonNode Describe(ServedPlugin plugin) =>
+        new JsonObject
+        {
+            ["Guid"] = plugin.Guid,
+            ["Version"] = plugin.Version,
+            ["Path"] = plugin.Path,
+        };
 
     private static JsonNode Describe(InstalledMod mod) =>
         new JsonObject

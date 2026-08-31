@@ -76,7 +76,11 @@ public class ModsEndpointTests : IDisposable
             modPath: ModPath,
             syncPaths: [.. syncPaths.Select(path => new SyncPath(path))]);
 
-    private static async Task<JsonElement> ModsAsync(TestListener built)
+    private static Task<JsonElement> ModsAsync(TestListener built) => PayloadAsync(built, "Mods");
+
+    private static Task<JsonElement> PluginsAsync(TestListener built) => PayloadAsync(built, "Plugins");
+
+    private static async Task<JsonElement> PayloadAsync(TestListener built, string property)
     {
         var context = new DefaultHttpContext();
         context.Request.Path = NarcoNetRoutes.GetMods;
@@ -90,7 +94,7 @@ public class ModsEndpointTests : IDisposable
         Assert.Equal(200, context.Response.StatusCode);
 
         return JsonDocument.Parse(Encoding.UTF8.GetString(body.ToArray()))
-            .RootElement.GetProperty("Mods").Clone();
+            .RootElement.GetProperty(property).Clone();
     }
 
     private static JsonElement Named(JsonElement mods, string name) =>
@@ -230,5 +234,75 @@ public class ModsEndpointTests : IDisposable
         JsonElement mods = await ModsAsync(Build("BepInEx/plugins"));
 
         Assert.NotEmpty(mods.EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_Served_Plugin_Is_Listed_By_The_Guid_A_Dependent_Would_Name()
+    {
+        CopyPlugin("BepInEx/plugins/some-folder/whatever.dll");
+
+        JsonElement plugin = Assert.Single((await PluginsAsync(Build("BepInEx/plugins"))).EnumerateArray());
+
+        Assert.Equal("flir.enemymarkers", plugin.GetProperty("Guid").GetString());
+        Assert.Equal("1.4.0", plugin.GetProperty("Version").GetString());
+        Assert.Equal("BepInEx/plugins/some-folder/whatever.dll", plugin.GetProperty("Path").GetString());
+    }
+
+    [Fact]
+    public async Task A_Plugin_Outside_Every_Sync_Path_Is_Not_Served_And_So_Not_Listed()
+    {
+        // The SPT core case: on the server's disk, excluded from sync, and a fresh client gets it
+        // from its own install rather than from here. Listing it would answer for a different
+        // machine than the one being described.
+        CopyPlugin("BepInEx/plugins/Served/Served.dll");
+        CopyPlugin("BepInEx/patchers/Elsewhere/Elsewhere.dll");
+
+        JsonElement plugins = await PluginsAsync(Build("BepInEx/plugins"));
+
+        Assert.Single(plugins.EnumerateArray());
+        Assert.DoesNotContain(
+            plugins.EnumerateArray(),
+            plugin => plugin.GetProperty("Path").GetString()!.Contains("patchers", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Plugins_Are_Listed_However_They_Got_There()
+    {
+        // BepInEx reads the file, not who wrote it, so a hand-dropped plugin counts the same as an
+        // upload NarcoNet recorded.
+        TestListener built = Build("BepInEx/plugins");
+        string installed = CopyPlugin("BepInEx/plugins/Recorded/Recorded.dll");
+
+        built.Provenance.RecordUpload([installed], "some-mod.zip", built.Paths.ResolveFullPath);
+
+        JsonElement plugin = Assert.Single((await PluginsAsync(built)).EnumerateArray());
+
+        Assert.Equal("flir.enemymarkers", plugin.GetProperty("Guid").GetString());
+    }
+
+    [Fact]
+    public async Task Every_Attributed_Assembly_Is_Its_Own_Plugin()
+    {
+        // One folder, two plugins. Grouping them into one mod is for a person to read; BepInEx
+        // resolves each on its own.
+        CopyPlugin("BepInEx/plugins/Host/Host.dll");
+        CopyPlugin("BepInEx/plugins/Host/Addon.dll");
+
+        Assert.Equal(2, (await PluginsAsync(Build("BepInEx/plugins"))).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task An_Assembly_Declaring_Nothing_Is_Not_A_Plugin()
+    {
+        // A library a mod ships beside itself. BepInEx loads attributes, not files.
+        CopyServerMod("BepInEx/plugins/Mod/Library.dll");
+
+        Assert.Empty((await PluginsAsync(Build("BepInEx/plugins"))).EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_Empty_Server_Lists_No_Plugins_Rather_Than_Failing()
+    {
+        Assert.Empty((await PluginsAsync(Build("BepInEx/plugins"))).EnumerateArray());
     }
 }

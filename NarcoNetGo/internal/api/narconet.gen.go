@@ -2410,6 +2410,33 @@ type GetModsResponse struct {
 			ServerVersionPath *string `json:"ServerVersionPath,omitempty"`
 			Size              int64   `json:"Size"`
 		} `json:"Mods"`
+
+		// Plugins Every BepInEx plugin a machine populated only from this server would end up
+		// with, flat rather than grouped: BepInEx resolves plugins, where a mod is a
+		// grouping for a person to read, and one folder can hold several of them.
+		//
+		// Read from the same listing clients sync against, so a plugin the server holds
+		// but does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and
+		// clients have SPT's own plugins from their install rather than from here.
+		//
+		// A client too old to be told this simply sees nothing; a server too old to say
+		// it omits the field.
+		Plugins []struct {
+			// Guid What the assembly declares through BepInPlugin, and what another plugin's BepInDependency names.
+			//
+			// Examples: com.SAIN.core
+			Guid string `json:"Guid"`
+
+			// Path Game-root-relative, forward slashes. The file the attribute was read from.
+			Path string `json:"Path"`
+
+			// Version The plugin's own declared version, which is the floor a dependent's
+			// BepInDependency is compared against.
+			//
+			//
+			// Examples: 3.2.1
+			Version string `json:"Version"`
+		} `json:"Plugins"`
 	}
 	// Headers200 the parsed response headers for an HTTP 200 response
 	Headers200 *GetModsResponse200Headers
@@ -2456,6 +2483,33 @@ func (r GetModsResponse) GetJSON200() *struct {
 		ServerVersionPath *string `json:"ServerVersionPath,omitempty"`
 		Size              int64   `json:"Size"`
 	} `json:"Mods"`
+
+	// Plugins Every BepInEx plugin a machine populated only from this server would end up
+	// with, flat rather than grouped: BepInEx resolves plugins, where a mod is a
+	// grouping for a person to read, and one folder can hold several of them.
+	//
+	// Read from the same listing clients sync against, so a plugin the server holds
+	// but does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and
+	// clients have SPT's own plugins from their install rather than from here.
+	//
+	// A client too old to be told this simply sees nothing; a server too old to say
+	// it omits the field.
+	Plugins []struct {
+		// Guid What the assembly declares through BepInPlugin, and what another plugin's BepInDependency names.
+		//
+		// Examples: com.SAIN.core
+		Guid string `json:"Guid"`
+
+		// Path Game-root-relative, forward slashes. The file the attribute was read from.
+		Path string `json:"Path"`
+
+		// Version The plugin's own declared version, which is the floor a dependent's
+		// BepInDependency is compared against.
+		//
+		//
+		// Examples: 3.2.1
+		Version string `json:"Version"`
+	} `json:"Plugins"`
 } {
 	return r.JSON200
 }
@@ -3645,6 +3699,33 @@ func ParseGetModsResponse(rsp *http.Response) (*GetModsResponse, error) {
 				ServerVersionPath *string `json:"ServerVersionPath,omitempty"`
 				Size              int64   `json:"Size"`
 			} `json:"Mods"`
+
+			// Plugins Every BepInEx plugin a machine populated only from this server would end up
+			// with, flat rather than grouped: BepInEx resolves plugins, where a mod is a
+			// grouping for a person to read, and one folder can hold several of them.
+			//
+			// Read from the same listing clients sync against, so a plugin the server holds
+			// but does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and
+			// clients have SPT's own plugins from their install rather than from here.
+			//
+			// A client too old to be told this simply sees nothing; a server too old to say
+			// it omits the field.
+			Plugins []struct {
+				// Guid What the assembly declares through BepInPlugin, and what another plugin's BepInDependency names.
+				//
+				// Examples: com.SAIN.core
+				Guid string `json:"Guid"`
+
+				// Path Game-root-relative, forward slashes. The file the attribute was read from.
+				Path string `json:"Path"`
+
+				// Version The plugin's own declared version, which is the floor a dependent's
+				// BepInDependency is compared against.
+				//
+				//
+				// Examples: 3.2.1
+				Version string `json:"Version"`
+			} `json:"Plugins"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
