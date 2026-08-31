@@ -140,6 +140,25 @@ description = "Run all tests"
 depends = ["build:tests"]
 run = "dotnet test NarcoNet.Tests/NarcoNet.Tests.csproj --no-build -c $CONFIGURATION"
 
+# The NuGet half of what `go:vuln` does for Go. Nothing else covers it, and SharpCompress parses
+# uploaded archives on the server — the same attacker-supplied bytes the Go side fuzzes.
+[tasks.vuln]
+description = "Report NuGet packages with known vulnerabilities"
+run = '''
+REPORT=$(dotnet list UrGrannyOnFent.NarcoNet.slnx package --vulnerable --include-transitive --format json)
+
+# The command prints what it finds and exits 0 either way, so the report is what decides — a check
+# that only ran it would pass through a high-severity advisory without a word. Matched on the JSON
+# key rather than the summary line, which is localised and would stop matching under another locale.
+if printf '%s' "$REPORT" | grep -q '"vulnerabilities"'; then
+    printf '%s\n' "$REPORT"
+    echo "ERROR: a referenced NuGet package has a known vulnerability" >&2
+    exit 1
+fi
+
+echo "No NuGet package with a known vulnerability."
+'''
+
 # Mutation testing for the server, the counterpart to `go:mutate`. Not in any pipeline: it is a
 # report rather than a verdict, and a survivor is a line the tests run without checking rather than
 # a bug — see the note on the Go task.

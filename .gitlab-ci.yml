@@ -191,6 +191,24 @@ test:
   script:
     - dotnet test -c Release --no-build
 
+vuln:
+  extends: .mise
+  stage: test
+  needs: []
+  # The NuGet half of go:vuln, and the same caveat: it reads a database that changes without the code
+  # changing, so it can start failing on a commit that touched nothing. A scheduled pipeline is what
+  # turns a new advisory into a failure rather than into nobody noticing.
+  #
+  # Through mise rather than spelling the command out again here. `dotnet list package --vulnerable`
+  # prints what it finds and exits 0 either way, so the check is in how the report is read — and a
+  # copy of that living in this file is a copy that can drift out of step with the task.
+  before_script:
+    - !reference [.nuget, before_script]
+    - !reference [.mise, before_script]
+  script:
+    - dotnet restore
+    - mise run vuln
+
 package:
   extends: .mise
   stage: package
