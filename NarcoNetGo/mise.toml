@@ -106,6 +106,63 @@ description = "The same for the window; needs the GTK and WebKit development hea
 env = { CGO_ENABLED = "1" }
 run = "go tool govulncheck ./cmd/narconetgui/..."
 
+# ── Run from time to time, never in a pipeline ────────────────────────────────
+#
+# Both of these are open-ended: they take as long as they are given and get better the longer they
+# run, so there is no duration that means "passed". A pipeline needs a verdict; these give a report.
+
+# The parsers that read what an upload or a config hands them. FUZZTIME=10m for a real session; the
+# default is a burst that says the targets still build and the corpus still passes.
+#
+# Anything found is written to the package's testdata/fuzz/ and becomes a seed — commit it, since
+# from then on `go test` replays it and the crash cannot come back unnoticed.
+[tasks.fuzz]
+description = "Fuzz the parsers (FUZZTIME=30s by default)"
+run = '''
+: "${FUZZTIME:=30s}"
+
+set -e
+
+for target in \
+  "./internal/clr FuzzReadingAnAssembly" \
+  "./internal/clr FuzzDecodeDependency" \
+  "./internal/glob FuzzCompile" \
+  "./internal/glob FuzzMatcher"
+do
+  set -- $target
+  echo "── $2 in $1, for $FUZZTIME"
+  go test "$1" -run '^$' -fuzz "$2" -fuzztime "$FUZZTIME"
+done
+'''
+
+# Mutation testing: change the code in small ways and see whether anything fails.
+#
+# Only the survivors are printed. A survivor is a line the tests run without checking, which is not
+# the same as a bug — plenty are timing or logging. The ones worth reading are where a guard was
+# reversed and nothing noticed.
+#
+# Not pinned in go.mod like the generators: nothing the build needs, and its dependency tree is
+# larger than everything this module ships.
+#
+# MUTATE_PATH scopes it to one package for a quick look. A directory, not a package pattern —
+# './internal/...' matches nothing and reports a clean run. cmd is thin and the window is cgo against
+# GTK, so internal/ is the whole of what is worth mutating; the generated bindings are left out
+# because a survivor there is the generator's business.
+[tasks.mutate]
+description = "Mutation testing over internal/ (MUTATE_PATH to narrow it)"
+run = '''
+# These packages' tests finish in milliseconds, and gremlins derives its per-mutant timeout from
+# that — at the default coefficient the allowance lands under the cost of starting a test binary and
+# every mutant is reported as timing out. Large enough that a timeout means a real hang.
+go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0 unleash \
+  --timeout-coefficient 200 \
+  --exclude-files 'internal/api/.*\.gen\.go' \
+  --invert-assignments --invert-bitwise --invert-bwassign \
+  --invert-logical --remove-self-assignments \
+  --output-statuses l \
+  "${MUTATE_PATH:-./internal}"
+'''
+
 [tasks.fmt]
 description = "Format the Go sources"
 run = "go fmt ./..."

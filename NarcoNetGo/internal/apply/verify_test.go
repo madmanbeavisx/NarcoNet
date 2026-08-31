@@ -241,14 +241,14 @@ func TestDownloadLandsWhenNoHashWasAdvertised(t *testing.T) {
 
 // serveBodyAndHashes stands in for a server that answers both a fetch and a hash listing, counting
 // how often each is asked for.
-func serveBodyAndHashes(t *testing.T, body, advertised string) (*client.Client, *int) {
+func serveBodyAndHashes(t *testing.T, body, advertised string) (narconet *client.Client, listings, fetches *int) {
 	t.Helper()
 
-	var listings int
+	var asked, fetched int
 
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if strings.Contains(request.URL.Path, "hashes") {
-			listings++
+			asked++
 			writer.Header().Set("Content-Type", "application/json")
 			_, _ = fmt.Fprintf(writer,
 				`{"BepInEx/plugins":{%q:{"Hash":%q,"Size":%d}}}`, servedPath, advertised, len(body))
@@ -256,16 +256,18 @@ func serveBodyAndHashes(t *testing.T, body, advertised string) (*client.Client, 
 			return
 		}
 
+		fetched++
+
 		_, _ = writer.Write([]byte(body))
 	}))
 	t.Cleanup(server.Close)
 
-	narconet, err := client.New(client.Options{ServerURL: server.URL})
+	built, err := client.New(client.Options{ServerURL: server.URL})
 	if err != nil {
 		t.Fatalf("building a client: %v", err)
 	}
 
-	return narconet, &listings
+	return built, &asked, &fetched
 }
 
 func TestAFileChangedSinceTheListingIsAskedAboutAgain(t *testing.T) {
@@ -274,7 +276,7 @@ func TestAFileChangedSinceTheListingIsAskedAboutAgain(t *testing.T) {
 	// date. Retrying the transfer cannot help — only re-asking can.
 	applier, root := newInstall(t)
 
-	narconet, listings := serveBodyAndHashes(t, served, sha256Of(served))
+	narconet, listings, _ := serveBodyAndHashes(t, served, sha256Of(served))
 	applier.Client = narconet
 	applier.RetryDelay = -1
 
@@ -301,13 +303,47 @@ func TestAFileChangedSinceTheListingIsAskedAboutAgain(t *testing.T) {
 	}
 }
 
+// The transfer that discovers the listing has gone stale told us nothing was wrong with the
+// transfer. Charging it to the budget would leave a file that changed on the server one attempt
+// short of the five every other file gets, and the shortfall only shows on the one that then has a
+// bad connection as well.
+func TestReAskingTheHashDoesNotSpendOneOfTheAttempts(t *testing.T) {
+	applier, _ := newInstall(t)
+
+	// The listing moves once, to a hash this body still does not match. So the re-ask happens and is
+	// adopted, every later attempt fails against the new expectation, and the budget runs to the end
+	// — which is the only way to count what the budget was.
+	narconet, listings, fetches := serveBodyAndHashes(
+		t, "matches neither hash", sha256Of("what the server says now"))
+	applier.Client = narconet
+	applier.RetryDelay = -1
+
+	result, err := applier.Apply(context.Background(), planFor(sha256Of("what the listing said")), true)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(result.Problems) == 0 {
+		t.Fatal("want the failure reported")
+	}
+
+	if *listings != 1 {
+		t.Errorf("asked for hashes %d times, want exactly one", *listings)
+	}
+
+	// Every attempt against the hash that counts, plus the one that found it had moved.
+	if want := downloadAttempts + 1; *fetches != want {
+		t.Errorf("fetched %d times, want %d — the re-ask took an attempt with it", *fetches, want)
+	}
+}
+
 func TestAMangledTransferIsStillARealFailure(t *testing.T) {
 	// The server's answer has not moved, so the bytes are wrong rather than the expectation. Adopting
 	// whatever arrived would defeat the check entirely.
 	applier, root := newInstall(t)
 
 	// Advertised and re-advertised as the same hash, while the body served is something else.
-	narconet, listings := serveBodyAndHashes(t, "mangled on the way", sha256Of(served))
+	narconet, listings, _ := serveBodyAndHashes(t, "mangled on the way", sha256Of(served))
 	applier.Client = narconet
 	applier.RetryDelay = -1
 
