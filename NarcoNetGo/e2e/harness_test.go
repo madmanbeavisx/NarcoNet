@@ -66,6 +66,21 @@ var serverFiles = map[string]string{
 // serverEmptyDirs are directories the server holds with nothing in them.
 var serverEmptyDirs = []string{"BepInEx/plugins/Empty"}
 
+// serverAssemblies are real compiled plugins in the served tree, at the paths that decide whether a
+// client would receive them. Everything else here is text with a .dll name, which reads its
+// [BepInPlugin] as nothing at all — enough for the sync rules and no use for what the server says
+// it serves.
+var serverAssemblies = map[string]string{
+	"BepInEx/plugins/EnemyMarkers/EnemyMarkers.dll": pluginFixture,
+
+	// Under BepInEx/plugins/spt/, which the config excludes. A real plugin rather than a text file,
+	// so the exclusion is shown holding back something that would otherwise be listed.
+	"BepInEx/plugins/spt/SPT.Core.dll": pluginFixture,
+}
+
+// pluginFixture is the same assembly both readers are tested against.
+const pluginFixture = "../../testdata/sample-plugin.dll"
+
 func TestMain(m *testing.M) {
 	if os.Getenv("NARCONET_E2E") == "" {
 		fmt.Println("e2e: set NARCONET_E2E=1 to run these; they need docker and a couple of minutes")
@@ -146,6 +161,17 @@ func buildServerTree() error {
 
 	for path, contents := range serverFiles {
 		if err := writeFile(filepath.Join(root, filepath.FromSlash(path)), contents); err != nil {
+			return err
+		}
+	}
+
+	for path, fixture := range serverAssemblies {
+		contents, err := os.ReadFile(fixture)
+		if err != nil {
+			return err
+		}
+
+		if err := writeFile(filepath.Join(root, filepath.FromSlash(path)), string(contents)); err != nil {
 			return err
 		}
 	}

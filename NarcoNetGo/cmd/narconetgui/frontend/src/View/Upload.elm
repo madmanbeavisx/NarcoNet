@@ -95,7 +95,7 @@ missing model job =
                 "Needs "
                     ++ needed.guid
                     ++ floor needed.minimum
-                    ++ ", and this server does not provides it"
+                    ++ ", and this server does not provide it"
             )
 
 

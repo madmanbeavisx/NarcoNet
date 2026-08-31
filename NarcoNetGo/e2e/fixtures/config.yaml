@@ -94,6 +94,12 @@ exclusions:
   # alias is where that happens silently.
   - SPT_Runtime/user/mods/NarcoNet-Server/
 
+# Off on a real server unless the admin asks for it. On here because the upload tests are the only
+# way to prove the two ends agree on staging, applying, and what the server says it serves
+# afterwards. The key is minted into the mod's data folder at startup, which the tests read.
+upload:
+  enabled: true
+
 profiles:
   headless:
     exclusions:

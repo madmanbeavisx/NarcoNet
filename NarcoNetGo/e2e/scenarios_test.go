@@ -21,6 +21,7 @@ var everything = []string{
 	"BepInEx/plugins/AlphaMod/Alpha.dll",
 	"BepInEx/plugins/AlphaMod/data/nested.js",
 	"BepInEx/plugins/BetaMod.dll",
+	"BepInEx/plugins/EnemyMarkers/EnemyMarkers.dll",
 	"BepInEx/plugins/OptOut/Opt.dll",
 	"BepInEx/plugins/MadManBeavis-NarcoNet/NarcoNetSync",
 	"BepInEx/plugins/PlayerOnly/Client.dll",
