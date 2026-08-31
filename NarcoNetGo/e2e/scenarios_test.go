@@ -25,6 +25,7 @@ var everything = []string{
 	"BepInEx/plugins/OptOut/Opt.dll",
 	"BepInEx/plugins/MadManBeavis-NarcoNet/NarcoNetSync",
 	"BepInEx/plugins/PlayerOnly/Client.dll",
+	"BepInEx/plugins/Volatile/Volatile.dll",
 	"SPT_Runtime/user/mods/ServerOnlyMod/Server.dll",
 	"SPT_Runtime/user/mods/ServerOnlyMod/db/items.json",
 }

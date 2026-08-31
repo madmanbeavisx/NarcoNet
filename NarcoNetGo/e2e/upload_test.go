@@ -5,7 +5,10 @@ package e2e
 import (
 	"archive/zip"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,6 +101,187 @@ func modArchive(t *testing.T, entries map[string]string) string {
 	}
 
 	return path
+}
+
+// bulkArchive writes a zip of roughly the given size, stored rather than deflated so the bytes on
+// the wire are the bytes asked for. What matters is the request body, not what is in it.
+func bulkArchive(t *testing.T, name string, size int) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), "bulk.zip")
+
+	file, err := os.Create(path) //nolint:gosec // under t.TempDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writer := zip.NewWriter(file)
+
+	entry, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := entry.Write(make([]byte, size)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+func TestAnArchiveLargerThanKestrelsOwnLimitStillArrives(t *testing.T) {
+	// Kestrel caps a request body at 30 MB and SPT never raises it, so the mod lifts it per request.
+	// Nothing below this level can show that: a unit test's HttpContext carries no real limit, and a
+	// mod archive is routinely bigger than the cap.
+	const overTheDefault = 32 << 20
+
+	archive := bulkArchive(t, "BepInEx/plugins/E2EBulk/E2EBulk.dll", overTheDefault)
+
+	if stat, err := os.Stat(archive); err != nil || stat.Size() <= 30<<20 {
+		t.Fatalf("the archive has to be over the 30 MB default to test anything: %v", err)
+	}
+
+	raw, err := api(t).Upload(context.Background(), archive, uploadKey(t))
+	if err != nil {
+		t.Fatalf("an archive over Kestrel's default was refused: %v", err)
+	}
+
+	var plan struct {
+		Id    string `json:"Id"`
+		Bytes int64  `json:"Bytes"`
+	}
+
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		t.Fatal(err)
+	}
+
+	if plan.Bytes <= 30<<20 {
+		t.Errorf("the server staged %d bytes, so it did not receive the whole archive", plan.Bytes)
+	}
+
+	// Discarded rather than installed: what it holds is padding, and installing it would put 32 MB
+	// into the tree every later test compares against.
+	if err := api(t).Discard(context.Background(), plan.Id, uploadKey(t)); err != nil {
+		t.Errorf("discarding: %v", err)
+	}
+}
+
+// trickle hands out a body slowly enough that a second upload can be attempted during it.
+type trickle struct {
+	body  []byte
+	chunk int
+	pause time.Duration
+}
+
+func (t *trickle) Read(into []byte) (int, error) {
+	if len(t.body) == 0 {
+		return 0, io.EOF
+	}
+
+	time.Sleep(t.pause)
+
+	size := min(t.chunk, len(into), len(t.body))
+	copy(into, t.body[:size])
+	t.body = t.body[size:]
+
+	return size, nil
+}
+
+func TestASecondUploadWhileOneIsInFlightIsRefused(t *testing.T) {
+	// One at a time is the server's rule, and the window's queue is built on it: the client holds
+	// the line itself rather than letting a second request hang.
+	key := uploadKey(t)
+
+	// Stored rather than deflated, so how long it takes to hand over is the size asked for and not
+	// whatever the fixture happens to compress to.
+	body, err := os.ReadFile(bulkArchive(t, "BepInEx/plugins/E2ESlow/E2ESlow.dll", 1<<20))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Several seconds to hand over, so the window the second upload lands in is not a coincidence.
+	slow := &trickle{body: body, chunk: 8 << 10, pause: 25 * time.Millisecond}
+
+	request, err := http.NewRequestWithContext(
+		context.Background(), http.MethodPost, serverURL+"/narconet/upload?name=slow.zip", slow)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	request.Header.Set("Content-Type", "application/octet-stream")
+	// Spelled out because internal/client keeps its own copy unexported, and this request is
+	// deliberately built by hand rather than through it.
+	request.Header.Set("narconet-upload-key", key)
+	request.ContentLength = int64(len(body))
+
+	sending := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, //nolint:gosec // self-signed by design
+		Timeout:   time.Minute,
+	}
+
+	type arrival struct {
+		status int
+		id     string
+		err    error
+	}
+
+	first := make(chan arrival, 1)
+
+	go func() {
+		response, err := sending.Do(request)
+		if err != nil {
+			first <- arrival{err: err}
+
+			return
+		}
+
+		defer func() { _ = response.Body.Close() }()
+
+		var plan struct {
+			Id string `json:"Id"`
+		}
+
+		_ = json.NewDecoder(response.Body).Decode(&plan)
+
+		first <- arrival{status: response.StatusCode, id: plan.Id}
+	}()
+
+	t.Cleanup(func() {
+		held := <-first
+
+		if held.err != nil || held.status != http.StatusAccepted {
+			t.Errorf("the slow upload has to be in flight for this to mean anything: status %d, %v",
+				held.status, held.err)
+		}
+
+		if held.id != "" {
+			_ = api(t).Discard(context.Background(), held.id, key)
+		}
+	})
+
+	// Long enough for the first body to be under way, and far short of what it takes to finish.
+	time.Sleep(400 * time.Millisecond)
+
+	second := modArchive(t, map[string]string{
+		"BepInEx/plugins/E2ESecond/E2ESecond.dll": pluginFixture,
+	})
+
+	_, err = api(t).Upload(context.Background(), second, key)
+	if err == nil {
+		t.Fatal("a second upload went through while one was still arriving")
+	}
+
+	if !strings.Contains(err.Error(), "in flight") {
+		t.Errorf("refused, but not for being second: %v", err)
+	}
 }
 
 // servedPlugin is one entry of the Plugins array the mods endpoint reports.

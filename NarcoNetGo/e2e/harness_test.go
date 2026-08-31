@@ -39,6 +39,10 @@ var serverFiles = map[string]string{
 	"BepInEx/plugins/OptOut/Opt.dll":          "opt-out mod",
 	"BepInEx/plugins/OptIn/OptIn.dll":         "opt-in mod, nobody gets this by default",
 
+	// Rewritten mid-run by TestAChangeOnTheServerReachesTheNextSync, so nothing else asserts what it
+	// holds. Its content is the only thing that ever changes while the server is up.
+	"BepInEx/plugins/Volatile/Volatile.dll": volatileFirst,
+
 	// An admin who syncs the client's own data folder. Not something to encourage, but nothing stops
 	// them, and NarcoNet keeps its bookkeeping there — see TestTheClientsOwnDataFolderIsNeverTouched.
 	// One file, so the folder is not an empty listing and the full-wipe guard stays out of it.
@@ -80,6 +84,12 @@ var serverAssemblies = map[string]string{
 
 // pluginFixture is the same assembly both readers are tested against.
 const pluginFixture = "../../testdata/sample-plugin.dll"
+
+// volatilePath is the one served file whose content changes while the server is running.
+const (
+	volatilePath  = "BepInEx/plugins/Volatile/Volatile.dll"
+	volatileFirst = "the copy the server started with"
+)
 
 func TestMain(m *testing.M) {
 	if os.Getenv("NARCONET_E2E") == "" {
