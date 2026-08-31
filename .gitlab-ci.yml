@@ -125,7 +125,22 @@ go:lint:
         || (gofmt -l . && echo "Go sources are not gofmt-clean — run 'mise run go:fmt'" && exit 1)
     # The window is excluded for the same reason as in go:build — this image has no gtk or webkit
     # headers, and the linter typechecks the cgo inside wails itself.
-    - golangci-lint run ./cmd/narconetsync/... ./internal/... ./tools/...
+    - golangci-lint run ./cmd/narconetsync/... ./internal/... ./tools/... ./e2e/...
+
+go:vuln:
+  stage: test
+  image: golang:1.26
+  before_script: []
+  needs: []
+  # Unlike the rest of the test stage this reads a database that changes without the code changing,
+  # so it can start failing on a commit that touched nothing. That is the point of running it: a
+  # scheduled pipeline is what turns a new advisory into a failure rather than into nobody noticing.
+  #
+  # The window is excluded as in go:lint — no gtk or webkit headers here. gui:build has them and
+  # runs gui:vuln over it there.
+  script:
+    - cd NarcoNetGo
+    - go tool govulncheck ./cmd/narconetsync/... ./internal/... ./tools/...
 
 gui:build:
   extends: .mise
@@ -158,6 +173,10 @@ gui:build:
     # The frontend before either binary: a decoder that no longer matches the contract is cheaper to
     # learn about here than from a window that renders nothing.
     - mise run gui:test
+    # The window's own dependencies, which go:vuln cannot reach: it runs on an image with no gtk or
+    # webkit headers, and this is the only job that has them. Before the binaries, so a known
+    # vulnerability is not something to discover about an artifact already built.
+    - mise run gui:vuln
     # Windows next: it needs no cgo, so a failure there is the frontend and not the toolchain.
     - mise run gui:build:windows
     - mise run gui:appimage

@@ -162,6 +162,14 @@ run = "mise run -C NarcoNetGo test"
 description = "Lint the NarcoNetGo sources"
 run = "mise run -C NarcoNetGo lint"
 
+[tasks."go:vuln"]
+description = "Report known vulnerabilities reachable from the NarcoNetGo sources"
+run = "mise run -C NarcoNetGo vuln"
+
+[tasks."gui:vuln"]
+description = "The same for the window; needs the GTK and WebKit development headers"
+run = "mise run -C NarcoNetGo gui:vuln"
+
 [tasks."go:fmt"]
 description = "Format the NarcoNetGo sources"
 run = "mise run -C NarcoNetGo fmt"

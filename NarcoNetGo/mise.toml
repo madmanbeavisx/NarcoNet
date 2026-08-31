@@ -93,6 +93,19 @@ fi
 description = "Lint the Go sources"
 run = "golangci-lint run ./cmd/narconetsync/... ./internal/... ./tools/... ./e2e/..."
 
+# Pinned in go.mod's `tool` block alongside the generators, so every run uses the same version and
+# a check that starts failing is the database moving rather than the tool.
+#
+# The window is excluded for the same reason as in lint, and covered by `gui:vuln`.
+[tasks.vuln]
+description = "Report known vulnerabilities reachable from the Go sources"
+run = "go tool govulncheck ./cmd/narconetsync/... ./internal/... ./tools/..."
+
+[tasks."gui:vuln"]
+description = "The same for the window; needs the GTK and WebKit development headers"
+env = { CGO_ENABLED = "1" }
+run = "go tool govulncheck ./cmd/narconetgui/..."
+
 [tasks.fmt]
 description = "Format the Go sources"
 run = "go fmt ./..."
