@@ -421,7 +421,10 @@ public class NarcoNetHttpListener(
             bool useGzip = context.Request.Headers.AcceptEncoding.ToString()
                 .Contains("gzip", StringComparison.OrdinalIgnoreCase);
 
-            await using FileStream fileStream = new(sanitizedPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, true);
+            // Shared for write and delete, the terms the hashing reads on. A file its own mod holds
+            // open is listed, so it must be servable too.
+            await using FileStream fileStream = new(sanitizedPath, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 65536, true);
 
             if (useGzip)
             {

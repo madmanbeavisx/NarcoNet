@@ -51,6 +51,9 @@ exclusions:
   - SPT_Runtime/user/mods/zz_guiltyman-addmissingquestweaponrequirements/log.log
   - SPT_Runtime/user/mods/zz_guiltyman-addmissingquestweaponrequirements/user/logs
   - SPT_Runtime/user/mods/acidphantasm-progressivebotsystem/logs
+  # Raid Review's raid database. Held open by its server for as long as SPT runs,
+  # and it is the host's own raid history, not mod content.
+  - SPT_Runtime/user/mods/RaidReview/data
 
   # Admin/Dev exclusions (use .nosync marker files)
   - "**/*.nosync"              # Any file ending in .nosync

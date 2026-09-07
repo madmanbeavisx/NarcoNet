@@ -193,7 +193,10 @@ public class SyncService
     }
 
     /// <summary>
-    ///     Build a ModFile object for a given file path
+    ///     Build a ModFile object for a given file path.
+    ///
+    ///     A file that cannot be read comes back with an empty hash, the contract's "the server could
+    ///     not read this file". Clients leave those alone, and the rest of the listing is served.
     /// </summary>
     private async Task<ModFile> BuildModFileAsync(string file, CancellationToken cancellationToken = default)
     {
@@ -225,10 +228,13 @@ public class SyncService
                 await Task.Delay(500, cancellationToken);
                 retryCount++;
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                _logger.LogError(ex, "Error reading file '{File}'", file);
-                throw new InvalidOperationException($"NarcoNet: Error reading '{file}'", ex);
+                _logger.LogWarning(ex,
+                    "NarcoNet: cannot read '{File}', so it is advertised without a hash and clients leave "
+                    + "their copy alone. Exclude it if the mod holds it open by design.", file);
+
+                return new ModFile(string.Empty);
             }
         }
     }

@@ -11,6 +11,14 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 
 public static class Sync
 {
+    /// <summary>
+    ///     A remote entry worth acting on: a file, and one the server could read.
+    ///
+    ///     An empty hash means it could not, so there is nothing to compare against and nothing to
+    ///     download. The entry stays in the listing, which keeps the file out of the removals.
+    /// </summary>
+    private static bool IsSyncable(ModFile file) => !file.Directory && !string.IsNullOrEmpty(file.Hash);
+
     public static SyncPathFileList GetAddedFiles(List<SyncPath> syncPaths, SyncPathModFiles localModFiles,
         SyncPathModFiles remoteModFiles)
     {
@@ -18,7 +26,7 @@ public static class Sync
             .Select(syncPath => new KeyValuePair<string, List<string>>(
                 syncPath.Path,
                 remoteModFiles[syncPath.Path]
-                    .Where(kvp => !kvp.Value.Directory)
+                    .Where(kvp => IsSyncable(kvp.Value))
                     .Select(kvp => kvp.Key)
                     .Except(
                         localModFiles.TryGetValue(syncPath.Path, out Dictionary<string, ModFile>? modFiles)
@@ -44,7 +52,7 @@ public static class Sync
                 }
 
                 IEnumerable<string> query = remoteModFiles[syncPath.Path]
-                    .Where(kvp => !kvp.Value.Directory)
+                    .Where(kvp => IsSyncable(kvp.Value))
                     .Select(kvp => kvp.Key)
                     .Intersect(localPathFiles.Keys, StringComparer.OrdinalIgnoreCase);
 

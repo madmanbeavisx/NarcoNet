@@ -246,6 +246,13 @@ func buildPath(syncPath api.SyncPath, local, remote *fileset.ByPath, options Opt
 			continue
 		}
 
+		// An empty hash is the server saying it could not read the file. Nothing to compare
+		// against and nothing to download, so the local copy stays as it is. The entry is still
+		// listed, which keeps it out of the removals below.
+		if entry.File.Hash == "" {
+			continue
+		}
+
 		existing, held := localFiles.Get(entry.Path)
 		switch {
 		case held && existing.File.Hash == entry.File.Hash:

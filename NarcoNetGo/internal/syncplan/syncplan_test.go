@@ -100,6 +100,22 @@ func TestCaseDiffersButTheFileIsTheSame(t *testing.T) {
 	assertPaths(t, "removed", plan.Removed, nil)
 }
 
+func TestFilesTheServerCouldNotReadAreLeftAlone(t *testing.T) {
+	// An empty hash is the server saying so. Nothing to compare against, and not a removal either.
+	path := syncPath("mods")
+	local := byPath("mods", files(map[string]api.ModFile{"mods/live.db": file("aaa")}))
+	remote := byPath("mods", files(map[string]api.ModFile{
+		"mods/live.db":   file(""),
+		"mods/locked.db": file(""),
+	}))
+
+	plan := only(syncplan.Build([]api.SyncPath{path}, local, remote, plainOptions()))
+
+	assertPaths(t, "added", plan.Added, nil)
+	assertPaths(t, "updated", plan.Updated, nil)
+	assertPaths(t, "removed", plan.Removed, nil)
+}
+
 func TestLocalFilesTheServerDoesNotHaveAreRemovals(t *testing.T) {
 	path := syncPath("mods")
 	local := byPath("mods", files(map[string]api.ModFile{

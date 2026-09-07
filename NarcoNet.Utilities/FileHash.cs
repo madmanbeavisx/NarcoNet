@@ -25,7 +25,11 @@ public static class FileHash
 
         // useAsync: the reads are genuinely asynchronous rather than a thread-pool thread parked on
         // a blocking call, which matters when a few hundred files are hashed at once.
-        using (FileStream stream = new(filename, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true))
+        //
+        // FileShare.ReadWrite | Delete: a mod holding its own file open for writing — a SQLite
+        // database, a log — is otherwise unreadable on Windows for as long as that mod runs.
+        using (FileStream stream = new(filename, FileMode.Open, FileAccess.Read,
+                   FileShare.ReadWrite | FileShare.Delete, BufferSize, useAsync: true))
         {
             int read;
             while ((read = await stream.ReadAsync(buffer, 0, buffer.Length)) > 0)

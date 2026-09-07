@@ -78,6 +78,45 @@ public class SyncTests
         Assert.DoesNotContain("BepInEx/plugins/config", updatedFiles["BepInEx/plugins"]);
     }
 
+    /// <summary>
+    ///     An empty hash means the server could not read the file. There is nothing to compare
+    ///     against, so the local copy is left as it is and the file is not downloaded again on
+    ///     every sync.
+    /// </summary>
+    [Fact]
+    public void Files_The_Server_Could_Not_Read_Are_Left_Alone()
+    {
+        var syncPaths = new List<SyncPath>
+        {
+            new(Path: "BepInEx/plugins", Name: "Plugins", Enabled: true, Enforced: false)
+        };
+
+        var localModFiles = new SyncPathModFiles
+        {
+            ["BepInEx/plugins"] = new Dictionary<string, ModFile>
+            {
+                ["BepInEx/plugins/live.db"] = new ModFile("localhash", Directory: false)
+            }
+        };
+
+        var remoteModFiles = new SyncPathModFiles
+        {
+            ["BepInEx/plugins"] = new Dictionary<string, ModFile>
+            {
+                ["BepInEx/plugins/live.db"] = new ModFile("", Directory: false),
+                ["BepInEx/plugins/locked.db"] = new ModFile("", Directory: false)
+            }
+        };
+
+        var addedFiles = Sync.GetAddedFiles(syncPaths, localModFiles, remoteModFiles);
+        var updatedFiles = Sync.GetUpdatedFiles(syncPaths, localModFiles, remoteModFiles);
+        var removedFiles = Sync.GetRemovedFiles(syncPaths, localModFiles, remoteModFiles);
+
+        Assert.Empty(addedFiles["BepInEx/plugins"]);
+        Assert.Empty(updatedFiles["BepInEx/plugins"]);
+        Assert.Empty(removedFiles["BepInEx/plugins"]);
+    }
+
     [Fact]
     public void GetCreatedDirectories_Should_Only_Include_Directories()
     {
