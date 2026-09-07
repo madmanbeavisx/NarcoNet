@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+## [1.9.0] - 2026-09-07
+
+### Bug Fixes
+
+- Files a mod keeps open for writing, such as Raid Review's raid database, are hashed and served instead of failing the request for the mod list.
+- A file the server cannot read is advertised without a hash and left alone by clients, rather than emptying the mod list for everyone.
+
+
+### Improvements
+
+- New configs exclude Raid Review's `data` folder, which holds the host's own raid history and changes on every raid.
+
 ## [1.8.0] - 2026-09-01
 
 ### Features
