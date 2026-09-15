@@ -2,6 +2,12 @@
 
 <!-- towncrier release notes start -->
 
+## [1.9.1] - 2026-09-15
+
+### Bug Fixes
+
+- Mod files with very long paths download and hash on Windows instead of failing with "Could not find a part of the path".
+
 ## [1.9.0] - 2026-09-07
 
 ### Bug Fixes
