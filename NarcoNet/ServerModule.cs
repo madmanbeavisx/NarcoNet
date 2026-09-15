@@ -157,7 +157,7 @@ public class ServerModule
                     }
 
                     using (Stream responseStream = await response.Content.ReadAsStreamAsync())
-                    using (FileStream filestream = new(download.PartPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+                    using (FileStream filestream = new(LongPath.ForOpen(download.PartPath), FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
                     {
                         // Manual read loop with per-read activity timeout (30s).
                         // If no data arrives for 30s the download is considered stalled.

@@ -28,7 +28,7 @@ public static class FileHash
         //
         // FileShare.ReadWrite | Delete: a mod holding its own file open for writing — a SQLite
         // database, a log — is otherwise unreadable on Windows for as long as that mod runs.
-        using (FileStream stream = new(filename, FileMode.Open, FileAccess.Read,
+        using (FileStream stream = new(LongPath.ForOpen(filename), FileMode.Open, FileAccess.Read,
                    FileShare.ReadWrite | FileShare.Delete, BufferSize, useAsync: true))
         {
             int read;
