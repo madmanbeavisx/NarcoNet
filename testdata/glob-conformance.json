@@ -7,8 +7,9 @@
     "own, so a pattern that matches in one and not the other means a file gets synced, or deleted,",
     "by one of them and left alone by the other. Add a case here before changing either port.",
     "",
-    "mode is 'prefix' (the C# Glob.CreateNoEnd, anchored at the start only) unless stated. That is",
-    "what exclusions use. 'exact' is Glob.Create, anchored at both ends.",
+    "mode is 'prefix' (the C# Glob.CreateNoEnd) unless stated. That is what exclusions use: anchored at",
+    "the start, then a separator or the end of the path, so a pattern matches the path it names and",
+    "everything under it. 'exact' is Glob.Create, anchored at both ends.",
     "",
     "Paths are game-root-relative. Matching ignores case and treats backslashes as forward slashes,",
     "because the game runs on a case-insensitive filesystem and both appear in real configs.",
@@ -63,20 +64,20 @@
     {
       "pattern": "BepInEx/plugins/FOVFix.dll",
       "path": "BepInEx/plugins/FOVFix.dll.disabled",
-      "matches": true,
-      "why": "prefix mode is not anchored at the end, so a pattern naming a file also covers anything whose name starts with it"
+      "matches": false,
+      "why": "a pattern naming a file matches that file, not another whose name merely starts with it; write 'FOVFix.dll*' for that"
     },
     {
       "pattern": "BepInEx/plugins/DynamicMaps",
       "path": "BepInEx/plugins/DynamicMapsExtras/thing.dll",
-      "matches": true,
-      "why": "same reason — a folder pattern without a trailing slash also catches sibling folders sharing the prefix"
+      "matches": false,
+      "why": "a folder pattern covers that folder, not a sibling sharing its prefix"
     },
     {
       "pattern": "SPT_Runtime/user/mods/**/logs",
       "path": "SPT_Runtime/user/mods/mod1/logstash/today.txt",
-      "matches": true,
-      "why": "still the same reason — the ** is not what makes this match, the missing trailing slash is"
+      "matches": false,
+      "why": "'logs' names a folder called logs, so a longer folder name does not qualify"
     },
     {
       "pattern": "SPT_Runtime/user/mods/**/logs/",
@@ -183,7 +184,6 @@
       "matches": false,
       "why": "a trailing slash becomes /**, which requires something after it"
     },
-
     {
       "pattern": "BepInEx/plugins/Mod (1)",
       "path": "BepInEx/plugins/Mod (1)/thing.dll",
@@ -285,6 +285,48 @@
       "path": "BepInEx/Mod (1)/LogOutput.log",
       "matches": true,
       "why": "and punctuation in the path is matched by the wildcards as any other character would be"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt",
+      "path": "BepInEx/plugins/spt",
+      "matches": true,
+      "why": "a pattern with no trailing slash matches the folder itself"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt",
+      "path": "BepInEx/plugins/spt/nested/deep.dll",
+      "matches": true,
+      "why": "and everything under it, at any depth"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt",
+      "path": "BepInEx/plugins/SPTHelloWorld/file.dll",
+      "matches": false,
+      "why": "the reported bug: a sibling folder starting with the same letters is a different folder"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt",
+      "path": "BepInEx/plugins/SPTTest.dll",
+      "matches": false,
+      "why": "and so is a file starting with them"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt*",
+      "path": "BepInEx/plugins/SPTHelloWorld/file.dll",
+      "matches": true,
+      "why": "an explicit star is how one asks for every name starting with 'spt'"
+    },
+    {
+      "pattern": "BepInEx/plugins/spt*",
+      "path": "BepInEx/plugins/spt/SPT.Custom.dll",
+      "matches": false,
+      "why": "'*' is one or more characters and never crosses a separator, so the star form does not cover the folder's contents — pair it with the bare 'spt' entry"
+    },
+    {
+      "pattern": "**/*.nosync",
+      "path": "BepInEx/plugins/AnyMod.nosync.txt",
+      "matches": false,
+      "why": "the shipped list carries a separate '**/*.nosync.txt' entry because this one does not cover it"
     }
   ]
 }

@@ -43,6 +43,24 @@ public class ExclusionMatchingTests
         Assert.False(Matches(pattern, path));
     }
 
+    [Theory]
+    [InlineData("BepInEx/plugins/spt", "BepInEx/plugins/SPTHelloWorld/file.dll")]
+    [InlineData("BepInEx/plugins/spt", "BepInEx/plugins/SPTTest.dll")]
+    public void A_Sibling_Sharing_The_Prefix_Is_A_Different_Path(string pattern, string path)
+    {
+        Assert.False(Matches(pattern, path));
+    }
+
+    [Fact]
+    public void Covering_Every_Name_Starting_With_It_Takes_Two_Entries()
+    {
+        // '*' is one or more characters and never crosses a separator, so the star form covers the
+        // siblings and the bare form covers the folder.
+        Assert.True(Matches("BepInEx/plugins/spt*", "BepInEx/plugins/SPTHelloWorld/file.dll"));
+        Assert.False(Matches("BepInEx/plugins/spt*", "BepInEx/plugins/spt/SPT.Custom.dll"));
+        Assert.True(Matches("BepInEx/plugins/spt", "BepInEx/plugins/spt/SPT.Custom.dll"));
+    }
+
     [Fact]
     public void A_Renamed_Mod_Folder_Needs_Its_Own_Entry()
     {

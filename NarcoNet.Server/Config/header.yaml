@@ -136,6 +136,9 @@ syncPaths:
     # a 'logs' anywhere else, such as BepInEx/plugins/mod1/logs, is left
     # alone. Identical to writing the full pattern in the 'exclusions'
     # section further down; it just stays next to the path it belongs to.
+    #
+    # An entry names a path and covers everything under it, so 'SomeMod'
+    # leaves a sibling 'SomeModExtras' alone. Write 'SomeMod*' for that.
     exclusions:
       # NarcoNet's own diagnostic dump and config backups. Regenerated
       # constantly, so without this every client re-downloads them forever.

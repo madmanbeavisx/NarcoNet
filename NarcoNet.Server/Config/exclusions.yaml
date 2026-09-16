@@ -16,6 +16,11 @@
 #   {a,b} - Matches any pattern in braces
 #
 # All paths are relative to the game root folder
+#
+# An entry names a path and covers everything under it. 'BepInEx/plugins/spt'
+# is that folder and its contents; a sibling named 'SPTHelloWorld' is a
+# different folder and still syncs. Write 'BepInEx/plugins/spt*' to cover
+# every name starting with 'spt', and keep both entries to cover both.
 exclusions:
   # SPT Core (never sync)
   - BepInEx/plugins/spt

@@ -42,11 +42,21 @@ public class GlobTests
     }
 
     [Fact]
-    public void CreateNoEnd_DirectoryPrefix_MatchesExtension()
+    public void CreateNoEnd_DirectoryPrefix_StopsAtASegmentBoundary()
     {
         Regex regex = Glob.CreateNoEnd("foo");
         Assert.Matches(regex, "foo");
+        Assert.Matches(regex, "foo/bar.dll");
+        Assert.DoesNotMatch(regex, "foobar");
+    }
+
+    [Fact]
+    public void CreateNoEnd_Star_TakesTheRestOfTheSegment()
+    {
+        Regex regex = Glob.CreateNoEnd("foo*");
         Assert.Matches(regex, "foobar");
+        Assert.Matches(regex, "foobar/thing.dll");
+        Assert.DoesNotMatch(regex, "foo/bar.dll");
     }
 
     [Theory]

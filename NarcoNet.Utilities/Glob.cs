@@ -124,9 +124,14 @@ public static class Glob
         return new Regex($"^{pattern}$", Options);
     }
 
+    /// <summary>
+    ///     Anchored at the start, then a separator or the end of the path: a pattern matches the path
+    ///     it names and everything under it. 'BepInEx/plugins/spt' covers that folder, not a sibling
+    ///     named 'SPTHelloWorld'. Write 'spt*' for the sibling.
+    /// </summary>
     public static Regex CreateNoEnd(object glob)
     {
         string pattern = glob is string[] globArray ? Join(globArray) : Replace((string)glob);
-        return new Regex($"^{pattern}", Options);
+        return new Regex($"^{pattern}($|/)", Options);
     }
 }

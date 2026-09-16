@@ -101,14 +101,16 @@ func Compile(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile(`(?i)^` + translate(pattern) + `$`)
 }
 
-// CompileNoEnd anchors a pattern at the start only, so it matches a path and everything below it.
-// This is what exclusions use.
+// CompileNoEnd anchors a pattern at the start, then a separator or the end of the path, so it
+// matches the path it names and everything below it. This is what exclusions use.
+// "BepInEx/plugins/spt" covers that folder, not a sibling named "SPTHelloWorld"; "spt*" covers the
+// sibling.
 func CompileNoEnd(pattern string) (*regexp.Regexp, error) {
 	if err := rejectBackslashes(pattern); err != nil {
 		return nil, err
 	}
 
-	return regexp.Compile(`(?i)^` + translate(pattern))
+	return regexp.Compile(`(?i)^` + translate(pattern) + `($|/)`)
 }
 
 // Matcher is a set of exclusion patterns, ready to test paths against.
