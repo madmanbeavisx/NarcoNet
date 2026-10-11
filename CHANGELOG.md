@@ -2,6 +2,13 @@
 
 <!-- towncrier release notes start -->
 
+## [1.9.2] - 2026-10-11
+
+### Bug Fixes
+
+- An exclusion now covers the path it names and everything under it, not every name starting with it: `BepInEx/plugins/spt` no longer withholds `SPTHelloWorld`. Write `spt*` to cover those too.
+- After NarcoNet shows its update window, the game keeps its in-raid notifications and their sound (looting and treatment experience, Boss Notifier, Fika revives...), and the post-raid statistics screen opens again instead of soft-locking until a restart. NarcoNet used to switch the game's own interface off behind its windows, which the game never recovered from in that session. It now dims it instead.
+
 ## [1.9.1] - 2026-09-15
 
 ### Bug Fixes
