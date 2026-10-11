@@ -61,7 +61,8 @@ public interface IClientUIService
     void DrawWindows();
 
     /// <summary>
-    ///     Handles game UI visibility when update windows are shown
+    ///     Covers the game's UI and blocks clicks on it while update windows are shown, and uncovers it
+    ///     once they are gone. Called every frame.
     /// </summary>
     void HandleGameUIVisibility(bool updateWindowsActive);
 

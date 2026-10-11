@@ -77,6 +77,9 @@
         <Reference Include="UnityEngine.UI">
             <HintPath>$(GameManagedDir)UnityEngine.UI.dll</HintPath>
         </Reference>
+        <Reference Include="UnityEngine.UIModule">
+            <HintPath>$(GameManagedDir)UnityEngine.UIModule.dll</HintPath>
+        </Reference>
     </ItemGroup>
 
     <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployAfterBuild)' == 'true'">
