@@ -5,8 +5,8 @@
 # which runs with the root's working directory and cannot carry a [tools] section.
 
 [tools]
-go = "1.26"
-golangci-lint = "latest"
+go = "1.27.2"
+golangci-lint = "2.14.0"
 
 # cgo is set per task, never here. A [env] entry applies to every `go` run anywhere under this
 # directory, including the window, which does not build without cgo. It also wins over a task's own
