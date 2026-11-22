@@ -191,10 +191,11 @@ public static class ToggleBinding
             return $"Synced from {KeyFor(syncPath)}. The server pins this one; it is shown so you can see it.";
         }
 
-        // Said plainly because the two halves are not symmetric: ticking installs, unticking only
-        // stops syncing. Nothing is deleted on the way out.
-        return $"Sync files from {KeyFor(syncPath)}. Untick to stop receiving them — files already "
-               + "installed are left where they are.";
+        // Said plainly because unticking deletes files. Only what NarcoNet installed goes, and only
+        // while Delete Removed Files is on; anything the player put there themselves is kept.
+        return $"Sync files from {KeyFor(syncPath)}. Untick to uninstall: on the next launch, files "
+               + "NarcoNet installed here are removed (unless Delete Removed Files is off). Files you "
+               + "added yourself are kept.";
     }
 
     /// <summary>
