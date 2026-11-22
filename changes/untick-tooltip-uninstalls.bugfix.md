@@ -1,0 +1,1 @@
+The F12 tooltip and the client config now say that unticking a sync path uninstalls the files NarcoNet installed there on the next launch (unless Delete Removed Files is off). They used to say those files were left in place.

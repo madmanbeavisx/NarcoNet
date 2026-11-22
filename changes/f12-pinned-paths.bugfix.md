@@ -1,0 +1,1 @@
+The F12 menu shows each sync path under its name from `config.yaml`, and a path the server pins is shown as such instead of with a checkbox. Unticking a pinned path used to stop it syncing and uninstall it; it is now always synced, including on installs that had already unticked one.
