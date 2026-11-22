@@ -164,6 +164,17 @@ public static class ToggleBinding
     }
 
     /// <summary>
+    ///     Does this sync path get synced, given the toggle's saved value?
+    ///
+    ///     The saved value only counts when the player actually has a say. A pinned path is synced
+    ///     whatever the file says: a <c>false</c> left there by hand, or by an F12 menu that drew a
+    ///     live checkbox where it should not have, must not stop it syncing — let alone uninstall it.
+    ///     A retired path is left to its toggle, as before; uninstalling it is handled elsewhere.
+    /// </summary>
+    public static bool IsSynced(SyncPath syncPath, bool toggleValue) =>
+        toggleValue || syncPath.Enforced || (!syncPath.IsChoice && !syncPath.Retired);
+
+    /// <summary>
     ///     What the toggle starts at, the first time it is bound and never after.
     ///
     ///     An opt-in path the player already has is defaulted ON. The mod is installed either way,

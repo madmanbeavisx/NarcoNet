@@ -106,7 +106,7 @@ public class ClientConfigService : IClientConfigService
             }
 
             return _syncPaths
-                .Where(syncPath => _syncPathToggles[syncPath.Path].Value || syncPath.Enforced)
+                .Where(syncPath => ToggleBinding.IsSynced(syncPath, _syncPathToggles[syncPath.Path].Value))
                 .ToList();
         }
     }

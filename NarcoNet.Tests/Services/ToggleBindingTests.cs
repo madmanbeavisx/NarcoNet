@@ -180,4 +180,60 @@ public class ToggleBindingTests : IDisposable
 
         Assert.Equal(["BepInEx/plugins"], keys);
     }
+
+    /// <summary>
+    ///     A pinned path is synced whatever its saved toggle says. Players could untick one while the
+    ///     F12 menu drew a live checkbox for it, and that <c>false</c> is still in their file.
+    /// </summary>
+    [Fact]
+    public void APinnedPath_IsSyncedEvenWhenItsToggleIsOff()
+    {
+        SyncPath pinned = new(Path: "BepInEx/plugins/Pinned", Enabled: true, Optional: false);
+
+        Assert.True(ToggleBinding.IsSynced(pinned, toggleValue: false));
+    }
+
+    [Theory]
+    [InlineData(true, true)] // opt-out
+    [InlineData(false, false)] // opt-in
+    public void AChoice_FollowsItsToggle(bool enabled, bool optional)
+    {
+        SyncPath choice = new(Path: "BepInEx/plugins/Choice", Enabled: enabled, Optional: optional);
+
+        Assert.True(ToggleBinding.IsSynced(choice, toggleValue: true));
+        Assert.False(ToggleBinding.IsSynced(choice, toggleValue: false));
+    }
+
+    [Fact]
+    public void AnEnforcedPath_IsAlwaysSynced()
+    {
+        SyncPath enforced = new(Path: "BepInEx/plugins/Enforced", Enforced: true, Optional: true);
+
+        Assert.True(ToggleBinding.IsSynced(enforced, toggleValue: false));
+    }
+
+    [Fact]
+    public void ARetiredPath_IsNotPulledBackInByBeingPinned()
+    {
+        SyncPath retired = new(Path: "BepInEx/plugins/Gone", Enabled: true, Retired: true);
+
+        Assert.False(ToggleBinding.IsSynced(retired, toggleValue: false));
+    }
+
+    /// <summary>
+    ///     Configuration Manager reads its attributes with <c>GetFields()</c>. As properties, every
+    ///     one of them was silently ignored: raw paths for labels, live checkboxes on pinned paths.
+    /// </summary>
+    [Fact]
+    public void ConfigurationManagerAttributes_AreFields()
+    {
+        Type type = typeof(ConfigurationManagerAttributes);
+        var fields = type.GetFields().Select(f => f.Name).ToHashSet();
+
+        Assert.Empty(type.GetProperties());
+        Assert.Contains("DispName", fields);
+        Assert.Contains("ReadOnly", fields);
+        Assert.Contains("HideDefaultButton", fields);
+        Assert.Contains("CustomDrawer", fields);
+    }
 }
