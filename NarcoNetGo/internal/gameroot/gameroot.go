@@ -83,14 +83,9 @@ func Locate(override string) (string, error) {
 		return resolved, nil
 	}
 
-	executable, err := os.Executable()
+	executable, err := Executable()
 	if err != nil {
 		return "", fmt.Errorf("finding this executable: %w", err)
-	}
-
-	resolved, err := filepath.EvalSymlinks(executable)
-	if err == nil {
-		executable = resolved
 	}
 
 	directory := filepath.Dir(executable)

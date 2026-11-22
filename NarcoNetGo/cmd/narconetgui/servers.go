@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/gameroot"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/shortcut"
@@ -161,7 +160,8 @@ func (s *NarcoNetService) MakeShortcut(id string) (string, error) {
 		return "", err
 	}
 
-	executable, err := os.Executable()
+	// The .AppImage itself when run from one: its mount is gone the moment this window closes.
+	executable, err := gameroot.Executable()
 	if err != nil {
 		return "", fmt.Errorf("working out where this executable is: %w", err)
 	}

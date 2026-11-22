@@ -505,13 +505,9 @@ func ProtectedSet(relativePaths ...string) map[string]struct{} {
 
 // SelfPath returns this executable's path relative to the game root, or empty when it sits outside.
 func SelfPath(install gameroot.Install) string {
-	executable, err := os.Executable()
+	executable, err := gameroot.Executable()
 	if err != nil {
 		return ""
-	}
-
-	if resolved, resolveErr := filepath.EvalSymlinks(executable); resolveErr == nil {
-		executable = resolved
 	}
 
 	relative, err := filepath.Rel(install.Root, executable)
