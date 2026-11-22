@@ -33,10 +33,10 @@ public class UpdateWindow(
 
         GUILayout.BeginArea(new Rect((screenWidth - windowWidth) / 2f, (screenHeight - windowHeight) / 2f, windowWidth,
             windowHeight));
-        if (onDecline != null)
-        {
-            _alertBox.Draw(new Vector2(800f, 640f), updatesText, onAccept, onDecline, hasRemovedFiles);
-        }
+        // Always drawn. A null onDecline means only enforced updates are pending: the box hides
+        // SKIP and widens CONTINUE. Skipping the box instead left the backdrop up with nothing to
+        // click — a soft lock.
+        _alertBox.Draw(new Vector2(800f, 640f), updatesText, onAccept, onDecline, hasRemovedFiles);
 
         GUILayout.EndArea();
     }
