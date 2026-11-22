@@ -12,6 +12,9 @@
 //
 // Editing a distribution's library is not pretty. It is the only lever, and
 // the alternative is an AppImage that only runs where it was built.
+//
+// It also stops linuxdeploy's gtk hook from forcing the X11 backend; see
+// letGtkPickItsBackend.
 package main
 
 import (
@@ -44,7 +47,51 @@ func fix(appDir string) error {
 	if err := makeHelpersExecutable(appDir); err != nil {
 		return err
 	}
-	return relocateLibexec(appDir)
+	if err := relocateLibexec(appDir); err != nil {
+		return err
+	}
+	return letGtkPickItsBackend(appDir)
+}
+
+// The line linuxdeploy's gtk plugin writes, what replaces it, and the hook it is in.
+var (
+	forcedX11Backend = regexp.MustCompile(`(?m)^export GDK_BACKEND=x11\b.*$`)
+	chosenBackend    = []byte(`export GDK_BACKEND="${GDK_BACKEND:-wayland,x11}" # narconet: appimagefix`)
+	gtkHook          = filepath.Join("apprun-hooks", "linuxdeploy-plugin-gtk.sh")
+)
+
+// letGtkPickItsBackend stops the gtk hook from forcing X11 on everyone.
+//
+// The plugin exports GDK_BACKEND=x11 unconditionally, a workaround for GTK 3
+// crashing on Wayland. This window is GTK 4. Forced, a Wayland desktop has to go
+// through XWayland, and the player cannot even opt out: the hook overwrites
+// whatever they set. Wayland first with X11 behind it is GTK 4's own order, and
+// a GDK_BACKEND the player exports is now kept.
+func letGtkPickItsBackend(appDir string) error {
+	hook := filepath.Join(appDir, gtkHook)
+	content, err := os.ReadFile(hook) // #nosec G304 -- inside the AppDir this tool was handed
+	if err != nil {
+		return err
+	}
+
+	if bytes.Contains(content, chosenBackend) {
+		fmt.Println("backend already chosen:", gtkHook)
+		return nil
+	}
+
+	// Loud rather than silent: a plugin that changed the line would otherwise ship X11 forced again.
+	if !forcedX11Backend.Match(content) {
+		return fmt.Errorf("no forced GDK_BACKEND line in %s; check what linuxdeploy writes now", gtkHook)
+	}
+
+	info, err := os.Stat(hook)
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("backend left to gtk:", gtkHook)
+	// #nosec G703 -- the hook just read above, written back in place
+	return os.WriteFile(hook, forcedX11Backend.ReplaceAllLiteral(content, chosenBackend), info.Mode())
 }
 
 // makeHelpersExecutable restores the bit wails drops when it copies the helper

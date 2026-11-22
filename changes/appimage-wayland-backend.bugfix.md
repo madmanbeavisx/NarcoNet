@@ -1,0 +1,1 @@
+The Linux AppImage no longer forces the X11 backend: on a Wayland desktop it opens as a native Wayland window, falling back to X11, and a `GDK_BACKEND` you set yourself is respected. Forcing X11 is the likely cause of the window crashing at startup on KDE Wayland.
