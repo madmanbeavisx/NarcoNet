@@ -2,6 +2,16 @@
 
 <!-- towncrier release notes start -->
 
+## [1.9.3] - 2026-11-22
+
+### Bug Fixes
+
+- The Linux AppImage finds the game install it sits in, instead of stopping with "could not find the game install above /tmp/.mount_…". A desktop shortcut made from it now points at the AppImage file rather than its temporary mount, which disappears once the window closes.
+- The Linux AppImage no longer forces the X11 backend: on a Wayland desktop it opens as a native Wayland window, falling back to X11, and a `GDK_BACKEND` you set yourself is respected. Forcing X11 is the likely cause of the window crashing at startup on KDE Wayland.
+- When every pending update is enforced, the update window now shows with a single Continue button. The game used to dim and stop taking mouse input instead, with no way past it.
+- The F12 tooltip and the client config now say that unticking a sync path uninstalls the files NarcoNet installed there on the next launch (unless Delete Removed Files is off). They used to say those files were left in place.
+- The F12 menu shows each sync path under its name from `config.yaml`, and a path the server pins is shown as such instead of with a checkbox. Unticking a pinned path used to stop it syncing and uninstall it; it is now always synced, including on installs that had already unticked one.
+
 ## [1.9.2] - 2026-10-11
 
 ### Bug Fixes

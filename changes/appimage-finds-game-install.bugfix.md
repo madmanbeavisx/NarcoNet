@@ -1,1 +1,0 @@
-The Linux AppImage finds the game install it sits in, instead of stopping with "could not find the game install above /tmp/.mount_…". A desktop shortcut made from it now points at the AppImage file rather than its temporary mount, which disappears once the window closes.
