@@ -88,7 +88,7 @@ build:
 
 go:build:
   stage: build
-  image: golang:1.27.2
+  image: golang:1.27.4
   before_script: []
   script:
     - cd NarcoNetGo
@@ -129,7 +129,7 @@ go:lint:
 
 go:race:
   stage: test
-  image: golang:1.27.2
+  image: golang:1.27.4
   before_script: []
   needs: []
   # cgo, which the race detector requires and the shipped binaries are built without. The image has a
@@ -147,7 +147,7 @@ go:race:
 
 go:vuln:
   stage: test
-  image: golang:1.27.2
+  image: golang:1.27.4
   before_script: []
   needs: []
   # Unlike the rest of the test stage this reads a database that changes without the code changing,
@@ -163,7 +163,7 @@ go:vuln:
 gui:build:
   extends: .mise
   stage: build
-  image: golang:1.27.2
+  image: golang:1.27.4
   needs: []
   # The system libraries come before mise, since the tools it installs are built against them.
   before_script: []
