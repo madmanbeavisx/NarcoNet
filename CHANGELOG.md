@@ -2,6 +2,12 @@
 
 <!-- towncrier release notes start -->
 
+## [1.9.4] - 2026-11-23
+
+### Bug Fixes
+
+- The Linux AppImage opens on KDE Plasma Wayland again instead of crashing at startup with a segmentation fault (and doing nothing when started from the desktop). The GTK it bundles cannot open a native Wayland window on recent KWin, so the AppImage now runs through XWayland by default; a `GDK_BACKEND` you set yourself is still respected. It also no longer stops with "bwrap: Can't mkdir parents … Read-only file system" on systems with bubblewrap installed.
+
 ## [1.9.3] - 2026-11-22
 
 ### Bug Fixes
