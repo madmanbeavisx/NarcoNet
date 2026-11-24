@@ -410,6 +410,16 @@ func (a *Applier) remove(relativePath string) (bool, error) {
 		return false, err
 	}
 
+	// A link to a directory is the player's own plumbing — a folder kept on other storage — and
+	// the walk saw it as the directory it points at. Removing that empty directory would take the
+	// link with it, not the directory, so it is left alone. A link to a file is removed like the
+	// file: it is the link that sits where the server says nothing should be.
+	if info.Mode()&fs.ModeSymlink != 0 {
+		if resolved, statErr := os.Stat(target); statErr == nil && resolved.IsDir() {
+			return false, nil
+		}
+	}
+
 	if info.IsDir() {
 		entries, readErr := os.ReadDir(target)
 		if readErr != nil {

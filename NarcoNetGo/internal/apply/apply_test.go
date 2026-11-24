@@ -223,3 +223,31 @@ func TestAStagedFileThatIsNowExcludedIsNotCopiedOver(t *testing.T) {
 		t.Errorf("an excluded file was overwritten by a staged copy: %q, %v", contents, err)
 	}
 }
+
+func TestALinkToAnEmptyDirectoryIsNotRemoved(t *testing.T) {
+	// The walk sees through the link to an empty directory; removing that would delete the link,
+	// which is the player's own plumbing, not something the server put there.
+	applier, root := newInstall(t)
+	elsewhere := t.TempDir()
+
+	if err := os.MkdirAll(filepath.Join(root, "BepInEx", "plugins"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink(elsewhere, filepath.Join(root, "BepInEx", "plugins", "Linked")); err != nil {
+		t.Skipf("cannot create symbolic links here: %v", err)
+	}
+
+	result, err := applier.Apply(context.Background(), removalPlan("BepInEx/plugins/Linked"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !exists(root, "BepInEx/plugins/Linked") {
+		t.Error("a link to a directory must not be removed")
+	}
+
+	if result.Deleted != 0 {
+		t.Errorf("Deleted = %d, want 0", result.Deleted)
+	}
+}

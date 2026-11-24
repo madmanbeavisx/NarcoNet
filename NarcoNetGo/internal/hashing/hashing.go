@@ -103,10 +103,16 @@ func (h *Hasher) HashLocal(
 }
 
 // collect lists the files a sync path covers, excluding as it descends.
+//
+// Symbolic links are followed, as the C# does: Directory.Exists and Directory.GetDirectories see
+// through them. A player who points a sync path, or a folder inside one, at storage elsewhere — a
+// mods folder shared with the machine running the server, say — still has those files where the
+// game reads them, so they are what has to be compared. Taking the link itself for a file handed
+// a directory to the hasher, which failed the whole run with "read …: is a directory".
 func (h *Hasher) collect(target string, exclusions Exclusions, enforced bool) ([]string, error) {
-	info, err := os.Lstat(target)
+	info, err := os.Stat(target)
 	if errors.Is(err, fs.ErrNotExist) {
-		// A sync path the client does not have yet.
+		// A sync path the client does not have yet, or a link to something that is gone.
 		return nil, nil
 	}
 
@@ -119,10 +125,14 @@ func (h *Hasher) collect(target string, exclusions Exclusions, enforced bool) ([
 		return []string{target}, nil
 	}
 
-	return h.walk(target, exclusions, enforced)
+	return h.walk(target, exclusions, enforced, []os.FileInfo{info})
 }
 
-func (h *Hasher) walk(directory string, exclusions Exclusions, enforced bool) ([]string, error) {
+// walk lists what a directory holds. ancestors are the directories it was reached through, the
+// directory itself last: a link back to one of them would otherwise be descended forever.
+func (h *Hasher) walk(
+	directory string, exclusions Exclusions, enforced bool, ancestors []os.FileInfo,
+) ([]string, error) {
 	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return nil, err
@@ -136,8 +146,23 @@ func (h *Hasher) walk(directory string, exclusions Exclusions, enforced bool) ([
 			continue
 		}
 
-		if !entry.IsDir() {
+		info, err := resolveDirectory(absolute, entry)
+		if errors.Is(err, fs.ErrNotExist) {
+			// A dangling link: nothing to hash, and nothing the game can read either. Left out
+			// rather than failing the run; a file the server has there is written over it.
+			continue
+		}
+
+		if err != nil {
+			return nil, err
+		}
+
+		if info == nil {
 			found = append(found, absolute)
+			continue
+		}
+
+		if loops(info, ancestors) {
 			continue
 		}
 
@@ -152,7 +177,7 @@ func (h *Hasher) walk(directory string, exclusions Exclusions, enforced bool) ([
 			continue
 		}
 
-		nested, err := h.walk(absolute, exclusions, enforced)
+		nested, err := h.walk(absolute, exclusions, enforced, append(ancestors[:len(ancestors):len(ancestors)], info))
 		if err != nil {
 			return nil, err
 		}
@@ -161,6 +186,34 @@ func (h *Hasher) walk(directory string, exclusions Exclusions, enforced bool) ([
 	}
 
 	return found, nil
+}
+
+// resolveDirectory returns the directory an entry is once any link is followed, or nil for anything
+// else. A plain file costs nothing beyond the listing; a directory or a link costs one stat, which
+// the loop check needs.
+func resolveDirectory(absolute string, entry fs.DirEntry) (fs.FileInfo, error) {
+	if !entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 {
+		return nil, nil
+	}
+
+	info, err := os.Stat(absolute)
+	if err != nil || !info.IsDir() {
+		return nil, err
+	}
+
+	return info, nil
+}
+
+// loops reports whether a directory is one the walk is already inside, which only a link can bring
+// about. The C# has no such guard and would recurse until the path grew too long.
+func loops(directory fs.FileInfo, ancestors []os.FileInfo) bool {
+	for _, ancestor := range ancestors {
+		if os.SameFile(directory, ancestor) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // hashAll hashes files concurrently and returns them keyed by game-root-relative path.
@@ -213,7 +266,8 @@ func (h *Hasher) hashAll(ctx context.Context, absolutePaths []string) (*fileset.
 }
 
 func hashOne(absolute string) (api.ModFile, error) {
-	info, err := os.Lstat(absolute)
+	// Stat, not Lstat: an empty directory reached through a link is still a directory.
+	info, err := os.Stat(absolute)
 	if err != nil {
 		return api.ModFile{}, err
 	}
