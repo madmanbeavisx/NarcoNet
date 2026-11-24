@@ -1,1 +1,0 @@
-The Linux sync tool works when a synced folder, such as `SPT_Runtime/user/mods`, is a symbolic link to a folder elsewhere, instead of stopping with "hashing the install: read …: is a directory". Links are followed the way the in-game client already follows them, and a link to a folder is never deleted during a sync.

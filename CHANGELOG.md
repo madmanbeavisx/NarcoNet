@@ -2,6 +2,12 @@
 
 <!-- towncrier release notes start -->
 
+## [1.9.5] - 2026-11-24
+
+### Bug Fixes
+
+- The Linux sync tool works when a synced folder, such as `SPT_Runtime/user/mods`, is a symbolic link to a folder elsewhere, instead of stopping with "hashing the install: read …: is a directory". Links are followed the way the in-game client already follows them, and a link to a folder is never deleted during a sync.
+
 ## [1.9.4] - 2026-11-23
 
 ### Bug Fixes
