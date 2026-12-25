@@ -78,6 +78,12 @@ public static class NarcoNetConstants
         $"{ClientConfigDirectory}/{LegacyClientPluginGuid}.cfg",
     ];
 
+    /// <summary>
+    ///     Fika's server settings, which hold the API key that controls the server. Never synced,
+    ///     whatever the config says: nobody signs in to download a file, and a player has no use for it.
+    /// </summary>
+    public const string FikaServerSettings = "SPT_Runtime/user/mods/fika-server/assets/configs";
+
     // Directory Names
     public const string DataDirectoryName = "NarcoNet_Data";
 

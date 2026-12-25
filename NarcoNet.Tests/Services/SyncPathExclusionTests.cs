@@ -186,9 +186,18 @@ public class SyncPathExclusionTests
     [Fact]
     public void The_Shipped_Template_Anchors_Its_Own_Example()
     {
-        // The template documents the feature on the server mods entry; it must survive edits to it.
-        (_, List<string> exclusions, _) = _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
+        // The template documents the feature on the server mods entry, which is commented out. It has
+        // to work once an admin takes the '# ' off every line of it.
+        string template = ConfigService.DefaultYamlConfig.ReplaceLineEndings("\n");
+        int start = template.IndexOf("  # - name: \"(Optional) Server mods\"", StringComparison.Ordinal);
+        int end = template.IndexOf("\n\n", start, StringComparison.Ordinal);
+        string uncommented = template[..start]
+                             + Regex.Replace(template[start..end], "^  # ", "  ", RegexOptions.Multiline)
+                             + template[end..];
 
+        (List<SyncPath> syncPaths, List<string> exclusions, _) = _configService.LoadYamlConfig(uncommented);
+
+        Assert.Contains(syncPaths, sp => sp.Path == "SPT_Runtime/user/mods" && !sp.Enabled);
         Assert.Contains("SPT_Runtime/user/mods/NarcoNet-Server/data", exclusions);
         Assert.Contains("SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak", exclusions);
     }

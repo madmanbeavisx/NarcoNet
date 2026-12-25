@@ -428,7 +428,7 @@
         ],
         "x-narconet-raw": true,
         "summary": "Download one file",
-        "description": "The path is URL-encoded and game-root-relative. The server refuses anything resolving\noutside the requesting profile's sync paths, so the profile header matters here too.\n\nWith `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;\n`X-Uncompressed-Length` carries the real size.\n",
+        "description": "The path is URL-encoded and game-root-relative. The server refuses anything resolving\noutside the requesting profile's sync paths, and anything that profile excludes, so the\nprofile header matters here too. NarcoNet's own data folder and Fika's server settings are\nrefused whatever the config says. A sync path that is off by default is served, because a\nclient may switch it on.\n\nWith `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;\n`X-Uncompressed-Length` carries the real size.\n",
         "parameters": [
           {
             "name": "filePath",
@@ -470,7 +470,7 @@
             }
           },
           "400": {
-            "description": "The path resolves outside every sync path this profile may read.",
+            "description": "The path resolves outside every sync path this profile may read, or to a file it excludes.\n",
             "content": {
               "text/plain": {
                 "schema": {

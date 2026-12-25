@@ -399,9 +399,7 @@ public class NarcoNetHttpListener(
 
         try
         {
-            string sanitizedPath = syncService.SanitizeDownloadPath(filePath, profile.SyncPaths);
-
-            if (!File.Exists(sanitizedPath))
+            if (syncService.ResolveDownload(filePath, profile) is not { } sanitizedPath)
             {
                 context.Response.StatusCode = 404;
                 await context.Response.WriteAsync($"Attempt to access non-existent path {filePath}", cancellationToken);

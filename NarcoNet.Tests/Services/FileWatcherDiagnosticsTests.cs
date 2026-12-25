@@ -68,10 +68,9 @@ public class FileWatcherDiagnosticsTests : IDisposable
 
         await SettleAsync();
 
-        // A recomputation would pick the dump up, since nothing here excludes it. Getting the same
-        // listing back means the entry survived, which is the point.
-        Dictionary<string, ModFile> second = await HashAsync();
-        Assert.Equal(first.Keys.Order(), second.Keys.Order());
+        // The very same listing, not an equal one: a recomputation would find the same files, since
+        // the walk never lists the data folder. Only the cached entry is the same object.
+        Assert.Same(first, await HashAsync());
     }
 
     [Fact]

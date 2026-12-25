@@ -308,7 +308,10 @@ paths:
       summary: Download one file
       description: |
         The path is URL-encoded and game-root-relative. The server refuses anything resolving
-        outside the requesting profile's sync paths, so the profile header matters here too.
+        outside the requesting profile's sync paths, and anything that profile excludes, so the
+        profile header matters here too. NarcoNet's own data folder and Fika's server settings are
+        refused whatever the config says. A sync path that is off by default is served, because a
+        client may switch it on.
 
         With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
         `X-Uncompressed-Length` carries the real size.
@@ -339,7 +342,8 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: The path resolves outside every sync path this profile may read.
+          description: |
+            The path resolves outside every sync path this profile may read, or to a file it excludes.
           content:
             text/plain:
               schema:

@@ -536,7 +536,10 @@ type ClientInterface interface {
 	// FetchFile Download one file
 	//
 	// The path is URL-encoded and game-root-relative. The server refuses anything resolving
-	// outside the requesting profile's sync paths, so the profile header matters here too.
+	// outside the requesting profile's sync paths, and anything that profile excludes, so the
+	// profile header matters here too. NarcoNet's own data folder and Fika's server settings are
+	// refused whatever the config says. A sync path that is off by default is served, because a
+	// client may switch it on.
 	//
 	// With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
 	// `X-Uncompressed-Length` carries the real size.
@@ -724,7 +727,10 @@ func (c *Client) GetExclusions(ctx context.Context, params *GetExclusionsParams,
 // FetchFile Download one file
 //
 // The path is URL-encoded and game-root-relative. The server refuses anything resolving
-// outside the requesting profile's sync paths, so the profile header matters here too.
+// outside the requesting profile's sync paths, and anything that profile excludes, so the
+// profile header matters here too. NarcoNet's own data folder and Fika's server settings are
+// refused whatever the config says. A sync path that is off by default is served, because a
+// client may switch it on.
 //
 // With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
 // `X-Uncompressed-Length` carries the real size.
@@ -2031,7 +2037,10 @@ type ClientWithResponsesInterface interface {
 	// FetchFileWithResponse Download one file
 	//
 	// The path is URL-encoded and game-root-relative. The server refuses anything resolving
-	// outside the requesting profile's sync paths, so the profile header matters here too.
+	// outside the requesting profile's sync paths, and anything that profile excludes, so the
+	// profile header matters here too. NarcoNet's own data folder and Fika's server settings are
+	// refused whatever the config says. A sync path that is off by default is served, because a
+	// client may switch it on.
 	//
 	// With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
 	// `X-Uncompressed-Length` carries the real size.
@@ -3255,7 +3264,10 @@ func (c *ClientWithResponses) GetExclusionsWithResponse(ctx context.Context, par
 // FetchFileWithResponse Download one file
 //
 // The path is URL-encoded and game-root-relative. The server refuses anything resolving
-// outside the requesting profile's sync paths, so the profile header matters here too.
+// outside the requesting profile's sync paths, and anything that profile excludes, so the
+// profile header matters here too. NarcoNet's own data folder and Fika's server settings are
+// refused whatever the config says. A sync path that is off by default is served, because a
+// client may switch it on.
 //
 // With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
 // `X-Uncompressed-Length` carries the real size.

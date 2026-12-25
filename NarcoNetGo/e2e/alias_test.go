@@ -186,10 +186,6 @@ func TestACanonicalFetchServesTheAliasedFile(t *testing.T) {
 func TestTheOnDiskSpellingIsRefused(t *testing.T) {
 	// One spelling only. 'spt/...' is not rewritten on the way in, so without an explicit refusal
 	// it would resolve inside the sync path root and hand out the same file under a second name.
-	//
-	// Note this is the alias guarantee, not an exclusion check: fetch does not consult exclusions at
-	// all, by design, so what keeps an excluded file off a client is that it is never advertised —
-	// see TestServerSideExclusionsHoldUnderTheAlias.
 	status, _ := fetch(t, "spt/user/mods/ServerOnlyMod/Server.dll")
 	if status == http.StatusOK {
 		t.Error("the server's on-disk directory name must not address a file")
@@ -204,16 +200,28 @@ func TestTheOnDiskSpellingIsRefused(t *testing.T) {
 func TestAFileOutsideEverySyncPathIsRefused(t *testing.T) {
 	// The containment check, through the alias: user/profiles is under the server directory but not
 	// under any sync path.
-	//
-	// This is the boundary that decides what a client may reach. Exclusions are a separate thing —
-	// they decide what a client is offered, and fetch does not consult them, so an excluded file
-	// under a sync path is still served if asked for by name.
 	for _, path := range []string{
 		"SPT_Runtime/user/profiles/anything.json",
 		"SPT_Runtime/user/certs/server.key",
 	} {
 		if status, _ := fetch(t, path); status == http.StatusOK {
 			t.Errorf("%q is outside every sync path and must be refused", path)
+		}
+	}
+}
+
+func TestAnExcludedFileIsRefusedByName(t *testing.T) {
+	// Nobody signs in to fetch, so leaving a file off the listing is not enough to hold it back.
+	// Matched through the alias, where a pattern that quietly stops matching hands the file out.
+	for _, path := range []string{
+		serverModsPath + "/ServerOnlyMod/state/session.json",
+		serverModsPath + "/ServerOnlyMod/run.log",
+		serverModsPath + "/NarcoNet-Server/config.yaml",
+		serverModsPath + "/NarcoNet-Server/data/upload-key.txt",
+		serverModsPath + "/fika-server/assets/configs/fika.jsonc",
+	} {
+		if status, _ := fetch(t, path); status != http.StatusBadRequest {
+			t.Errorf("fetching the excluded %q answered %d, want 400", path, status)
 		}
 	}
 }

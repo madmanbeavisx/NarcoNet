@@ -200,6 +200,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
         ExcludeTransientArtifacts(exclusions);
+        ExcludeFikaServerSettings(rawSyncPaths, exclusions, profiles);
         ExcludeClientDataFolder(rawSyncPaths, exclusions);
         ExcludeClientSettingsFile(rawSyncPaths, exclusions);
 
@@ -1435,6 +1436,40 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
             exclusions.Add(pattern);
             logger.LogDebug("NarcoNet: excluding {Pattern}, which is NarcoNet's own transient state.", pattern);
+        }
+    }
+
+    /// <summary>
+    ///     Have clients leave Fika's server settings alone.
+    ///
+    ///     <see cref="SyncService"/> withholds them whatever this list says. The exclusion is for the
+    ///     other end: a client reads a file the server does not list as one to delete, and on a
+    ///     machine that is both client and host that would be the host's own settings.
+    /// </summary>
+    private void ExcludeFikaServerSettings(
+        List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles)
+    {
+        const string settings = NarcoNetConstants.FikaServerSettings;
+
+        // A path only one profile adds reaches them just the same.
+        IEnumerable<SyncPath> all = syncPaths.Concat(profiles.Values.SelectMany(profile => profile.SyncPathsToAdd));
+
+        if (!all.Any(sp => Covers(sp.Path, settings) || Covers(settings, sp.Path)))
+        {
+            return;
+        }
+
+        if (!exclusions.Any(e => Glob.CreateNoEnd(e).IsMatch(settings)))
+        {
+            exclusions.Add(settings);
+            logger.LogInformation(
+                "NarcoNet: '{Settings}' is inside a sync path. It holds Fika's API key, so it is never shared.",
+                settings);
+        }
+
+        foreach (ProfileOverride profile in profiles.Values)
+        {
+            profile.ExclusionsToRemove.RemoveAll(removal => Glob.CreateNoEnd(removal).IsMatch(settings));
         }
     }
 

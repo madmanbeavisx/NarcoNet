@@ -26,6 +26,13 @@ public class SyncService
     private readonly SemaphoreSlim _hashCacheLock = new(1, 1);
     private readonly ILogger<SyncService> _logger;
     private readonly ServerPathService _paths;
+
+    /// <summary>
+    ///     Never listed and never served, whatever the config says: NarcoNet's own data folder, with
+    ///     the upload key, staged archives and records, and Fika's settings, with its API key.
+    /// </summary>
+    private readonly PrivateFolder[] _privateFolders;
+
     /// <summary>
     ///     Hashes cached per profile. Two profiles may share a sync path but exclude different files
     ///     inside it, so a single shared cache would serve one client the other's file list. Each
@@ -84,6 +91,11 @@ public class SyncService
     {
         _logger = logger;
         _paths = paths;
+        _privateFolders =
+        [
+            new PrivateFolder(Path.Combine(paths.ModFolder, NarcoNetConstants.ServerDataDirectoryName)),
+            new PrivateFolder(paths.ResolveFullPath(NarcoNetConstants.FikaServerSettings)),
+        ];
     }
 
     /// <summary>
@@ -105,8 +117,21 @@ public class SyncService
     ///     A sync path may also target a single file, in which case that file is returned as-is —
     ///     this is how mods with assemblies outside BepInEx (e.g. EscapeFromTarkov_Data/Managed)
     ///     are synced without exposing the whole directory. Matches the client (Sync.GetFilesInDirectory).
+    ///
+    ///     <see cref="IsListedUnder"/> answers the same question for one path, and must follow any
+    ///     change to the rules here.
     /// </summary>
     internal async Task<List<string>> GetFilesInDirectoryAsync(string baseDir, string dir, List<Regex> exclusions)
+    {
+        if (_privateFolders.Any(folder => folder.Contains(dir)))
+        {
+            return [];
+        }
+
+        return await WalkAsync(baseDir, dir, exclusions);
+    }
+
+    private async Task<List<string>> WalkAsync(string baseDir, string dir, List<Regex> exclusions)
     {
         // Single-file target — must be checked before the directory guard, which would
         // otherwise reject every file path before we get here.
@@ -130,7 +155,7 @@ public class SyncService
         foreach (FileInfo file in dirInfo.GetFiles())
         {
             string filePath = file.FullName;
-            if (IsExcluded(filePath, exclusions, baseDir))
+            if (IsWithheld(file, exclusions, baseDir))
             {
                 continue;
             }
@@ -142,12 +167,12 @@ public class SyncService
         foreach (DirectoryInfo subDir in dirInfo.GetDirectories())
         {
             string subDirPath = subDir.FullName;
-            if (IsExcluded(subDirPath, exclusions, baseDir))
+            if (IsWithheld(subDir, exclusions, baseDir))
             {
                 continue;
             }
 
-            List<string> subFiles = await GetFilesInDirectoryAsync(baseDir, subDirPath, exclusions);
+            List<string> subFiles = await WalkAsync(baseDir, subDirPath, exclusions);
             if (subFiles.Count > 0)
             {
                 files.AddRange(subFiles);
@@ -167,6 +192,10 @@ public class SyncService
 
         return files;
     }
+
+    /// <summary>Whether the walk leaves an entry of a directory out, and everything under it with it.</summary>
+    private bool IsWithheld(FileSystemInfo entry, List<Regex> exclusions, string baseDir) =>
+        IsExcluded(entry.FullName, exclusions, baseDir) || _privateFolders.Any(folder => folder.ContainsEntry(entry));
 
     /// <summary>
     ///     Check if a path is excluded based on exclusion patterns.
@@ -614,7 +643,96 @@ public class SyncService
     }
 
     /// <summary>
-    ///     Sanitize a download path to ensure it's within allowed sync paths
+    ///     The file on disk a download names, or null when there is no such file.
+    ///
+    ///     Nobody signs in to ask, so leaving a file off the listing does not withhold it. Only what
+    ///     the walk could list for this profile is served; anything else is refused.
+    ///
+    ///     A path that is off by default is still served. It is advertised so that a player can
+    ///     switch it on, and the server is not told who has.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException">This profile may not have the file.</exception>
+    public string? ResolveDownload(string file, ResolvedProfile profile)
+    {
+        string fullPath = SanitizeDownloadPath(file, profile.SyncPaths);
+
+        if (!File.Exists(fullPath))
+        {
+            return null;
+        }
+
+        if (_privateFolders.Any(folder => folder.Contains(fullPath))
+            || !profile.SyncPaths.Any(syncPath => IsListedUnder(syncPath, fullPath, profile.CompiledExclusions)))
+        {
+            throw new UnauthorizedAccessException("This server does not share that file");
+        }
+
+        return fullPath;
+    }
+
+    /// <summary>
+    ///     Whether walking <paramref name="syncPath"/> would come across this file: the rules of
+    ///     <see cref="GetFilesInDirectoryAsync"/> applied to each step from the sync path down.
+    ///
+    ///     Each step is looked up in its directory rather than taken from the request. Windows opens
+    ///     one file under several names — a short name like 'NARCON~1', a '::$DATA' suffix — and an
+    ///     exclusion matches only the name the walk sees.
+    /// </summary>
+    private bool IsListedUnder(SyncPath syncPath, string fullPath, List<Regex> exclusions)
+    {
+        if (syncPath.Retired)
+        {
+            return false;
+        }
+
+        string root = _paths.ResolveFullPath(syncPath.Path);
+        string relative = Path.GetRelativePath(root, fullPath);
+
+        // A file the config names is listed whatever the exclusions say.
+        if (relative == ".")
+        {
+            return true;
+        }
+
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+        {
+            return false;
+        }
+
+        var directory = new DirectoryInfo(root);
+        FileSystemInfo? entry = null;
+
+        foreach (string name in relative.Split(Path.DirectorySeparatorChar))
+        {
+            entry = FindEntry(entry as DirectoryInfo ?? directory, name);
+
+            if (entry is null || IsWithheld(entry, exclusions, _paths.GameRoot))
+            {
+                return false;
+            }
+        }
+
+        return entry is FileInfo;
+    }
+
+    /// <summary>
+    ///     The entry with this name. The caller knows the path opens, so when no spelling matches
+    ///     exactly the filesystem is one that ignores case.
+    /// </summary>
+    private static FileSystemInfo? FindEntry(DirectoryInfo directory, string name)
+    {
+        List<FileSystemInfo> matches =
+        [
+            .. directory.EnumerateFileSystemInfos()
+                .Where(entry => entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase)),
+        ];
+
+        return matches.Find(entry => entry.Name.Equals(name, StringComparison.Ordinal)) ?? matches.FirstOrDefault();
+    }
+
+    /// <summary>
+    ///     Sanitize a download path to ensure it's within allowed sync paths. Containment only: what
+    ///     may be served is <see cref="ResolveDownload"/>'s to decide.
     /// </summary>
     public string SanitizeDownloadPath(string file, List<SyncPath> syncPaths)
     {

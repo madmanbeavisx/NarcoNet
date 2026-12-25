@@ -66,6 +66,23 @@ public class ConfigServiceOwnFilesTests : IDisposable
         Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/data/NarcoNet_KnownFiles_headless.txt"));
     }
 
+    /// <summary>
+    ///     Excluded as well as withheld, because a client treats a file the server does not list as
+    ///     deleted. On a machine that is both, that would delete the host's own settings.
+    /// </summary>
+    [Theory]
+    [InlineData("syncPaths:\n  - SPT_Runtime/user/mods\nexclusions: []\n")]
+    [InlineData("syncPaths:\n  - path: SPT_Runtime/user/mods\n    enabled: false\nexclusions: []\n")]
+    [InlineData("syncPaths:\n  - BepInEx/plugins\nexclusions: []\n"
+                + "profiles:\n  mirror:\n    syncPaths:\n      add:\n        - SPT_Runtime/user/mods\n")]
+    public async Task Fikas_Settings_Are_Excluded_When_The_Server_Mods_Are_Synced(string yaml)
+    {
+        List<string> exclusions = await LoadAsync(yaml);
+
+        Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/fika-server/assets/configs/fika.jsonc"));
+        Assert.False(Excludes(exclusions, "SPT_Runtime/user/mods/fika-server/FikaServer.dll"));
+    }
+
     [Fact]
     public async Task Config_Backups_Are_Excluded()
     {
@@ -141,7 +158,7 @@ public class ConfigServiceOwnFilesTests : IDisposable
                                                     - SPT_Runtime/user/mods/NarcoNet-Server
                                                   """);
 
-        Assert.Equal(["SPT_Runtime/user/mods/NarcoNet-Server"], exclusions);
+        Assert.Equal(["SPT_Runtime/user/mods/NarcoNet-Server", NarcoNetConstants.FikaServerSettings], exclusions);
     }
 
     [Fact]
@@ -163,6 +180,7 @@ public class ConfigServiceOwnFilesTests : IDisposable
                 "SPT_Runtime/user/mods/NarcoNet-Server/data",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml.sample",
+                NarcoNetConstants.FikaServerSettings,
             ],
             exclusions);
     }

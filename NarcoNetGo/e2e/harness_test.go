@@ -71,6 +71,9 @@ var serverFiles = map[string]string{
 	"SPT_Runtime/user/mods/ServerOnlyMod/db/items.json":      "{}",
 	"SPT_Runtime/user/mods/ServerOnlyMod/run.log":            "caught by **/*.log",
 	"SPT_Runtime/user/mods/ServerOnlyMod/state/session.json": "server-side state, not advertised",
+
+	// Where Fika keeps its API key. The config does not exclude it: the server holds it back itself.
+	"SPT_Runtime/user/mods/fika-server/assets/configs/fika.jsonc": "not a real key",
 }
 
 // serverEmptyDirs are directories the server holds with nothing in them.

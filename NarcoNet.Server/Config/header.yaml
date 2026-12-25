@@ -112,40 +112,53 @@ syncPaths:
   # removed from clients too, so the mod falls back to its own defaults
   # rather than keeping the last settings you sent.
 
-  # Server-side mods
-  - name: "(Optional) Server mods"
-    path: SPT_Runtime/user/mods
-    # false = OPT-IN: offered to players, unticked, in the F12 menu. It is
-    # still advertised, so a player can switch it on for themselves; set it
-    # to true to sync it to everyone by default. To withhold a path from
-    # players entirely, comment it out rather than disabling it.
-    #
-    # 'auto' is the third value: on when the path has files behind it on the
-    # server, off when it does not. For a mod you may or may not have — see
-    # the DynamicMaps entries at the bottom of this list.
-    enabled: false
-    optional: false          # If true, on by default but the player may untick it
-    enforced: false          # If true, client cannot opt out via local exclusions
-    silent: false            # If true, updates without showing UI
-    restartRequired: false   # If true, prompts client to restart after update
-    # A sync path may carry its own exclusions. Each one gets the path put in
-    # front of it, so 'NarcoNet-Server/data' here means
-    # 'SPT_Runtime/user/mods/NarcoNet-Server/data'. Wildcards keep their
-    # usual meaning below that point: '**/logs' matches a 'logs' folder at
-    # any depth under SPT_Runtime/user/mods — mod1/logs, mod1/src/logs — and
-    # a 'logs' anywhere else, such as BepInEx/plugins/mod1/logs, is left
-    # alone. Identical to writing the full pattern in the 'exclusions'
-    # section further down; it just stays next to the path it belongs to.
-    #
-    # An entry names a path and covers everything under it, so 'SomeMod'
-    # leaves a sibling 'SomeModExtras' alone. Write 'SomeMod*' for that.
-    exclusions:
-      # NarcoNet's own diagnostic dump and config backups. Regenerated
-      # constantly, so without this every client re-downloads them forever.
-      # NarcoNet excludes these itself, under whatever name the mod folder
-      # actually has — the entries are here to be seen, not to be needed.
-      - NarcoNet-Server/data
-      - NarcoNet-Server/config.*.bak
+  # ── Sharing server-side mods (SPT_Runtime/user/mods) ──
+  #
+  # Off by default, and most servers should leave it off. A player who
+  # joins your server never runs these mods, so they have no use for them.
+  #
+  # THINK BEFORE TURNING IT ON. Server mods keep passwords and API keys in
+  # their settings files, and players do not sign in to download. Anything
+  # under a path listed here can be fetched by anyone who can reach the
+  # server, even while the path says 'enabled: false'. Add every settings
+  # file with a secret in it to 'exclusions'.
+  #
+  # NarcoNet holds back two things by itself, whatever is written here: its
+  # own data folder, and Fika's settings (fika-server/assets/configs).
+  #
+  # To share them, for example to mirror a second server, take the '# ' off
+  # each line of the block at the end of this section.
+  #
+  # 'enabled' has three values, here and on any other path:
+  #   true   synced to everyone
+  #   false  OPT-IN: offered to players, unticked, in the F12 menu, so a
+  #          player can switch it on. To withhold a path from players
+  #          entirely, comment it out rather than disabling it.
+  #   auto   on when the path has files behind it on the server, off when
+  #          it does not. For a mod you may or may not have.
+  #
+  # A sync path may carry its own exclusions. Each one gets the path put in
+  # front of it, so 'NarcoNet-Server/data' here means
+  # 'SPT_Runtime/user/mods/NarcoNet-Server/data'. Wildcards keep their
+  # usual meaning below that point: '**/logs' matches a 'logs' folder at
+  # any depth under SPT_Runtime/user/mods — mod1/logs, mod1/src/logs — and
+  # a 'logs' anywhere else, such as BepInEx/plugins/mod1/logs, is left
+  # alone. Identical to writing the full pattern in the 'exclusions'
+  # section further down; it just stays next to the path it belongs to.
+  #
+  # An entry names a path and covers everything under it, so 'SomeMod'
+  # leaves a sibling 'SomeModExtras' alone. Write 'SomeMod*' for that.
+  #
+  # - name: "(Optional) Server mods"
+  #   path: SPT_Runtime/user/mods
+  #   enabled: false
+  #   optional: false          # If true, on by default but the player may untick it
+  #   enforced: false          # If true, client cannot opt out via local exclusions
+  #   silent: false            # If true, updates without showing UI
+  #   restartRequired: false   # If true, prompts client to restart after update
+  #   exclusions:
+  #     - NarcoNet-Server/data
+  #     - NarcoNet-Server/config.*.bak
 
   # ── Mods with assemblies outside BepInEx ──────────────────────────
   #

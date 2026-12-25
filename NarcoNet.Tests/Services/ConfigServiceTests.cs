@@ -36,8 +36,9 @@ public class ConfigServiceTests
         Assert.Contains(syncPaths, sp => sp.Path == "BepInEx/plugins" && sp.Enabled);
         Assert.Contains(syncPaths, sp => sp.Path == "BepInEx/patchers" && sp.Enabled);
 
-        // The optional server mods path is present but disabled
-        Assert.Contains(syncPaths, sp => sp.Path == "SPT_Runtime/user/mods" && !sp.Enabled);
+        // Server mods keep passwords and keys in their settings, and an advertised path can be
+        // downloaded by anyone even while it is off. So it is an example to uncomment.
+        Assert.DoesNotContain(syncPaths, sp => sp.Path.StartsWith("SPT_Runtime", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -81,7 +82,6 @@ public class ConfigServiceTests
         Assert.DoesNotContain(exclusions, e => e.StartsWith(legacyPrefix, StringComparison.Ordinal));
 
         // ...and the server-side entries it does ship must use the new name
-        Assert.Contains(syncPaths, sp => sp.Path == $"{ConfigService.ServerDirName}/user/mods");
         Assert.Contains(exclusions, e => e.StartsWith($"{ConfigService.ServerDirName}/user/mods", StringComparison.Ordinal));
     }
 

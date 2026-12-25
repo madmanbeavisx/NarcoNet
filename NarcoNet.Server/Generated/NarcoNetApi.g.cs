@@ -363,7 +363,10 @@ public abstract class NarcoNetApiBase : IHttpListener
     ///     Download one file
     ///
     ///     The path is URL-encoded and game-root-relative. The server refuses anything resolving
-    ///     outside the requesting profile&apos;s sync paths, so the profile header matters here too.
+    ///     outside the requesting profile&apos;s sync paths, and anything that profile excludes, so the
+    ///     profile header matters here too. NarcoNet&apos;s own data folder and Fika&apos;s server settings are
+    ///     refused whatever the config says. A sync path that is off by default is served, because a
+    ///     client may switch it on.
     ///
     ///     With `Accept-Encoding: gzip` the body is compressed and `Content-Length` absent;
     ///     `X-Uncompressed-Length` carries the real size.
