@@ -2,7 +2,6 @@ using Comfort.Common;
 using EFT.UI;
 using NarcoNet.UI;
 using NarcoNet.Utilities;
-using UnityEngine;
 
 namespace NarcoNet.Services;
 
@@ -14,7 +13,7 @@ using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 public class ClientUIService : IClientUIService
 {
     private readonly AlertWindow _downloadErrorWindow = new(
-        new Vector2(640f, 240f),
+        640f, 240f,
         "Download failed!",
         "There was an error updating mod files.\nPlease check BepInEx/LogOutput.log for more information.",
         "QUIT"
@@ -24,7 +23,7 @@ public class ClientUIService : IClientUIService
         new("Downloading Updates...", "Your game will need to be restarted\nafter update completes.");
 
     private readonly AlertWindow _restartWindow =
-        new(new Vector2(480f, 200f), "Update Complete.", "Please restart your game to continue.");
+        new(480f, 200f, "Update Complete.", "Please restart your game to continue.");
 
     private readonly UpdateWindow _updateWindow = new("Installed mods do not match server", "Would you like to update?");
     private readonly DiagnosticWindow _diagnosticWindow = new();

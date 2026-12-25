@@ -110,11 +110,11 @@ echo "Generated API bindings are up to date."
 # ── Individual project builds ─────────────────────────────────────────────────
 
 [tasks."build:utilities"]
-description = "Build NarcoNet.Utilities (shared library, net472)"
+description = "Build NarcoNet.Utilities (shared library, net10.0)"
 run = "dotnet build NarcoNet.Utilities/NarcoNet.Utilities.csproj $DOTNET_COMMON"
 
 [tasks."build:ui"]
-description = "Build NarcoNet.UI (shared UI components, net472)"
+description = "Build NarcoNet.UI (shared UI components, net10.0)"
 depends = ["build:utilities"]
 run = "dotnet build NarcoNet.UI/NarcoNet.UI.csproj $DOTNET_NODEPS"
 
@@ -124,7 +124,7 @@ depends = ["build:utilities"]
 run = "dotnet build NarcoNet.Server/NarcoNet.Server.csproj $DOTNET_NODEPS"
 
 [tasks."build:client"]
-description = "Build NarcoNet client (BepInEx plugin, net472)"
+description = "Build NarcoNet client (BepInEx plugin, net10.0)"
 depends = ["build:utilities", "build:ui"]
 run = "dotnet build NarcoNet/NarcoNet.csproj $DOTNET_NODEPS"
 
@@ -163,7 +163,7 @@ echo "No NuGet package with a known vulnerability."
 # report rather than a verdict, and a survivor is a line the tests run without checking rather than
 # a bug — see the note on the Go task.
 #
-# The server alone. The client and the window are net472 against game assemblies the test project
+# The server alone. The client and the window build against game assemblies the test project
 # does not reference, and the logic worth mutating — what to serve, what to retire, what an upload
 # may write — is all here.
 #
@@ -311,7 +311,7 @@ PLUGIN="$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
 # Client plugin DLLs
 cp NarcoNet/bin/Release/NarcoNet.dll                            "$PLUGIN/"
 cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll                      "$PLUGIN/"
-cp NarcoNet.Utilities/bin/Release/net472/NarcoNet.Utilities.dll "$PLUGIN/"
+cp NarcoNet.Utilities/bin/Release/NarcoNet.Utilities.dll "$PLUGIN/"
 
 # Server mod — OutputPath lands under the solution dir when building the .slnx and under the project
 # dir when building the .csproj directly (as the build:server task does)

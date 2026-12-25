@@ -568,7 +568,10 @@ func compileExclusions(remote, local []string) (hashing.Exclusions, error) {
 	// The in-game plugin's settings file goes with it. BepInEx keeps it among the mod configs an
 	// admin may legitimately want to sync, and it holds the player's F12 choices — which decide what
 	// is installed, so letting the server replace it would install mods they declined.
+	// SPT's own plugins as well, in case the server is too old to exclude them under the names they
+	// have had since 5.0.
 	always := append([]string{gameroot.DataDir + "/"}, gameroot.PluginSettingsFiles...)
+	always = append(always, gameroot.SptClientFiles...)
 
 	remoteMatcher, err := glob.NewMatcher(append(always, remote...))
 	if err != nil {

@@ -48,7 +48,8 @@ profiles:
         # ── Excluded ─────────────────────────────────────────────────────
         # Now this is a list of all the files that should not be distributed
         # to the headless, or it risks to fail...
-        # This list is a curated starting point of mod names for SPT 4.1.3
+        # This list is a curated starting point of mod names from SPT 4.1.
+        # Mods had to be rebuilt for 5.0 and some have changed folder, so check yours.
         # It is in now way complete but shows the intent
         - BepInEx/plugins/CaliberUnderName.dll
         - BepInEx/plugins/Tyfon.HideoutInProgress.dll

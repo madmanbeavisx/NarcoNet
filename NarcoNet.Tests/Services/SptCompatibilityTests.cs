@@ -66,6 +66,19 @@ public class SptCompatibilityTests
         Assert.Contains("BepInEx will not load it", entry.Reason, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("5.0.0")]
+    [InlineData("5.1.2")]
+    public void A_Plugin_Built_For_Spt_4_Will_Not_Load_On_5(string spt)
+    {
+        // Its floor of 4.0.0 is met, which is exactly why this needs saying: SPT 5.0 renamed the
+        // plugin it asks for, so the dependency is missing whatever the version.
+        Incompatible entry = Assert.Single(Check(spt, (PluginPath, Plugin)));
+
+        Assert.Contains("com.SPT.core", entry.Reason, StringComparison.Ordinal);
+        Assert.Contains("built for an older SPT", entry.Reason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_Server_Mod_Inside_Its_Declared_Range_Is_Fine()
     {

@@ -12,7 +12,7 @@ name: narconet-e2e
 
 services:
   narconet_e2e_server:
-    image: ghcr.io/sp-tushonka/server-csharp:4.1.3
+    image: ghcr.io/sp-tushonka/server-csharp:5.0.0
     container_name: narconet_e2e_server
     network_mode: host
     environment:

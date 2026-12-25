@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace NarcoNet.Utilities;
+namespace NarcoNet.UI;
 
 public static class ColorExtensions
 {

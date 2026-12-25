@@ -1,0 +1,7 @@
+<Project>
+    <!-- Game DLL references via NuGet: the fallback for CI, where there is no local game install. Only for
+         projects that set UsesGameReferences. The server mod and the shared library need no game files. -->
+    <ItemGroup Condition="'$(UsesGameReferences)' == 'true' AND !Exists('$(GameInteropDir)')">
+        <PackageReference Include="NarcoNet.GameReferences" Version="5.0.0" PrivateAssets="all" ExcludeAssets="runtime" />
+    </ItemGroup>
+</Project>

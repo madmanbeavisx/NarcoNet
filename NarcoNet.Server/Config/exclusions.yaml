@@ -17,14 +17,14 @@
 #
 # All paths are relative to the game root folder
 #
-# An entry names a path and covers everything under it. 'BepInEx/plugins/spt'
-# is that folder and its contents; a sibling named 'SPTHelloWorld' is a
-# different folder and still syncs. Write 'BepInEx/plugins/spt*' to cover
-# every name starting with 'spt', and keep both entries to cover both.
+# An entry names a path and covers everything under it. 'BepInEx/plugins/SomeMod'
+# is that folder and its contents; a sibling named 'SomeModExtras' is a
+# different folder and still syncs. Write 'BepInEx/plugins/SomeMod*' to cover
+# every name starting with 'SomeMod', and keep both entries to cover both.
 exclusions:
   # SPT Core (never sync)
-  - BepInEx/plugins/spt
-  - BepInEx/patchers/spt-prepatch.dll
+  - BepInEx/plugins/sptushonka
+  - BepInEx/patchers/sptushonka-prepatch.dll
   # NarcoNet's own plugin. Excluded, so clients update it
   # themselves. Comment out to push updates from the server —
   # that needs a copy here, and without one NarcoNet puts the

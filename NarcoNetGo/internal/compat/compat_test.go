@@ -107,6 +107,19 @@ func TestAPluginAskingForANewerSptIsRefused(t *testing.T) {
 	}
 }
 
+func TestAPluginBuiltForSpt4IsRefusedOn5(t *testing.T) {
+	// Its floor of 4.0.0 is met, which is exactly why this needs saying: SPT 5.0 renamed the plugin
+	// it asks for, so the dependency is missing whatever the version.
+	path := archive(t, map[string]string{"BepInEx/plugins/Some/plugin.dll": pluginFixture})
+
+	for _, spt := range []string{"5.0.0", "5.1.2"} {
+		found := check(t, path, spt)
+		if len(found) != 1 || !strings.Contains(found[0].Reason, "built for an older SPT") {
+			t.Errorf("at %s reported %+v, want the plugin", spt, found)
+		}
+	}
+}
+
 func TestAServerModOutsideItsRangeIsRefused(t *testing.T) {
 	path := archive(t, map[string]string{"SPT_Runtime/user/mods/Some/mod.dll": serverModFixture})
 

@@ -3,14 +3,13 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 using BepInEx;
-using BepInEx.Bootstrap;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT.UI;
 using NarcoNet.Services;
 using NarcoNet.UI;
 using NarcoNet.Utilities;
-using SPT.Common.Utils;
 using UnityEngine;
 
 namespace NarcoNet;
@@ -19,10 +18,13 @@ using SyncPathFileList = Dictionary<string, List<string>>;
 using SyncPathModFiles = Dictionary<string, Dictionary<string, ModFile>>;
 
 /// <summary>
-///     Main NarcoNet client plugin that coordinates file synchronization between SPT server and client
+///     Main NarcoNet client plugin that coordinates file synchronization between SPT server and client.
+///
+///     An IL2CPP plugin is not a Unity object, so <see cref="NarcoBehaviour"/> is the component that
+///     passes Unity's callbacks on to it.
 /// </summary>
 [BepInPlugin(NarcoNetConstants.PluginGuid, NarcoNetConstants.PluginDisplayName, NarcoNetVersion.Version)]
-public class NarcoPlugin : BaseUnityPlugin, IDisposable
+public class NarcoPlugin : BasePlugin
 {
     // Static paths
     private static readonly string NarcoNetDir = Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.DataDirectoryName);
@@ -34,15 +36,17 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
     // Shared with the standalone client, which reads and writes the same file.
     private static readonly string InstalledFilesPath = Path.Combine(NarcoNetDir, "InstalledFiles.json");
-    public new static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(NarcoNetConstants.ProductName);
+    public static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(NarcoNetConstants.ProductName);
 
-    // Services
-    private readonly IClientUIService _uiService;
-    private readonly IClientConfigService _configService;
-    private readonly IClientSyncService _syncService;
-    private readonly ProfileSelection _profile;
-    private readonly IClientInitializationService _initService;
-    private readonly ServerModule _server;
+    private readonly BepInPlugin _metadata = MetadataHelper.GetMetadata(typeof(NarcoPlugin));
+
+    // Services. Created in Start, not before: see CreateServices.
+    private IClientUIService _uiService = null!;
+    private IClientConfigService _configService = null!;
+    private IClientSyncService _syncService = null!;
+    private ProfileSelection _profile;
+    private IClientInitializationService _initService = null!;
+    private ServerModule _server = null!;
 
     // State
     private SyncPathFileList _addedFiles = [];
@@ -72,6 +76,15 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private List<string>? _required;
     private List<string>? _noRestart;
     private volatile bool _pluginFinished;
+
+    /// <summary>
+    ///     Set to close the game at the next frame. A sync finishes on a worker thread, and Unity may
+    ///     only be called from its own.
+    /// </summary>
+    private volatile bool _quitRequested;
+
+    /// <summary>The scene component this plugin runs on. Null until <see cref="Load"/>.</summary>
+    private NarcoBehaviour? _behaviour;
     private CancellationTokenSource _cts = new();
     private const string NarcoNetOldExtension = NarcoNetConstants.OldExtension;
 
@@ -88,7 +101,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     ///     settings every existing install already has.
     ///
     ///     In the static constructor because type initialization runs before the first instance, the
-    ///     last moment ahead of BaseUnityPlugin opening the ConfigFile under the new name.
+    ///     last moment ahead of BasePlugin opening the ConfigFile under the new name.
     /// </summary>
     static NarcoPlugin()
     {
@@ -111,17 +124,32 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     }
 
     /// <summary>
-    ///     Constructor - initializes services
+    ///     BepInEx entry point - puts the component that drives this plugin into the scene
     /// </summary>
-    public NarcoPlugin()
+    public override void Load()
     {
+        NarcoBehaviour.Plugin = this;
+        _behaviour = AddComponent<NarcoBehaviour>();
+    }
+
+    /// <summary>
+    ///     Creates the services.
+    ///
+    ///     On the first frame rather than while loading, because the profile depends on whether the
+    ///     Fika headless plugin is present and BepInEx may load that one after this.
+    /// </summary>
+    private void CreateServices()
+    {
+        // Everything below writes here, and on a first run nothing has made it yet.
+        Directory.CreateDirectory(NarcoNetDir);
+
         _uiService = new ClientUIService();
         _configService = new ClientConfigService();
 
         // Resolved before the first request: the profile has to be on every call, including the
         // very first one, or the server describes this client as something it is not.
         _profile = _configService.ResolveProfile();
-        _server = new ServerModule(Info.Metadata.Version, _profile.Name);
+        _server = new ServerModule(_metadata.Version.ToString(), _profile.Name);
         _syncService = new ClientSyncService(Logger, _server);
         _initService = new ClientInitializationService();
     }
@@ -231,33 +259,65 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    ///     Unity lifecycle - registers console command
+    ///     Unity lifecycle - creates the services, registers the console command and starts the sync
     /// </summary>
-    private void Awake()
+    internal void Start()
     {
-        ConsoleScreen.Processor.RegisterCommand(
-            "narconet",
-            () =>
-            {
-                ConsoleScreen.Log("Checking for updates.");
-                StartCoroutine(StartPlugin());
-            }
-        );
+        CreateServices();
+        RegisterConsoleCommand();
+        StartSync();
     }
 
+    private void StartSync() => _behaviour!.StartCoroutine(StartPlugin());
+
     /// <summary>
-    ///     Unity lifecycle - starts the plugin initialization
+    ///     Registers <c>narconet</c> in the game console, which runs the sync again. Never worth
+    ///     losing the sync itself over.
     /// </summary>
-    public void Start()
+    private void RegisterConsoleCommand()
     {
-        StartCoroutine(StartPlugin());
+        try
+        {
+            ConsoleScreen.Processor.RegisterCommand(
+                "narconet",
+                () =>
+                {
+                    ConsoleScreen.Log("Checking for updates.");
+                    StartSync();
+                }
+            );
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"Could not register the 'narconet' console command: {ex.Message}");
+        }
+    }
+
+    /// <summary>Close the game, from any thread.</summary>
+    private void RequestQuit() => _quitRequested = true;
+
+    /// <summary>
+    ///     Record why this plugin stopped, the way BepInEx records a plugin it could not load, and in
+    ///     the log, which is where a player will look.
+    /// </summary>
+    private static void ReportFailure(string message)
+    {
+        Logger.LogError(message);
+        IL2CPPChainloader.Instance?.DependencyErrors.Add(message);
     }
 
     /// <summary>
     ///     Unity lifecycle - handles UI visibility management
     /// </summary>
-    public void Update()
+    internal void Update()
     {
+        if (_quitRequested)
+        {
+            _quitRequested = false;
+            Application.Quit();
+            return;
+        }
+
         _uiService.HandleGameUIVisibility(_uiService.IsAnyWindowActive);
 
         if (!_uiService.IsAnyWindowActive && _pluginFinished)
@@ -270,18 +330,9 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     /// <summary>
     ///     Unity lifecycle - delegates UI rendering to service
     /// </summary>
-    private void OnGUI()
+    internal void OnGUI()
     {
         _uiService.DrawWindows();
-    }
-
-    /// <summary>
-    ///     Disposes resources
-    /// </summary>
-    public void Dispose()
-    {
-        Dispose(true);
-        GC.SuppressFinalize(this);
     }
 
     /// <summary>
@@ -491,7 +542,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                         _uiService.ShowRestartWindow(() =>
                         {
                             ApplyPendingUpdates(manifest);
-                            Application.Quit();
+                            RequestQuit();
                         });
                     else
                         ApplyPendingUpdatesInProcess(effectiveRemovedFiles);
@@ -503,7 +554,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             _uiService.HideProgressWindow();
             if (!_configService.IsHeadless())
             {
-                _uiService.ShowErrorWindow(Application.Quit);
+                _uiService.ShowErrorWindow(RequestQuit);
             }
             throw;
         }
@@ -533,7 +584,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     private void ApplyPendingUpdatesInProcess(SyncPathFileList effectiveRemovedFiles)
     {
         ApplyPendingUpdates(BuildPendingManifest(effectiveRemovedFiles));
-        Application.Quit();
+        RequestQuit();
     }
 
     /// <summary>
@@ -569,7 +620,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
     {
         try
         {
-            VFS.WriteTextFile(PendingManifestPath, Json.Serialize(manifest));
+            File.WriteAllText(PendingManifestPath, Json.Serialize(manifest));
         }
         catch (Exception ex)
         {
@@ -588,8 +639,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         {
             if (File.Exists(PendingManifestPath))
             {
-                return Json.Deserialize<PendingUpdateManifest>(File.ReadAllText(PendingManifestPath))
-                       ?? new PendingUpdateManifest();
+                return Json.Deserialize<PendingUpdateManifest>(File.ReadAllText(PendingManifestPath));
             }
         }
         catch (Exception ex)
@@ -824,8 +874,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             $"Add a '{ClientConfigService.HeadlessProfileName}' profile to the server's config.yaml — a config " +
             "generated by this version ships one you can copy.");
 
-        Chainloader.DependencyErrors.Add(
-            $"{Info.Metadata.Name} did not sync: the server did not apply the '{_profile.Name}' profile, " +
+        ReportFailure(
+            $"{_metadata.Name} did not sync: the server did not apply the '{_profile.Name}' profile, " +
             "which is what keeps client-only mods off a raid host. See BepInEx/LogOutput.log.");
 
         return true;
@@ -942,11 +992,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             if (_configService.IsHeadless())
             {
                 Logger.LogWarning("Pending update applied — restarting.");
-                Application.Quit();
+                RequestQuit();
                 yield break;
             }
 
-            _uiService.ShowRestartWindow(Application.Quit);
+            _uiService.ShowRestartWindow(RequestQuit);
             _pluginFinished = true;
             yield break;
         }
@@ -959,7 +1009,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
         Logger.LogDebug("Requesting server version...");
         Task<string> versionTask = _server.GetNarcoNetVersion();
-        yield return new WaitUntil(() => versionTask is { IsCompleted: true });
+        while (!versionTask.IsCompleted)
+        {
+            yield return null;
+        }
+
         try
         {
             string? version = versionTask.Result;
@@ -967,7 +1021,7 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             Logger.LogInfo($"NarcoNet plugin loaded");
             Logger.LogDebug($"Server version: {version}");
 
-            string own = Info.Metadata.Version.ToString();
+            string own = _metadata.Version.ToString();
 
             // Below the server's minimum, it serves this plugin's own folder and nothing else, so
             // this run installs the update and asks for a restart. Said plainly here because
@@ -987,15 +1041,19 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         catch (Exception e)
         {
             Logger.LogError(e);
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to error requesting server version. Please ensure the server mod is properly installed and try again."
+            ReportFailure(
+                $"Could not load {_metadata.Name} due to error requesting server version. Please ensure the server mod is properly installed and try again."
             );
             yield break;
         }
 
         Logger.LogDebug("Requesting sync paths...");
         Task<List<SyncPath>> syncPathTask = _server.GetLocalSyncPaths();
-        yield return new WaitUntil(() => syncPathTask is { IsCompleted: true });
+        while (!syncPathTask.IsCompleted)
+        {
+            yield return null;
+        }
+
         List<SyncPath>? syncPaths;
         try
         {
@@ -1009,8 +1067,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             {
                 Logger.LogError($"Inner exception: {e.InnerException.GetType().Name}: {e.InnerException.Message}");
             }
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to error requesting sync paths: {e.Message}"
+            ReportFailure(
+                $"Could not load {_metadata.Name} due to error requesting sync paths: {e.Message}"
             );
             yield break;
         }
@@ -1019,8 +1077,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         string? validationError = _initService.ValidateSyncPaths(syncPaths, Directory.GetCurrentDirectory());
         if (validationError != null)
         {
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to invalid sync path. {validationError}"
+            ReportFailure(
+                $"Could not load {_metadata.Name} due to invalid sync path. {validationError}"
             );
             yield break;
         }
@@ -1038,8 +1096,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         catch (Exception e)
         {
             Logger.LogError($"Failed to bind sync path configuration:\n{e}");
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to error binding sync path configs. Please check your server configuration and try again."
+            ReportFailure(
+                $"Could not load {_metadata.Name} due to error binding sync path configs. Please check your server configuration and try again."
             );
         }
 
@@ -1063,8 +1121,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         catch (Exception e)
         {
             Logger.LogError(e);
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to error with local exclusions. Please check BepInEx/LogOutput.log for more information."
+            ReportFailure(
+                $"Could not load {_metadata.Name} due to error with local exclusions. Please check BepInEx/LogOutput.log for more information."
             );
             yield break;
         }
@@ -1073,7 +1131,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
 
         List<string>? exclusions;
         Task<List<string>> exclusionsTask = _server.GetListExclusions();
-        yield return new WaitUntil(() => exclusionsTask is { IsCompleted: true });
+        while (!exclusionsTask.IsCompleted)
+        {
+            yield return null;
+        }
+
         try
         {
             exclusions = exclusionsTask.Result;
@@ -1081,8 +1143,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         catch (Exception e)
         {
             Logger.LogError(e);
-            Chainloader.DependencyErrors.Add(
-                $"Could not load {Info.Metadata.Name} due to error requesting exclusions. Please ensure the server mod is properly installed and try again."
+            ReportFailure(
+                $"Could not load {_metadata.Name} due to error requesting exclusions. Please ensure the server mod is properly installed and try again."
             );
             yield break;
         }
@@ -1098,11 +1160,13 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             Logger.LogDebug("Waiting for UI to initialize...");
 
             // Bounded: if another plugin fails during startup the game UI may never come up, and an
-            // unbounded WaitUntil here left NarcoNet hanging silently forever — which users report
+            // unbounded wait here left NarcoNet hanging silently forever — which users report
             // as "the game froze", with nothing in the log to explain it.
             float uiDeadline = Time.realtimeSinceStartup + GameUiWaitTimeoutSeconds;
-            yield return new WaitUntil(() =>
-                Singleton<CommonUI>.Instantiated || Time.realtimeSinceStartup > uiDeadline);
+            while (!Singleton<CommonUI>.Instantiated && Time.realtimeSinceStartup <= uiDeadline)
+            {
+                yield return null;
+            }
 
             if (!Singleton<CommonUI>.Instantiated)
             {
@@ -1110,8 +1174,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                     $"The game UI did not initialise within {GameUiWaitTimeoutSeconds:F0} seconds, so NarcoNet " +
                     "cannot show its sync windows and is stopping. This is normally caused by another plugin " +
                     "failing during startup — check the entries above this one in the log.");
-                Chainloader.DependencyErrors.Add(
-                    $"{Info.Metadata.Name} stopped because the game UI never initialised — another plugin most likely failed to load.");
+                ReportFailure(
+                    $"{_metadata.Name} stopped because the game UI never initialised — another plugin most likely failed to load.");
                 _pluginFinished = true;
                 yield break;
             }
@@ -1150,9 +1214,11 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             // ...and this plugin's own settings file, which lives among the mod configs an admin may
             // legitimately want to sync. It holds the player's F12 choices, and those decide what is
             // installed — letting the server replace it would install mods they declined.
+            // ...and SPT's own plugins, which a server without a game install does not have.
             List<Regex> remoteExclusionRegex = exclusions
                 .Prepend(NarcoNetConstants.DataDirectoryName + "/")
                 .Concat(NarcoNetConstants.PluginSettingsFiles)
+                .Concat(NarcoNetConstants.SptClientFiles)
                 .Select(Glob.CreateNoEnd)
                 .ToList();
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
@@ -1180,7 +1246,10 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 localExclusionRegex
             );
 
-            yield return new WaitUntil(() => localModFilesTask.IsCompleted);
+            while (!localModFilesTask.IsCompleted)
+            {
+                yield return null;
+            }
 
             if (localModFilesTask.IsFaulted)
             {
@@ -1191,8 +1260,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 }
                 Logger.LogError($"Stack trace: {localModFilesTask.Exception?.StackTrace}");
                 _uiService.UpdateDiagnosticStep("local_hash", "Error hashing local files", DiagnosticState.Error);
-                Chainloader.DependencyErrors.Add(
-                    $"Could not load {Info.Metadata.Name} due to error hashing local files: {localModFilesTask.Exception?.InnerException?.Message ?? localModFilesTask.Exception?.Message}"
+                ReportFailure(
+                    $"Could not load {_metadata.Name} due to error hashing local files: {localModFilesTask.Exception?.InnerException?.Message ?? localModFilesTask.Exception?.Message}"
                 );
                 _pluginFinished = true;
                 yield break;
@@ -1205,13 +1274,17 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
             Logger.LogDebug($"Hashed {localFileCount} local files");
             _uiService.UpdateDiagnosticStep("local_hash", $"Done — {localFileCount} files hashed", DiagnosticState.Done);
 
-            VFS.WriteTextFile(LocalHashesPath, Json.Serialize(localModFiles));
+            File.WriteAllText(LocalHashesPath, Json.Serialize(localModFiles));
 
             Logger.LogDebug("Requesting remote hashes...");
             _uiService.UpdateDiagnosticStep("remote_hash", "Fetching remote hashes...", DiagnosticState.InProgress);
             Task<SyncPathModFiles> remoteHashesTask =
                 _server.GetRemoteHashes(EnabledSyncPaths);
-            yield return new WaitUntil(() => remoteHashesTask is { IsCompleted: true });
+            while (!remoteHashesTask.IsCompleted)
+            {
+                yield return null;
+            }
+
             try
             {
                 SyncPathModFiles? remoteHashes = remoteHashesTask.Result;
@@ -1264,8 +1337,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 Logger.LogError($"  Stack Trace: {e.StackTrace}");
 
                 string errorMsg = string.IsNullOrEmpty(e.Message) ? e.GetType().Name : e.Message;
-                Chainloader.DependencyErrors.Add(
-                    $"Could not load {Info.Metadata.Name} due to error requesting server mod list: {errorMsg}"
+                ReportFailure(
+                    $"Could not load {_metadata.Name} due to error requesting server mod list: {errorMsg}"
                 );
                 yield break;
             }
@@ -1298,8 +1371,8 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
                 {
                     Logger.LogError($"Inner exception: {e.InnerException.GetType().Name}: {e.InnerException.Message}");
                 }
-                Chainloader.DependencyErrors.Add(
-                    $"Could not load {Info.Metadata.Name} due to error analyzing mod files: {e.Message}"
+                ReportFailure(
+                    $"Could not load {_metadata.Name} due to error analyzing mod files: {e.Message}"
                 );
             }
         }
@@ -1425,11 +1498,12 @@ public class NarcoPlugin : BaseUnityPlugin, IDisposable
         }
     }
 
-    protected virtual void Dispose(bool disposing)
+    /// <summary>
+    ///     Disposes resources
+    /// </summary>
+    public override bool Unload()
     {
-        if (disposing)
-        {
-            _cts.Dispose();
-        }
+        _cts.Dispose();
+        return true;
     }
 }

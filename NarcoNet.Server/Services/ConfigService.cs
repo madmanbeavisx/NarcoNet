@@ -42,67 +42,6 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     internal const string AutoKeyword = "auto";
 
     /// <summary>
-    ///     The assemblies DynamicMaps installs outside BepInEx. Named here so the migration below can
-    ///     recognise them in a config written before the template shipped them.
-    /// </summary>
-    internal static readonly string[] ManagedAssemblyPaths =
-    [
-        $"{GameDataDirName}/Managed/Unity.VectorGraphics.dll",
-        $"{GameDataDirName}/Managed/Unity.InternalAPIEngineBridge.003.dll",
-    ];
-
-    /// <summary>
-    ///     What the migration appends, comments included. A copy of the block at the end of the
-    ///     syncPaths list in Config/header.yaml — <c>MigratedBlock_Matches_The_Template</c> holds the
-    ///     two together.
-    /// </summary>
-    internal const string ManagedAssemblySyncPaths =
-        """
-          # ── Mods with assemblies outside BepInEx ──────────────────────────
-          #
-          # Some client mods also install .dll files into
-          # EscapeFromTarkov_Data/Managed. Syncing BepInEx/plugins alone
-          # delivers those mods HALF-INSTALLED: the plugin arrives, its
-          # assemblies do not, and the client fails at startup in confusing
-          # ways (freezes, infinite loading, no useful log output).
-          #
-          # Target such assemblies as INDIVIDUAL FILES, never the whole
-          # Managed folder. A folder sync path whose server-side copy is
-          # missing tells clients "the server has nothing here", and with
-          # deleteRemovedFiles they will delete their own game assemblies.
-          # NarcoNet refuses to start rather than serve one.
-          #
-          # The entries below are 'enabled: auto', so there is nothing to
-          # switch on: put the files on the server at the same path relative
-          # to the game root and they start syncing. A server that does not
-          # have them advertises nothing and touches no client. If your
-          # server does not sit inside a game install (e.g. Docker), create
-          # EscapeFromTarkov_Data/Managed/ next to SPT_Runtime/ and put the
-          # files there.
-
-          # DynamicMaps — needs both of these alongside BepInEx/plugins/mpstark-dynamicmaps/
-          - name: "(Optional) DynamicMaps — Unity.VectorGraphics"
-            path: EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll
-            enabled: auto            # On once the file is on the server
-            enforced: false
-            silent: false
-            restartRequired: true    # Loaded by the game — only applies after a restart
-
-          - name: "(Optional) DynamicMaps — Unity.InternalAPIEngineBridge.003"
-            path: EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll
-            enabled: auto            # On once the file is on the server
-            enforced: false
-            silent: false
-            restartRequired: true    # Loaded by the game — only applies after a restart
-        """;
-
-    /// <summary>Name of the one-shot migration that appends the block above.</summary>
-    internal const string ManagedAssembliesMigration = "dynamicmaps-managed-auto";
-
-    /// <summary>Which one-shot config migrations have already run, in the mod's own data folder.</summary>
-    internal const string AppliedMigrationsFileName = "applied-migrations.json";
-
-    /// <summary>
     ///     Names of the template files embedded from Config/ at build time. Each must match the
     ///     LogicalName its EmbeddedResource carries in NarcoNet.Server.csproj.
     /// </summary>
@@ -171,7 +110,6 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         await WriteSampleConfigAsync(modPath);
         await AddProfilesSectionIfAbsentAsync(configPath);
-        await AddManagedAssemblyPathsIfAbsentAsync(configPath, modPath);
 
         ParsedConfig parsed = await LoadConfigFileAsync(configPath);
         (List<SyncPath> rawSyncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles) =
@@ -200,6 +138,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
         ExcludeTransientArtifacts(exclusions);
+        ExcludeSptClientFiles(rawSyncPaths, exclusions);
         ExcludeFikaServerSettings(rawSyncPaths, exclusions, profiles);
         ExcludeClientDataFolder(rawSyncPaths, exclusions);
         ExcludeClientSettingsFile(rawSyncPaths, exclusions);
@@ -460,251 +399,6 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             // without profiles.
             logger.LogWarning(ex,
                 "NarcoNet: could not add a 'profiles' section to '{ConfigPath}'. Continuing without it.", configPath);
-        }
-    }
-
-    /// <summary>
-    /// Append the Managed-assembly sync paths to a config written before the template carried them.
-    ///
-    /// A mod whose files land outside BepInEx is delivered half-installed without them, and the
-    /// symptom — a client that freezes at startup — points nowhere near the config. Every existing
-    /// server would have gone on shipping half a mod until somebody read a changelog.
-    ///
-    /// Safe to hand out unasked because the entries are 'enabled: auto': a server without those files
-    /// advertises nothing and no client is asked to do anything.
-    ///
-    /// Runs once, ever. An admin who deletes the entries has said what they want, and re-adding them
-    /// every start would also mint a config backup every start.
-    /// </summary>
-    private async Task AddManagedAssemblyPathsIfAbsentAsync(string configPath, string modPath)
-    {
-        try
-        {
-            List<string> applied = ReadAppliedMigrations(modPath);
-            if (applied.Contains(ManagedAssembliesMigration, StringComparer.Ordinal))
-            {
-                return;
-            }
-
-            string extension = Path.GetExtension(configPath).ToLowerInvariant();
-            if (extension is not (".yaml" or ".yml"))
-            {
-                // Appending to JSON would mean reformatting the admin's file. Rare enough to say so
-                // and let them paste it in.
-                logger.LogInformation(
-                    "NarcoNet: '{ConfigPath}' is not YAML, so the sync paths for mods with assemblies in "
-                    + "{Managed} were not added to it. The shipped config-sample.txt has them if you want them.",
-                    configPath, $"{GameDataDirName}/Managed");
-
-                RecordMigration(modPath, applied);
-                return;
-            }
-
-            string content = await File.ReadAllTextAsync(configPath);
-
-            // Parsed, never searched for as text: the block's own comments name these paths, so a
-            // config that already carries it would otherwise look like one that does not.
-            if (ConfiguredSyncPaths(content).Overlaps(ManagedAssemblyPaths))
-            {
-                RecordMigration(modPath, applied);
-                return;
-            }
-
-            if (AppendSyncPathEntries(content, ManagedAssemblySyncPaths) is not { } migrated)
-            {
-                logger.LogInformation(
-                    "NarcoNet: could not find where the sync paths end in '{ConfigPath}', so the entries for mods "
-                    + "with assemblies in {Managed} were left out. Copy them from config-sample.txt if you want them.",
-                    configPath, $"{GameDataDirName}/Managed");
-
-                RecordMigration(modPath, applied);
-                return;
-            }
-
-            string backupPath = MakeBackup(configPath);
-            CreatedFileAccess.Apply(backupPath, logger);
-            await File.WriteAllTextAsync(configPath, migrated);
-            RecordMigration(modPath, applied);
-
-            logger.LogWarning(
-                "NarcoNet: added sync paths for the assemblies DynamicMaps installs in {Managed} to '{ConfigPath}' "
-                + "(previous file saved as '{BackupPath}'). They are 'enabled: auto', so they sync once those files "
-                + "are on the server and do nothing until then. This is done once — delete them and they stay gone.",
-                $"{GameDataDirName}/Managed", configPath, backupPath);
-        }
-        catch (Exception ex)
-        {
-            // Never fatal: an unwritable config is the admin's business, and everything else syncs.
-            logger.LogWarning(ex,
-                "NarcoNet: could not add the Managed-assembly sync paths to '{ConfigPath}'. Continuing without them.",
-                configPath);
-        }
-    }
-
-    /// <summary>The 'path' of every entry in the config's syncPaths list.</summary>
-    private static HashSet<string> ConfiguredSyncPaths(string yamlContent)
-    {
-        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        var stream = new YamlStream();
-        stream.Load(new StringReader(yamlContent));
-
-        if (stream.Documents.Count == 0 || stream.Documents[0].RootNode is not YamlMappingNode root)
-        {
-            return paths;
-        }
-
-        YamlNode? syncPaths = root.Children
-            .FirstOrDefault(pair => pair.Key is YamlScalarNode { Value: not null } key
-                                    && string.Equals(key.Value, "syncPaths", StringComparison.OrdinalIgnoreCase))
-            .Value;
-
-        if (syncPaths is not YamlSequenceNode sequence)
-        {
-            return paths;
-        }
-
-        foreach (YamlNode entry in sequence)
-        {
-            switch (entry)
-            {
-                case YamlScalarNode { Value: { } plain }:
-                    paths.Add(PathHelper.ToUnixPath(plain));
-                    break;
-                case YamlMappingNode mapping when mapping.Children
-                    .FirstOrDefault(pair => pair.Key is YamlScalarNode { Value: "path" })
-                    .Value is YamlScalarNode { Value: { } written }:
-                    paths.Add(PathHelper.ToUnixPath(written));
-                    break;
-            }
-        }
-
-        return paths;
-    }
-
-    /// <summary>
-    /// Put a block of entries at the end of the syncPaths list, as text.
-    ///
-    /// Text rather than a YAML round-trip for the reason <see cref="AddProfilesSectionIfAbsentAsync"/>
-    /// gives: the serialiser drops every comment, and in this config the comments are the
-    /// documentation. Placed after the last entry rather than before the next top-level key, so a
-    /// comment banner introducing the next section keeps the section it introduces.
-    ///
-    /// The block is written at the template's two-space indent and shifted to whatever the file
-    /// already uses, since a sequence with two indents is not a sequence.
-    /// </summary>
-    /// <returns>The migrated document, or null if there is no block sequence to append to.</returns>
-    internal static string? AppendSyncPathEntries(string yamlContent, string block)
-    {
-        string newline = yamlContent.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        List<string> lines = [.. yamlContent.Split('\n').Select(line => line.TrimEnd('\r'))];
-
-        int key = lines.FindIndex(line =>
-            line.StartsWith("syncPaths:", StringComparison.OrdinalIgnoreCase));
-
-        // A flow sequence ('syncPaths: []') or no key at all: nothing to append an entry to.
-        if (key < 0 || lines[key]["syncPaths:".Length..].Trim().Length > 0)
-        {
-            return null;
-        }
-
-        int lastEntry = -1;
-        var indent = -1;
-
-        for (int i = key + 1; i < lines.Count; i++)
-        {
-            string line = lines[i];
-            string trimmed = line.TrimStart();
-
-            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
-            {
-                continue;
-            }
-
-            int lineIndent = line.Length - trimmed.Length;
-
-            // A non-comment line at column zero that is not a list item is the next top-level key.
-            if (lineIndent == 0 && !trimmed.StartsWith("- ", StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            if (indent < 0 && trimmed.StartsWith("- ", StringComparison.Ordinal))
-            {
-                indent = lineIndent;
-            }
-
-            lastEntry = i;
-        }
-
-        if (lastEntry < 0)
-        {
-            // The key is there with no entries under it. Two spaces is what the template uses.
-            lastEntry = key;
-            indent = 2;
-        }
-
-        lines.InsertRange(lastEntry + 1, ["", .. Reindent(block, indent).Split('\n')]);
-
-        return string.Join(newline, lines);
-    }
-
-    /// <summary>Shift a two-space-indented block to the indent the file's sequence already uses.</summary>
-    private static string Reindent(string block, int indent)
-    {
-        if (indent == 2)
-        {
-            return block;
-        }
-
-        return string.Join('\n', block.Split('\n').Select(line =>
-            line.Trim().Length == 0
-                ? line
-                : indent > 2
-                    ? new string(' ', indent - 2) + line
-                    : line[Math.Min(2 - indent, line.Length - line.TrimStart().Length)..]));
-    }
-
-    private static string MigrationsPath(string modPath) =>
-        Path.Combine(modPath, NarcoNetConstants.ServerDataDirectoryName, AppliedMigrationsFileName);
-
-    /// <summary>
-    /// Which one-shot config migrations have run. An unreadable record reads as empty, which costs a
-    /// migration being offered twice rather than a config never getting one.
-    /// </summary>
-    private List<string> ReadAppliedMigrations(string modPath)
-    {
-        string path = MigrationsPath(modPath);
-
-        try
-        {
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(path)) ?? []
-                : [];
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-        {
-            logger.LogWarning("NarcoNet: could not read {File} ({Reason}).", Path.GetFileName(path), e.Message);
-            return [];
-        }
-    }
-
-    private void RecordMigration(string modPath, List<string> applied)
-    {
-        string path = MigrationsPath(modPath);
-
-        try
-        {
-            applied.Add(ManagedAssembliesMigration);
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(applied, RecordOptions));
-            CreatedFileAccess.Apply(path, logger);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Costs the migration being offered again next start, which is why it checks the config
-            // for the paths as well as the record.
-            logger.LogWarning("NarcoNet: could not write {File} ({Reason}).", Path.GetFileName(path), e.Message);
         }
     }
 
@@ -1440,6 +1134,32 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     }
 
     /// <summary>
+    ///     Never serve, or ask a client to delete, the plugins SPT itself installs.
+    ///
+    ///     SPT 5.0 renamed them: 'BepInEx/plugins/spt' became 'BepInEx/plugins/sptushonka'. A config
+    ///     carried over from 4.1 still excludes the old name, which covers nothing now, and a server
+    ///     outside a game install (Docker) does not have the folder. Every client would then be told
+    ///     to delete it, and SPT with it.
+    ///
+    ///     Not a choice the admin gets, because distributing SPT's own files is never what a sync path is for.
+    /// </summary>
+    private void ExcludeSptClientFiles(List<SyncPath> syncPaths, List<string> exclusions)
+    {
+        foreach (string path in NarcoNetConstants.SptClientFiles)
+        {
+            // Either way round: a sync path above SPT's folder, or one pointed inside it.
+            if (!syncPaths.Any(sp => Covers(sp.Path, path) || Covers(path, sp.Path))
+                || exclusions.Any(e => Glob.CreateNoEnd(e).IsMatch(path)))
+            {
+                continue;
+            }
+
+            exclusions.Add(path);
+            logger.LogDebug("NarcoNet: excluding {Path}, which belongs to SPT.", path);
+        }
+    }
+
+    /// <summary>
     ///     Have clients leave Fika's server settings alone.
     ///
     ///     <see cref="SyncService"/> withholds them whatever this list says. The exclusion is for the
@@ -1719,8 +1439,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         throw RefuseSyncPath(path, configPath,
             "it would sync a whole game-owned directory to clients, which can delete their game files",
-            $"Target individual files instead, e.g. '{GameDataDirName}/Managed/Unity.VectorGraphics.dll'. " +
-            "See the '(Optional) DynamicMaps' entries in the config template for a working example.");
+            $"Target individual files instead, e.g. '{GameDataDirName}/StreamingAssets/SomeMod.bundle'.");
     }
 
     /// <summary>

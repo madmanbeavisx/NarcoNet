@@ -11,7 +11,7 @@ import (
 )
 
 // everything is what a standard client ends up holding: the whole server tree minus the server's
-// own exclusions (BepInEx/plugins/spt/, **/*.log, the mod's own folder and ServerOnlyMod/state/).
+// own exclusions (BepInEx/plugins/sptushonka/, **/*.log, the mod's own folder and ServerOnlyMod/state/).
 //
 // The SPT_Runtime/ entries are the alias under test. The server reads them from /opt/spt/user/mods
 // inside the container and the client writes them here — if the on-disk name ever leaked onto the
@@ -53,8 +53,8 @@ func TestServerExclusionsNeverReachTheClient(t *testing.T) {
 	game := newInstall(t)
 	game.run()
 
-	if game.exists("BepInEx/plugins/spt/SPT.Custom.dll") {
-		t.Error("BepInEx/plugins/spt/ is excluded server-side and must never sync")
+	if game.exists("BepInEx/plugins/sptushonka/SPTushonka.Custom.dll") {
+		t.Error("BepInEx/plugins/sptushonka/ is excluded server-side and must never sync")
 	}
 
 	if game.exists("BepInEx/plugins/noisy.log") {
@@ -63,19 +63,19 @@ func TestServerExclusionsNeverReachTheClient(t *testing.T) {
 }
 
 func TestAnExcludedDirectoryTheClientOwnsIsLeftAlone(t *testing.T) {
-	// BepInEx/plugins/spt holds SPT's own plugins on every install, and the server excludes it. It
+	// BepInEx/plugins/sptushonka holds SPT's own plugins on every install, and the server excludes it. It
 	// appears in no listing at either end — the client's copy is invisible to the comparison, rather
 	// than absent from it, which is what would read as "delete the install's plugins".
 	game := newInstall(t)
-	game.write("BepInEx/plugins/spt/SPT.Core.dll", "part of this client's install")
+	game.write("BepInEx/plugins/sptushonka/SPTushonka.Core.dll", "part of this client's install")
 
 	game.run()
 
-	if !game.exists("BepInEx/plugins/spt/SPT.Core.dll") {
+	if !game.exists("BepInEx/plugins/sptushonka/SPTushonka.Core.dll") {
 		t.Fatal("a server-excluded directory must never cause the client's own files to be deleted")
 	}
 
-	if got := game.read("BepInEx/plugins/spt/SPT.Core.dll"); got != "part of this client's install" {
+	if got := game.read("BepInEx/plugins/sptushonka/SPTushonka.Core.dll"); got != "part of this client's install" {
 		t.Errorf("the local file was overwritten: got %q", got)
 	}
 }

@@ -8,7 +8,7 @@ namespace NarcoNet.Tests.Services;
 ///     Syncing a whole game-owned directory can brick a client: removals are "local files the
 ///     server does not have", so a server without that directory tells clients to delete their own
 ///     engine assemblies. The config validator must refuse those paths outright, while still
-///     allowing the single-file targets that make mods like DynamicMaps work.
+///     allowing single-file targets, for a mod that has to put one file there.
 /// </summary>
 public class ConfigServiceGameDataGuardTests : IDisposable
 {
@@ -99,7 +99,7 @@ public class ConfigServiceGameDataGuardTests : IDisposable
     [Fact]
     public async Task Shipped_Template_Passes_Its_Own_Guard()
     {
-        // The template ships EscapeFromTarkov_Data entries; they must survive validation.
+        // A server that refused its own default config would never start for a new admin.
         await File.WriteAllTextAsync(Path.Combine(_dir, "config.yaml"), ConfigService.DefaultYamlConfig);
 
         Assert.Null(await Record.ExceptionAsync(() => _configService.LoadConfigAsync(_dir)));

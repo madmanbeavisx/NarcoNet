@@ -79,6 +79,17 @@ public static class NarcoNetConstants
     ];
 
     /// <summary>
+    ///     What SPT itself installs under BepInEx. Never synced in either direction: a client that
+    ///     deleted these because its server does not have them could not start SPT again. Mirrored by
+    ///     SptClientFiles in NarcoNetGo/internal/gameroot.
+    /// </summary>
+    public static readonly string[] SptClientFiles =
+    [
+        "BepInEx/plugins/sptushonka",
+        "BepInEx/patchers/sptushonka-prepatch.dll",
+    ];
+
+    /// <summary>
     ///     Fika's server settings, which hold the API key that controls the server. Never synced,
     ///     whatever the config says: nobody signs in to download a file, and a player has no use for it.
     /// </summary>
