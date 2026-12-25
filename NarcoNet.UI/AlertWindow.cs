@@ -1,12 +1,10 @@
-using NarcoNet.Utilities;
-
 using UnityEngine;
 
 using Vector2 = UnityEngine.Vector2;
 
 namespace NarcoNet.UI;
 
-public class AlertWindow(Vector2 size, string title, string message, string buttonText = "EXIT GAME")
+public class AlertWindow(float width, float height, string title, string message, string buttonText = "EXIT GAME")
 {
     private readonly AlertButton _alertButton = new(buttonText);
     private readonly InfoBox _infoBox = new(title, message);
@@ -37,7 +35,7 @@ public class AlertWindow(Vector2 size, string title, string message, string butt
 
         GUILayout.BeginHorizontal();
         GUILayout.FlexibleSpace();
-        _infoBox.Draw(size);
+        _infoBox.Draw(new Vector2(width, height));
         GUILayout.FlexibleSpace();
         GUILayout.EndHorizontal();
 

@@ -327,11 +327,11 @@ func TestTheServerSaysWhichPluginsAClientWouldReceive(t *testing.T) {
 }
 
 func TestAPluginTheServerExcludesIsNotOneAClientWouldReceive(t *testing.T) {
-	// The same assembly sits under BepInEx/plugins/spt/, which the config never syncs. A client
+	// The same assembly sits under BepInEx/plugins/sptushonka/, which the config never syncs. A client
 	// carries SPT's own plugins from its install, so a list built from what the server serves is the
 	// answer for a fresh machine only if it leaves them out.
 	for _, plugin := range servedPlugins(t) {
-		if strings.Contains(plugin.Path, "plugins/spt/") {
+		if strings.Contains(plugin.Path, "plugins/sptushonka/") {
 			t.Errorf("%q is excluded from sync and reached the list anyway", plugin.Path)
 		}
 	}

@@ -1,0 +1,1 @@
+The config template no longer offers the DynamicMaps files under `EscapeFromTarkov_Data/Managed`, and they are no longer added to existing configs. SPT 5.0's game has no such folder. If your `config.yaml` still lists them, remove those entries.

@@ -1,7 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net472</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
+        <UsesGameReferences>true</UsesGameReferences>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>
 
@@ -10,26 +11,25 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Reference Include="UnityEngine">
-            <HintPath>$(GameManagedDir)UnityEngine.dll</HintPath>
+        <Reference Include="Il2CppInterop.Runtime">
+            <HintPath>$(GameBepInExCoreDir)Il2CppInterop.Runtime.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="Il2Cppmscorlib">
+            <HintPath>$(GameInteropDir)Il2Cppmscorlib.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(GameManagedDir)UnityEngine.CoreModule.dll</HintPath>
+            <HintPath>$(GameInteropDir)UnityEngine.CoreModule.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="UnityEngine.IMGUIModule">
-            <HintPath>$(GameManagedDir)UnityEngine.IMGUIModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.InputLegacyModule">
-            <HintPath>$(GameManagedDir)UnityEngine.InputLegacyModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.SharedInternalsModule">
-            <HintPath>$(GameManagedDir)UnityEngine.SharedInternalsModule.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.TextCoreTextEngineModule">
-            <HintPath>$(GameManagedDir)UnityEngine.TextCoreTextEngineModule.dll</HintPath>
+            <HintPath>$(GameInteropDir)UnityEngine.IMGUIModule.dll</HintPath>
+            <Private>false</Private>
         </Reference>
         <Reference Include="UnityEngine.TextRenderingModule">
-            <HintPath>$(GameManagedDir)UnityEngine.TextRenderingModule.dll</HintPath>
+            <HintPath>$(GameInteropDir)UnityEngine.TextRenderingModule.dll</HintPath>
+            <Private>false</Private>
         </Reference>
     </ItemGroup>
 

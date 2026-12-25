@@ -1,8 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFrameworks>net472;net10.0</TargetFrameworks>
-        <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>
+        <TargetFramework>net10.0</TargetFramework>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>
 
@@ -31,20 +30,7 @@ public static class NarcoNetVersion
         </ItemGroup>
     </Target>
 
-    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-        <Compile Remove="ColorExtensions.cs"/>
-    </ItemGroup>
-
-    <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
-        <Reference Include="UnityEngine">
-            <HintPath>$(GameManagedDir)UnityEngine.dll</HintPath>
-        </Reference>
-        <Reference Include="UnityEngine.CoreModule">
-            <HintPath>$(GameManagedDir)UnityEngine.CoreModule.dll</HintPath>
-        </Reference>
-    </ItemGroup>
-
-    <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployAfterBuild)' == 'true' AND '$(TargetFramework)' == 'net472' AND '$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">
+    <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployAfterBuild)' == 'true' AND '$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">
         <PropertyGroup>
             <BuildOutputDir>$(SolutionDir)Build\BepInEx\plugins\MadManBeavis-NarcoNet</BuildOutputDir>
         </PropertyGroup>

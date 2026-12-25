@@ -5,10 +5,10 @@
     <!-- Derived paths are conditional so the NuGet .targets fallback can override them in CI -->
     <PropertyGroup>
         <GameDir Condition=" '$(GameDir)' == '' ">$(MSBuildThisFileDirectory)..\..\</GameDir>
-        <GameManagedDir Condition="'$(GameManagedDir)' == ''">$(GameDir)EscapeFromTarkov_Data\Managed\</GameManagedDir>
+        <!-- Written by BepInEx the first time the game is launched. SPT 5.0's client is IL2CPP, so there is no Managed folder. -->
+        <GameInteropDir Condition="'$(GameInteropDir)' == ''">$(GameDir)BepInEx\interop\</GameInteropDir>
         <GameBepInExCoreDir Condition="'$(GameBepInExCoreDir)' == ''">$(GameDir)BepInEx\core\</GameBepInExCoreDir>
-        <GamePluginsSPTDir Condition="'$(GamePluginsSPTDir)' == ''">$(GameDir)BepInEx\plugins\spt\</GamePluginsSPTDir>
-        <GameBepInExPatchersDir Condition="'$(GameBepInExPatchersDir)' == ''">$(GameDir)BepInEx\patchers\</GameBepInExPatchersDir>
+        <GamePluginsSPTDir Condition="'$(GamePluginsSPTDir)' == ''">$(GameDir)BepInEx\plugins\sptushonka\</GamePluginsSPTDir>
     </PropertyGroup>
 
     <!--- make sure the full build pathname is NOT included in the dll -->
@@ -31,7 +31,7 @@
         <Authors>MadManBeavis</Authors>
 
         <!-- Version Info -->
-        <VersionPrefix>1.9.5</VersionPrefix>
+        <VersionPrefix>2.0.0</VersionPrefix>
         <AssemblyVersion>1.0.0.0</AssemblyVersion>
         <FileVersion>1.0.0.0</FileVersion>
     </PropertyGroup>
@@ -53,14 +53,4 @@
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <Deterministic>true</Deterministic>
     </PropertyGroup>
-
-    <!-- Cross-platform net472 compilation (provides System.*, mscorlib on Linux/macOS) -->
-    <ItemGroup>
-        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="all" />
-    </ItemGroup>
-
-    <!-- Game DLL references via NuGet (fallback for CI when a local game install is absent) -->
-    <ItemGroup Condition="!Exists('$(GameManagedDir)')">
-        <PackageReference Include="NarcoNet.GameReferences" Version="4.1.2" PrivateAssets="all" ExcludeAssets="runtime" />
-    </ItemGroup>
 </Project>

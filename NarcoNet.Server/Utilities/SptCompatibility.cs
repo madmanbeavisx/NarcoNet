@@ -16,11 +16,11 @@ internal sealed record Incompatible(string Path, string Reason);
 ///     range its own version does not satisfy (ModValidator.ValidateSptVersion). That is a hard
 ///     answer, so it can be checked exactly.
 ///
-///     A client plugin carries only <c>[BepInDependency("com.SPT.core", "4.0.0")]</c>, and BepInEx
+///     A client plugin carries only <c>[BepInDependency("com.sptushonka.core", "5.0.0")]</c>, and BepInEx
 ///     reads that as a floor rather than a target: the dependency must be present at that version or
-///     later. Enemy Markers asks for 4.0.0 and runs on 4.1.3 — the rule working, not a mismatch. So
-///     the only thing worth reporting is a plugin asking for an SPT *newer* than this one, which
-///     BepInEx would refuse outright.
+///     later. Asking for 5.0.0 and running on 5.0.3 is the rule working, not a mismatch. So what is
+///     worth reporting is a plugin asking for an SPT *newer* than this one, or for the plugin names
+///     SPT used before 5.0, both of which BepInEx would refuse outright.
 /// </summary>
 internal static class SptCompatibility
 {
@@ -30,11 +30,24 @@ internal static class SptCompatibility
     /// </summary>
     private static readonly string[] SptPlugins =
     [
+        "com.sptushonka.core",
+        "com.sptushonka.custom",
+        "com.sptushonka.singleplayer",
+        "com.sptushonka.debugging",
         "com.SPT.core",
         "com.SPT.custom",
         "com.SPT.singleplayer",
         "com.SPT.debugging",
     ];
+
+    /// <summary>
+    ///     What the same plugins were called up to 4.1. SPT 5.0 has nothing under these names, so a
+    ///     plugin that requires one was built for the Mono client and cannot load.
+    /// </summary>
+    private const string RetiredSptPrefix = "com.SPT.";
+
+    /// <summary>The first SPT whose client is IL2CPP and whose plugins carry the new names.</summary>
+    private const int FirstRenamedMajor = 5;
 
     /// <summary>
     ///     What in this set would not load here.
@@ -99,6 +112,13 @@ internal static class SptCompatibility
     {
         foreach (PluginDependency dependency in PluginMetadata.ReadDependencies(bytes))
         {
+            if (spt.Major >= FirstRenamedMajor && dependency.Hard
+                && dependency.Guid.StartsWith(RetiredSptPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return $"needs {dependency.Guid}, which SPT 4.x had and SPT {spt} does not. It was built for an "
+                       + "older SPT, and BepInEx will not load it.";
+            }
+
             if (dependency.Minimum == null || !SptPlugins.Contains(dependency.Guid, StringComparer.OrdinalIgnoreCase))
             {
                 continue;

@@ -54,7 +54,7 @@ var serverFiles = map[string]string{
 	// One file, so the folder is not an empty listing and the full-wipe guard stays out of it.
 	"NarcoNet_Data/ServerNote.txt":          "the server holds this one",
 	"BepInEx/plugins/PlayerOnly/Client.dll": "player-only mod",
-	"BepInEx/plugins/spt/SPT.Custom.dll":    "part of the install, not the mod list",
+	"BepInEx/plugins/sptushonka/SPTushonka.Custom.dll":    "part of the install, not the mod list",
 	"BepInEx/plugins/noisy.log":             "should never sync",
 	"BepInEx/patchers/Patcher.dll":          "patcher v1",
 	"BepInEx/config/SharedMod.cfg":          "difficulty=hard",
@@ -86,9 +86,9 @@ var serverEmptyDirs = []string{"BepInEx/plugins/Empty"}
 var serverAssemblies = map[string]string{
 	"BepInEx/plugins/EnemyMarkers/EnemyMarkers.dll": pluginFixture,
 
-	// Under BepInEx/plugins/spt/, which the config excludes. A real plugin rather than a text file,
+	// Under BepInEx/plugins/sptushonka/, which the config excludes. A real plugin rather than a text file,
 	// so the exclusion is shown holding back something that would otherwise be listed.
-	"BepInEx/plugins/spt/SPT.Core.dll": pluginFixture,
+	"BepInEx/plugins/sptushonka/SPTushonka.Core.dll": pluginFixture,
 }
 
 // pluginFixture is the same assembly both readers are tested against.

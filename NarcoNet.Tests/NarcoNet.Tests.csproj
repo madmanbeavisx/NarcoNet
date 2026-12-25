@@ -2,18 +2,17 @@
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
+        <UsesGameReferences>true</UsesGameReferences>
         <Nullable>enable</Nullable>
         <IsPackable>false</IsPackable>
         <IsTestProject>true</IsTestProject>
-        <!-- Suppress NU1702: cross-framework ProjectReferences to net472 are intentional -->
-        <NoWarn>$(NoWarn);NU1702</NoWarn>
     </PropertyGroup>
 
     <!-- Exercising the generated dispatcher needs SPT and ASP.NET at runtime. NarcoNet.Server marks
          its SPT packages PrivateAssets/ExcludeAssets=runtime, so they do not flow here. -->
     <ItemGroup>
         <FrameworkReference Include="Microsoft.AspNetCore.App" />
-        <PackageReference Include="SPTushonka.Server.Core" Version="4.1.3" />
+        <PackageReference Include="SPTushonka.Server.Core" Version="5.0.0" />
     </ItemGroup>
 
     <ItemGroup>
@@ -44,91 +43,70 @@
         <Using Include="Xunit"/>
     </ItemGroup>
 
+    <!-- The client projects leave the game's own assemblies out of their output, so the test host is
+         given them here. Nothing in the tests may call into Unity: there is no game behind the
+         interop assemblies. -->
     <ItemGroup>
-      <Reference Include="0Harmony">
-        <HintPath>$(GameBepInExCoreDir)0Harmony.dll</HintPath>
-      </Reference>
-      <Reference Include="BepInEx">
-        <HintPath>$(GameBepInExCoreDir)BepInEx.dll</HintPath>
-      </Reference>
-      <Reference Include="Microsoft.CSharp">
-        <HintPath>$(GameManagedDir)Microsoft.CSharp.dll</HintPath>
-      </Reference>
-      <Reference Include="Mono.Cecil">
-        <HintPath>$(GameBepInExCoreDir)Mono.Cecil.dll</HintPath>
-      </Reference>
-      <Reference Include="MonoMod.Utils">
-        <HintPath>$(GameBepInExCoreDir)MonoMod.Utils.dll</HintPath>
-      </Reference>
-      <Reference Include="mscorlib">
-        <HintPath>$(GameManagedDir)mscorlib.dll</HintPath>
-      </Reference>
-      <Reference Include="netstandard">
-        <HintPath>$(GameManagedDir)netstandard.dll</HintPath>
-      </Reference>
-      <Reference Include="System">
-        <HintPath>$(GameManagedDir)System.dll</HintPath>
-      </Reference>
-      <Reference Include="System.ComponentModel.DataAnnotations">
-        <HintPath>$(GameManagedDir)System.ComponentModel.DataAnnotations.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Configuration">
-        <HintPath>$(GameManagedDir)System.Configuration.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Core">
-        <HintPath>$(GameManagedDir)System.Core.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Data">
-        <HintPath>$(GameManagedDir)System.Data.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Data.DataSetExtensions">
-        <HintPath>$(GameManagedDir)System.Data.DataSetExtensions.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Drawing">
-        <HintPath>$(GameManagedDir)System.Drawing.dll</HintPath>
-      </Reference>
-      <Reference Include="System.IO.Compression">
-        <HintPath>$(GameManagedDir)System.IO.Compression.dll</HintPath>
-      </Reference>
-      <Reference Include="System.IO.Compression.FileSystem">
-        <HintPath>$(GameManagedDir)System.IO.Compression.FileSystem.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Memory">
-        <HintPath>$(GameManagedDir)System.Memory.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Net.Http">
-        <HintPath>$(GameManagedDir)System.Net.Http.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Numerics">
-        <HintPath>$(GameManagedDir)System.Numerics.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Runtime">
-        <HintPath>$(GameManagedDir)System.Runtime.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Runtime.CompilerServices.Unsafe">
-        <HintPath>$(GameManagedDir)System.Runtime.CompilerServices.Unsafe.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Runtime.Serialization">
-        <HintPath>$(GameManagedDir)System.Runtime.Serialization.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Security">
-        <HintPath>$(GameManagedDir)System.Security.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Transactions">
-        <HintPath>$(GameManagedDir)System.Transactions.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Web">
-        <HintPath>$(GameManagedDir)System.Web.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Xml">
-        <HintPath>$(GameManagedDir)System.Xml.dll</HintPath>
-      </Reference>
-      <Reference Include="System.Xml.Linq">
-        <HintPath>$(GameManagedDir)System.Xml.Linq.dll</HintPath>
-      </Reference>
-      <Reference Include="UnityEngine">
-        <HintPath>$(GameManagedDir)UnityEngine.dll</HintPath>
-      </Reference>
+        <Reference Include="BepInEx.Core">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Core.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="BepInEx.Unity.IL2CPP">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Unity.IL2CPP.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="BepInEx.Unity.Common">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Unity.Common.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="Il2CppInterop.Runtime">
+            <HintPath>$(GameBepInExCoreDir)Il2CppInterop.Runtime.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="Il2CppInterop.Common">
+            <HintPath>$(GameBepInExCoreDir)Il2CppInterop.Common.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="SemanticVersioning">
+            <HintPath>$(GameBepInExCoreDir)SemanticVersioning.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="SPTushonka.Common">
+            <HintPath>$(GamePluginsSPTDir)SPTushonka.Common.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="Il2Cppmscorlib">
+            <HintPath>$(GameInteropDir)Il2Cppmscorlib.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="Comfort">
+            <HintPath>$(GameInteropDir)Comfort.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="Assembly-CSharp">
+            <HintPath>$(GameInteropDir)Assembly-CSharp.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="UnityEngine.CoreModule">
+            <HintPath>$(GameInteropDir)UnityEngine.CoreModule.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="UnityEngine.IMGUIModule">
+            <HintPath>$(GameInteropDir)UnityEngine.IMGUIModule.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="UnityEngine.TextRenderingModule">
+            <HintPath>$(GameInteropDir)UnityEngine.TextRenderingModule.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UI">
+            <HintPath>$(GameInteropDir)UnityEngine.UI.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
+        <Reference Include="UnityEngine.UIModule">
+            <HintPath>$(GameInteropDir)UnityEngine.UIModule.dll</HintPath>
+            <Private>true</Private>
+        </Reference>
     </ItemGroup>
 
 </Project>

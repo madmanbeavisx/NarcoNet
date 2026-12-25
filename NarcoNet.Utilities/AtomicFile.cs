@@ -42,20 +42,10 @@ public sealed class AtomicFile : IDisposable
 
     /// <summary>
     ///     Put the finished content where it belongs. The caller must have closed its writer first.
-    ///
-    ///     <c>File.Move(string, string, bool)</c> does not exist on net472, so the destination is
-    ///     removed first. That leaves a moment with no file rather than a moment with half of one,
-    ///     which is the trade worth making: a missing file is downloaded again on the next run,
-    ///     while a truncated one is something the game tries to load.
     /// </summary>
     public void Commit()
     {
-        if (File.Exists(_destination))
-        {
-            File.Delete(_destination);
-        }
-
-        File.Move(PartPath, _destination);
+        File.Move(PartPath, _destination, overwrite: true);
         _committed = true;
     }
 

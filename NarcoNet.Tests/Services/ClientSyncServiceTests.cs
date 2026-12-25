@@ -18,7 +18,7 @@ public class ClientSyncServiceTests
     public ClientSyncServiceTests()
     {
         _logger = new ManualLogSource("TestLogger");
-        _server = new ServerModule(new Version("1.0.0"));
+        _server = new ServerModule("1.0.0");
     }
 
     [Fact]

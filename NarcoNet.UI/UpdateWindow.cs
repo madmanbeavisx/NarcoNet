@@ -1,5 +1,3 @@
-using NarcoNet.Utilities;
-
 using UnityEngine;
 
 namespace NarcoNet.UI;
@@ -10,7 +8,9 @@ public class UpdateWindow(
     string continueText = "CONTINUE",
     string cancelText = "SKIP UPDATE")
 {
-    private readonly UpdateBox _alertBox = new(title, message, continueText, cancelText);
+    // Built on first draw: its buttons hold Unity colours, and those are calls into the game.
+    private UpdateBox? _alertBox;
+
     public bool Active { get; private set; }
 
     public void Show()
@@ -36,6 +36,7 @@ public class UpdateWindow(
         // Always drawn. A null onDecline means only enforced updates are pending: the box hides
         // SKIP and widens CONTINUE. Skipping the box instead left the backdrop up with nothing to
         // click — a soft lock.
+        _alertBox ??= new UpdateBox(title, message, continueText, cancelText);
         _alertBox.Draw(new Vector2(800f, 640f), updatesText, onAccept, onDecline, hasRemovedFiles);
 
         GUILayout.EndArea();
@@ -59,7 +60,7 @@ internal class UpdateBox(string title, string message, string continueText, stri
     );
 
     private readonly UpdateButtonTooltip _updateButtonTooltip = new();
-    private Vector2 _scrollPosition = Vector2.zero;
+    private Vector2 _scrollPosition;
     private bool _keepDeletedFiles;
 
     public void Draw(Vector2 size, string updatesText, Action<bool>? onAccept, Action? onDecline, bool hasRemovedFiles)

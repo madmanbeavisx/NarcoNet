@@ -8,18 +8,25 @@ public static class Utility
     private static readonly Dictionary<string, Texture2D> GradientTextures = [];
     private static readonly Dictionary<string, Texture2D> RoundedTextures = [];
 
+    /// <summary>
+    ///     A texture the game leaves alone. IL2CPP does not see the references these caches hold, so
+    ///     without the flag Resources.UnloadUnusedAssets destroys them at the next scene change.
+    /// </summary>
+    private static Texture2D Create(int width, int height) =>
+        new(width, height) { hideFlags = HideFlags.HideAndDontSave };
+
     public static Texture2D GetTexture(Color color)
     {
-        if (Textures.TryGetValue(color, out Texture2D? texture1))
+        if (Textures.TryGetValue(color, out Texture2D? texture1) && texture1 != null)
         {
             return texture1;
         }
 
-        Texture2D texture = new(1, 1);
+        Texture2D texture = Create(1, 1);
         texture.SetPixel(0, 0, color);
         texture.Apply();
 
-        Textures.Add(color, texture);
+        Textures[color] = texture;
         return texture;
     }
 
@@ -27,12 +34,12 @@ public static class Utility
         bool horizontal = false)
     {
         var key = $"{colorStart}_{colorEnd}_{width}_{height}_{horizontal}";
-        if (GradientTextures.TryGetValue(key, out Texture2D? cachedTexture))
+        if (GradientTextures.TryGetValue(key, out Texture2D? cachedTexture) && cachedTexture != null)
         {
             return cachedTexture;
         }
 
-        Texture2D texture = new(width, height);
+        Texture2D texture = Create(width, height);
 
         for (var y = 0; y < height; y++)
         {
@@ -45,7 +52,7 @@ public static class Utility
         }
 
         texture.Apply();
-        GradientTextures.Add(key, texture);
+        GradientTextures[key] = texture;
         return texture;
     }
 
@@ -53,12 +60,12 @@ public static class Utility
         int borderWidth = 0)
     {
         var key = $"{width}_{height}_{radius}_{color}_{borderColor}_{borderWidth}";
-        if (RoundedTextures.TryGetValue(key, out Texture2D? cachedTexture))
+        if (RoundedTextures.TryGetValue(key, out Texture2D? cachedTexture) && cachedTexture != null)
         {
             return cachedTexture;
         }
 
-        Texture2D texture = new(width, height);
+        Texture2D texture = Create(width, height);
         Color transparent = new(0, 0, 0, 0);
 
         for (var y = 0; y < height; y++)
@@ -83,7 +90,7 @@ public static class Utility
         }
 
         texture.Apply();
-        RoundedTextures.Add(key, texture);
+        RoundedTextures[key] = texture;
         return texture;
     }
 

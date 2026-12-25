@@ -1,6 +1,4 @@
-using Newtonsoft.Json;
-
-using SPT.Common.Utils;
+using System.Text.Json.Serialization;
 
 namespace NarcoNet;
 
@@ -26,7 +24,7 @@ namespace NarcoNet;
 public sealed class InstalledFiles
 {
     /// <summary>Sync path to the files the server offered under it, at the end of the last sync.</summary>
-    [JsonProperty("paths")]
+    [JsonPropertyName("paths")]
     public Dictionary<string, List<string>> Paths { get; set; } =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -63,13 +61,9 @@ public sealed class InstalledFiles
 
         try
         {
-            InstalledFiles? loaded = Json.Deserialize<InstalledFiles>(File.ReadAllText(path));
-            if (loaded == null)
-            {
-                return new InstalledFiles();
-            }
+            InstalledFiles loaded = Json.Deserialize<InstalledFiles>(File.ReadAllText(path));
 
-            // Newtonsoft rebuilds the dictionary with its own comparer, so the case-insensitivity
+            // The deserialiser rebuilds the dictionary with its own comparer, so the case-insensitivity
             // this type is declared with does not survive a round trip.
             loaded.Paths = new Dictionary<string, List<string>>(loaded.Paths, StringComparer.OrdinalIgnoreCase);
             return loaded;

@@ -48,8 +48,8 @@ public class ConfigServiceTests
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
         // SPT core must always be excluded
-        Assert.Contains("BepInEx/plugins/spt", exclusions);
-        Assert.Contains("BepInEx/patchers/spt-prepatch.dll", exclusions);
+        Assert.Contains("BepInEx/plugins/sptushonka", exclusions);
+        Assert.Contains("BepInEx/patchers/sptushonka-prepatch.dll", exclusions);
 
         // NarcoNet client plugin excluded (manual update by default)
         Assert.Contains("BepInEx/plugins/MadManBeavis-NarcoNet", exclusions);
@@ -85,38 +85,50 @@ public class ConfigServiceTests
         Assert.Contains(exclusions, e => e.StartsWith($"{ConfigService.ServerDirName}/user/mods", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData("EscapeFromTarkov_Data/Managed/Unity.VectorGraphics.dll")]
-    [InlineData("EscapeFromTarkov_Data/Managed/Unity.InternalAPIEngineBridge.003.dll")]
-    public void DefaultYamlConfig_Ships_DynamicMaps_Managed_Targets_Auto(string expectedPath)
+    [Fact]
+    public void DefaultYamlConfig_Targets_Nothing_In_The_Game_Data_Folder()
     {
         (List<SyncPath> syncPaths, _, _) =
             _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
 
-        SyncPath entry = Assert.Single(syncPaths, sp => sp.Path == expectedPath);
-
-        // The file only exists on servers whose admin put it there, so the server answers this from
-        // disk rather than the admin having to remember. Before that answer it is off.
-        Assert.True(entry.Auto);
-        Assert.False(entry.Enabled);
-
-        // The game loads these assemblies, so they can only be swapped in across a restart.
-        Assert.True(entry.RestartRequired);
-
-        // Never enforced by default — the admin opts in, the client keeps the ability to opt out.
-        Assert.False(entry.Enforced);
+        // SPT 5.0's client is IL2CPP: there is no Managed folder for a mod to put assemblies in, and
+        // everything else in there belongs to the game.
+        Assert.DoesNotContain(syncPaths, sp =>
+            sp.Path.StartsWith("EscapeFromTarkov_Data", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
-    public void DefaultYamlConfig_Never_Targets_The_Managed_Directory_Itself()
+    public async Task Spts_Own_Client_Files_Are_Excluded_Even_By_A_Config_From_Spt_4()
     {
-        (List<SyncPath> syncPaths, _, _) =
-            _configService.LoadYamlConfig(ConfigService.DefaultYamlConfig);
+        // The upgrade that would hurt: the old config excludes 'BepInEx/plugins/spt', which SPT 5.0
+        // no longer has, and a server outside a game install has no 'sptushonka' folder. Without the
+        // exclusion every client is told to delete SPT.
+        string dir = Directory.CreateTempSubdirectory("narconet-spt5").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(dir, "config.yaml"), """
+                syncPaths:
+                  - BepInEx/plugins
+                  - BepInEx/patchers
+                exclusions:
+                  - BepInEx/plugins/spt
+                  - BepInEx/patchers/spt-prepatch.dll
+                """);
 
-        // Syncing the whole Managed folder against a server that lacks it reports "no files
-        // here" to clients, which with deleteRemovedFiles wipes the game's own assemblies.
-        Assert.DoesNotContain(syncPaths, sp =>
-            sp.Path.TrimEnd('/').Equals("EscapeFromTarkov_Data/Managed", StringComparison.OrdinalIgnoreCase) ||
-            sp.Path.TrimEnd('/').Equals("EscapeFromTarkov_Data", StringComparison.OrdinalIgnoreCase));
+            Server.Models.NarcoNetConfig config = await _configService.LoadConfigAsync(dir);
+
+            foreach (string file in new[]
+                     {
+                         "BepInEx/plugins/sptushonka/SPTushonka.Core.dll",
+                         "BepInEx/patchers/sptushonka-prepatch.dll",
+                     })
+            {
+                Assert.Contains(config.Exclusions, e => Glob.CreateNoEnd(e).IsMatch(file));
+            }
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
     }
 }

@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 
 using NarcoNet.Utilities;
-using SPT.Common.Utils;
 
 namespace NarcoNet.Services;
 
@@ -103,12 +102,12 @@ public class ClientInitializationService : IClientInitializationService
 
         try
         {
-            List<string>? onDisk = Json.Deserialize<List<string>>(File.ReadAllText(localExclusionsPath));
+            List<string> onDisk = Json.Deserialize<List<string>>(File.ReadAllText(localExclusionsPath));
 
             // Compare the entries, not the bytes: a file that was only reformatted still holds
             // exactly the shipped list and loses nothing by being cleared, while any added, removed
             // or reordered entry means the admin touched it and it must be preserved.
-            if (onDisk == null || !onDisk.SequenceEqual(retiredHeadlessTemplate, StringComparer.Ordinal))
+            if (!onDisk.SequenceEqual(retiredHeadlessTemplate, StringComparer.Ordinal))
             {
                 return false;
             }

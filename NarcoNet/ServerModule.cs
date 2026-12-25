@@ -1,10 +1,8 @@
 using System.Net;
-using System.Net.Http;
 
 using NarcoNet.Utilities;
 
-using SPT.Common.Http;
-using SPT.Common.Utils;
+using SPTushonka.Common.Http;
 
 namespace NarcoNet;
 
@@ -23,17 +21,21 @@ public class ServerModule
     /// </summary>
     internal string AppliedProfile { get; private set; } = string.Empty;
 
-    public ServerModule(Version pluginVersion, string? profile = null)
+    public ServerModule(string pluginVersion, string? profile = null)
     {
         var handler = new HttpClientHandler
         {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+
+            // SPT serves HTTPS with a certificate it signs itself, one per install, so there is no
+            // chain to check. SPT's own client accepts it the same way.
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
         };
         _httpClient = new HttpClient(handler)
         {
             Timeout = Timeout.InfiniteTimeSpan
         };
-        _httpClient.DefaultRequestHeaders.Add("narconet-version", pluginVersion.ToString());
+        _httpClient.DefaultRequestHeaders.Add("narconet-version", pluginVersion);
 
         // A default header, so it reaches every endpoint including /narconet/fetch/ — that one
         // decides which files this client may download, so it has to know the profile too.
@@ -113,7 +115,7 @@ public class ServerModule
             return;
         }
 
-        VFS.CreateDirectory(downloadPath.GetDirectory());
+        Directory.CreateDirectory(Path.GetDirectoryName(downloadPath)!);
 
         var retryCount = 0;
 

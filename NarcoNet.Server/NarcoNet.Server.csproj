@@ -29,38 +29,33 @@
         <DefineConstants>$(DefineConstants);DEBUG;TRACE;NARCONET_DEBUG_LOGGING</DefineConstants>
     </PropertyGroup>
 
-    <ItemGroup>
-        <PackageReference Remove="NarcoNet.GameReferences" />
-        <PackageReference Remove="Microsoft.NETFramework.ReferenceAssemblies.net472" />
-    </ItemGroup>
-
     <!-- 7z, which System.IO.Compression does not read. Zip stays on the framework's own reader:
          this is a parser pointed at untrusted input, so it gets the smaller job of the two. -->
     <ItemGroup>
         <PackageReference Include="SharpCompress" Version="0.50.4" />
     </ItemGroup>
 
-    <!-- SPT 4.1.3 publishes these as SPTushonka.* rather than under the game's name. Only the package
-         names changed: the assemblies and namespaces are still SPTarkov.*, so no using and no code
+    <!-- SPT publishes these as SPTushonka.* rather than under the game's name. Only the package
+         names differ: the assemblies and namespaces are still SPTarkov.*, so no using and no code
          moves. -->
     <ItemGroup>
-        <PackageReference Include="SPTushonka.Common" Version="4.1.3">
+        <PackageReference Include="SPTushonka.Common" Version="5.0.0">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTushonka.DI" Version="4.1.3">
+        <PackageReference Include="SPTushonka.DI" Version="5.0.0">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTushonka.Reflection" Version="4.1.3">
+        <PackageReference Include="SPTushonka.Reflection" Version="5.0.0">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTushonka.Server.Core" Version="4.1.3">
+        <PackageReference Include="SPTushonka.Server.Core" Version="5.0.0">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="SPTushonka.Server.Web" Version="4.1.3">
+        <PackageReference Include="SPTushonka.Server.Web" Version="5.0.0">
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>

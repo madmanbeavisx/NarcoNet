@@ -59,10 +59,9 @@ internal sealed class ModalBackdrop
         canvas.sortingOrder = SortingOrder;
         root.AddComponent<GraphicRaycaster>();
 
-        var layer = new GameObject("Layer", typeof(RectTransform));
-        layer.transform.SetParent(root.transform, false);
-
-        var rect = (RectTransform)layer.transform;
+        var layer = new GameObject("Layer");
+        var rect = layer.AddComponent<RectTransform>();
+        rect.SetParent(root.transform, false);
         rect.anchorMin = Vector2.zero;
         rect.anchorMax = Vector2.one;
         rect.offsetMin = Vector2.zero;

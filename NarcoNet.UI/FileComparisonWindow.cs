@@ -56,7 +56,7 @@ public class FileComparisonWindow : Bordered
 
     public void Show()
     {
-        _scrollPosition = Vector2.zero;
+        _scrollPosition = default;
         Active = true;
     }
 
@@ -151,7 +151,7 @@ public class FileComparisonWindow : Bordered
                 .ToList();
         }
 
-        _scrollPosition = Vector2.zero;
+        _scrollPosition = default;
     }
 
     public void Draw()

@@ -129,7 +129,7 @@ func TestServerSideExclusionsHoldUnderTheAlias(t *testing.T) {
 	//
 	// Asserted on file entries only. An excluded directory whose contents are all excluded still
 	// appears as a directory marker, so clients do not read it as a removal; that is long-standing
-	// behaviour and independent of the alias (BepInEx/plugins/spt does the same). What must never
+	// behaviour and independent of the alias (BepInEx/plugins/sptushonka does the same). What must never
 	// appear is a file.
 	var hashes map[string]map[string]struct {
 		Hash      string `json:"hash"`

@@ -103,7 +103,7 @@ syncPaths:
 
 exclusions:
   # SPT's own plugins are part of the install, not of the mod list.
-  - BepInEx/plugins/spt/
+  - BepInEx/plugins/sptushonka/
   - "**/*.log"
 
   # Written in canonical form, and has to match files living under the container's 'spt/'. An

@@ -24,7 +24,6 @@ public class StrictPathsConfigTests : IDisposable
     private async Task<NarcoNetConfig> LoadAsync(string fileName, string text)
     {
         Directory.CreateDirectory(ModDir);
-        TestMigrations.AlreadyApplied(ModDir);
         await File.WriteAllTextAsync(Path.Combine(ModDir, fileName), text);
 
         return await new ConfigService(NullLogger<ConfigService>.Instance, TestPaths.Stock(_root))

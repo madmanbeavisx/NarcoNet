@@ -61,22 +61,22 @@ public class ModMetadataTests
     }
 
     [Theory]
-    // The 4.1 line, which is what '~4.1.0' is there to cover — patch releases must not need a bump.
-    [InlineData("4.1.0")]
-    [InlineData("4.1.2")]
-    [InlineData("4.1.3")]
-    [InlineData("4.1.99")]
-    public void The_Whole_4_1_Line_Is_Accepted(string version)
+    // The 5.0 line, which is what '~5.0.0' is there to cover — patch releases must not need a bump.
+    [InlineData("5.0.0")]
+    [InlineData("5.0.1")]
+    [InlineData("5.0.3")]
+    [InlineData("5.0.99")]
+    public void The_Whole_5_0_Line_Is_Accepted(string version)
     {
         Assert.True(Metadata.SptVersion.IsSatisfied(version), $"{version} should be accepted");
     }
 
     [Theory]
-    // 4.0 is a different server: it names the server directory 'SPT', not 'SPT_Runtime'.
-    [InlineData("4.0.13")]
+    // 4.1 is a different game: a Mono client on BepInEx 5, which cannot load this plugin.
+    [InlineData("4.1.3")]
     // A minor bump is where SPT breaks mods, so it must not be claimed sight unseen.
-    [InlineData("4.2.0")]
-    [InlineData("5.0.0")]
+    [InlineData("5.1.0")]
+    [InlineData("6.0.0")]
     public void Other_Lines_Are_Not_Claimed(string version)
     {
         Assert.False(Metadata.SptVersion.IsSatisfied(version), $"{version} should not be accepted");

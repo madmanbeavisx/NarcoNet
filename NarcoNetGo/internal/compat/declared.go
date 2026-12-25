@@ -19,7 +19,7 @@ var narcoNetPlugins = []string{
 
 // alwaysPresent are the plugins a client has whatever this server serves.
 //
-// Both sit under a path excluded from sync — BepInEx/plugins/spt and
+// Both sit under a path excluded from sync — BepInEx/plugins/sptushonka and
 // BepInEx/plugins/MadManBeavis-NarcoNet — so a check against what the server serves would find
 // neither and call every mod in the world broken. SPT's own modules come with the client's SPT
 // install, and NarcoNet's plugin is how the client is talking to this server at all.

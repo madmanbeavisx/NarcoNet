@@ -6,6 +6,10 @@ import "testing"
 // covered from outside; this is the list itself.
 func TestWhatAClientHasWhateverTheServerServes(t *testing.T) {
 	for _, guid := range []string{
+		"com.sptushonka.core",
+		"com.sptushonka.custom",
+		"com.sptushonka.singleplayer",
+		"com.sptushonka.debugging",
 		"com.SPT.core",
 		"com.SPT.custom",
 		"com.SPT.singleplayer",

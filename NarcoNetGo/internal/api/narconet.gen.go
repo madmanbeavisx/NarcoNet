@@ -2425,7 +2425,7 @@ type GetModsResponse struct {
 		// grouping for a person to read, and one folder can hold several of them.
 		//
 		// Read from the same listing clients sync against, so a plugin the server holds
-		// but does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and
+		// but does not serve is absent — `BepInEx/plugins/sptushonka` is excluded from sync, and
 		// clients have SPT's own plugins from their install rather than from here.
 		//
 		// A client too old to be told this simply sees nothing; a server too old to say
@@ -2498,7 +2498,7 @@ func (r GetModsResponse) GetJSON200() *struct {
 	// grouping for a person to read, and one folder can hold several of them.
 	//
 	// Read from the same listing clients sync against, so a plugin the server holds
-	// but does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and
+	// but does not serve is absent — `BepInEx/plugins/sptushonka` is excluded from sync, and
 	// clients have SPT's own plugins from their install rather than from here.
 	//
 	// A client too old to be told this simply sees nothing; a server too old to say
@@ -3717,7 +3717,7 @@ func ParseGetModsResponse(rsp *http.Response) (*GetModsResponse, error) {
 			// grouping for a person to read, and one folder can hold several of them.
 			//
 			// Read from the same listing clients sync against, so a plugin the server holds
-			// but does not serve is absent — `BepInEx/plugins/spt` is excluded from sync, and
+			// but does not serve is absent — `BepInEx/plugins/sptushonka` is excluded from sync, and
 			// clients have SPT's own plugins from their install rather than from here.
 			//
 			// A client too old to be told this simply sees nothing; a server too old to say

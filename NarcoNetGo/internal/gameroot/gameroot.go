@@ -59,6 +59,14 @@ var PluginSettingsFiles = []string{
 	ConfigDir + "/" + PluginGUID + ".client.cfg",
 }
 
+// SptClientFiles are what SPT itself installs under BepInEx. Never synced in either direction: a
+// client that deleted these because its server does not have them could not start SPT again.
+// Mirrors NarcoNetConstants.SptClientFiles.
+var SptClientFiles = []string{
+	"BepInEx/plugins/sptushonka",
+	"BepInEx/patchers/sptushonka-prepatch.dll",
+}
+
 // maxSearchDepth caps the walk up from the executable.
 const maxSearchDepth = 8
 

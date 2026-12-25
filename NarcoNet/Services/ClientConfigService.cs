@@ -1,5 +1,5 @@
-using BepInEx.Bootstrap;
 using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
 using NarcoNet.Utilities;
 
 namespace NarcoNet.Services;
@@ -162,7 +162,7 @@ public class ClientConfigService : IClientConfigService
     /// <inheritdoc/>
     public bool IsHeadless()
     {
-        return Chainloader.PluginInfos.ContainsKey("com.fika.headless");
+        return IL2CPPChainloader.Instance?.Plugins.ContainsKey("com.fika.headless") ?? false;
     }
 
     /// <summary>

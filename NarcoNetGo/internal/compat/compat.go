@@ -17,11 +17,22 @@ type Incompatible struct {
 // sptPlugins are the SPT modules a client plugin can depend on, all stamped with the SPT version by
 // the modules' Directory.Build.props. A dependency on anything else is another mod's business.
 var sptPlugins = []string{
+	"com.sptushonka.core",
+	"com.sptushonka.custom",
+	"com.sptushonka.singleplayer",
+	"com.sptushonka.debugging",
 	"com.SPT.core",
 	"com.SPT.custom",
 	"com.SPT.singleplayer",
 	"com.SPT.debugging",
 }
+
+// retiredSptPrefix is what the same plugins were called up to 4.1. SPT 5.0 has nothing under these
+// names, so a plugin that requires one was built for the Mono client and cannot load.
+const retiredSptPrefix = "com.spt."
+
+// firstRenamedMajor is the first SPT whose client is IL2CPP and whose plugins carry the new names.
+const firstRenamedMajor = 5
 
 // serverModRoot is where a server mod lives. What is under it is judged by its IModMetadata; what is
 // not is a client plugin and is judged by its BepInEx dependencies.
@@ -90,6 +101,12 @@ func pluginRefusal(spt *semver.Version, assembly []byte) string {
 	}
 
 	for _, dependency := range dependencies {
+		if spt.Major() >= firstRenamedMajor && dependency.Hard &&
+			strings.HasPrefix(strings.ToLower(dependency.GUID), retiredSptPrefix) {
+			return "needs " + dependency.GUID + ", which SPT 4.x had and SPT " + spt.String() +
+				" does not. It was built for an older SPT, and BepInEx will not load it."
+		}
+
 		if dependency.Minimum == "" || !sptPlugin(dependency.GUID) {
 			continue
 		}
