@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/apply"
+	"gitlab.com/flir063-spt/narconet/narconetgo/internal/listing"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/runner"
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/syncplan"
 )
@@ -106,6 +107,10 @@ func (r *Reporter) Plan(plan syncplan.Plan, deleteRemoved bool) {
 		reason := "switched off here"
 		if path.SyncPath.Retired {
 			reason = "removed from the server"
+		}
+
+		if path.SyncPath.Path == listing.GroupPath {
+			reason = "only for a group you are no longer in"
 		}
 
 		r.Detailf("uninstalling %q (%s): %d file(s) to remove", path.SyncPath.Path, reason, len(path.Removed))

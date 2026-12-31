@@ -23,7 +23,12 @@ const (
 	profileHeader        = "narconet-profile"
 	versionHeader        = "narconet-version"
 	profileAppliedHeader = "narconet-profile-applied"
+	playerHeader         = "narconet-player"
+	serverIDHeader       = "narconet-server-id"
 	uncompressedHeader   = "X-Uncompressed-Length"
+
+	// How SPT's own client says who is playing.
+	sessionCookie = "PHPSESSID"
 )
 
 const requestTimeout = 3 * time.Minute
@@ -35,6 +40,10 @@ type Options struct {
 
 	// Profile is what this client asks to sync as. Empty means no profile.
 	Profile string
+
+	// PlayerID is the SPT profile ID of whoever plays here, which decides what group they are in.
+	// Empty when it is not known.
+	PlayerID string
 
 	// Version is this client's own version, sent for the server's logs.
 	Version string
@@ -54,6 +63,10 @@ type Client struct {
 
 	// applied is the profile the server said it honoured, from the last response.
 	applied string
+
+	// playerKnown and serverID are from the last response as well.
+	playerKnown bool
+	serverID    string
 }
 
 // New builds a client for a server.
@@ -86,6 +99,10 @@ func (c *Client) addHeaders(_ context.Context, request *http.Request) error {
 		request.Header.Set(profileHeader, c.options.Profile)
 	}
 
+	if c.options.PlayerID != "" {
+		request.AddCookie(&http.Cookie{Name: sessionCookie, Value: c.options.PlayerID})
+	}
+
 	if c.options.Version != "" {
 		request.Header.Set(versionHeader, c.options.Version)
 	}
@@ -96,6 +113,12 @@ func (c *Client) addHeaders(_ context.Context, request *http.Request) error {
 // AppliedProfile is the profile the server said it applied, empty when it served the base
 // configuration or is too old to say.
 func (c *Client) AppliedProfile() string { return c.applied }
+
+// PlayerKnown reports whether the server could tell which player is asking.
+func (c *Client) PlayerKnown() bool { return c.playerKnown }
+
+// ServerID tells this server from another. Empty for one that is older than groups.
+func (c *Client) ServerID() string { return c.serverID }
 
 // UploadRoots are the folders this server lets an upload write to.
 //
@@ -204,7 +227,7 @@ func (c *Client) DownloadOnce(ctx context.Context, relativePath string, dest io.
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	c.captureAppliedProfile(response)
+	c.captureAnswer(response)
 
 	if response.StatusCode != http.StatusOK {
 		return statusError(relativePath, response)
@@ -246,7 +269,7 @@ func (c *Client) DownloadOnce(ctx context.Context, relativePath string, dest io.
 	}
 }
 
-// getJSON runs a request and decodes its body, capturing the applied-profile header on the way.
+// getJSON runs a request and decodes its body, capturing what the headers say on the way.
 func (c *Client) getJSON(ctx context.Context, what string, into any, send func() (*http.Response, error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -258,7 +281,7 @@ func (c *Client) getJSON(ctx context.Context, what string, into any, send func()
 	}
 	defer func() { _ = response.Body.Close() }()
 
-	c.captureAppliedProfile(response)
+	c.captureAnswer(response)
 
 	// Any success, not only 200: staging an upload answers 202, because the archive has been taken
 	// and checked but nothing installed. Treating that as a failure is how a working upload came
@@ -275,8 +298,10 @@ func (c *Client) getJSON(ctx context.Context, what string, into any, send func()
 	return nil
 }
 
-func (c *Client) captureAppliedProfile(response *http.Response) {
+func (c *Client) captureAnswer(response *http.Response) {
 	c.applied = response.Header.Get(profileAppliedHeader)
+	c.playerKnown = response.Header.Get(playerHeader) == "known"
+	c.serverID = response.Header.Get(serverIDHeader)
 }
 
 // StatusError is a server answering with something other than success.

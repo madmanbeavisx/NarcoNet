@@ -99,6 +99,7 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	narconet, err := client.New(client.Options{
 		ServerURL: serverURL,
 		Profile:   profile,
+		PlayerID:  strings.TrimSpace(options.Player),
 		Version:   Version,
 		VerifyTLS: options.VerifyTLS,
 	})
@@ -140,7 +141,12 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		return err
 	}
 
-	out.Profile(profile, narconet.AppliedProfile())
+	// The server puts a player in a group by who they are, so it is never the name asked for.
+	if group := narconet.AppliedProfile(); narconet.PlayerKnown() && group != "" && !strings.EqualFold(group, profile) {
+		out.Fact("group", group)
+	} else {
+		out.Profile(profile, group)
+	}
 
 	if err := refuseUnprofiledHeadless(install, profile, narconet.AppliedProfile()); err != nil {
 		return err
@@ -232,7 +238,18 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		return err
 	}
 
-	remote := filterRemote(fileset.FromRemote(remoteHashes), enabled, exclusions)
+	offered := fileset.FromRemote(remoteHashes)
+
+	// Before the exclusions: a file the player excluded is still one the server offers them. A server
+	// without an ID is older than these rules, and one that gates this client is not saying what it has.
+	rules := newGroupRules(install, narconet, applier, out)
+	if gated {
+		rules = nil
+	}
+
+	lost := rules.apply(local, offered, syncPaths, enabled)
+
+	remote := filterRemote(offered, enabled, exclusions)
 	out.Detailf("the server lists %d file(s)", remote.Total())
 
 	plan := syncplan.Build(compared, local, remote, syncplan.Options{
@@ -242,6 +259,10 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		Uninstalling:       pathSet(uninstalling),
 		Installed:          record,
 	})
+
+	if len(lost) > 0 {
+		plan.Paths = append(plan.Paths, withoutGroup(lost, protected))
+	}
 
 	if gated {
 		// The server narrowed what it serves to NarcoNet's own files, so everything it did not
@@ -257,6 +278,11 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	out.Plan(plan, deleteRemoved)
 
 	if plan.Empty(deleteRemoved) {
+		// Still noted, or a first-time file that was here already would come back once deleted.
+		if !options.DryRun {
+			rules.note(remote, nil)
+		}
+
 		out.Heading("Already in step with the server.")
 		return nil
 	}
@@ -311,6 +337,8 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		if err := installed.Save(recordPath, record, applier); err != nil {
 			out.Warnf("could not record what was installed (%v). The next run will not be able to uninstall these.", err)
 		}
+
+		rules.note(remote, fetchedFiles(plan, result))
 	}
 
 	return nil

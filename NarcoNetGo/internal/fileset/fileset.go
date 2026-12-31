@@ -47,6 +47,11 @@ func (s *Set) Add(path string, file api.ModFile) {
 	s.entries[Key(path)] = Entry{Path: path, File: file}
 }
 
+// Remove drops the entry for a path, whatever case it was stored under.
+func (s *Set) Remove(path string) {
+	delete(s.entries, Key(path))
+}
+
 // Get returns the entry for a path, whatever case it was stored under.
 func (s *Set) Get(path string) (Entry, bool) {
 	if s == nil {
@@ -144,6 +149,16 @@ func (b *ByPath) GetOrEmpty(syncPath string) *Set {
 	}
 
 	return New()
+}
+
+// All returns every entry of every sync path, in no particular order between paths.
+func (b *ByPath) All() []Entry {
+	var entries []Entry
+	for _, files := range b.sets {
+		entries = append(entries, files.Entries()...)
+	}
+
+	return entries
 }
 
 // Total is the number of files across every sync path.

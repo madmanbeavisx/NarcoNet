@@ -27,6 +27,7 @@ type Options struct {
 	ServerName string `long:"server-name" env:"NARCONET_SERVER_NAME" description:"Which of the launcher's servers to sync against, by name or id."`
 	GameDir    string `long:"game-dir" env:"NARCONET_GAME_DIR" description:"Game install root. Defaults to the folder this executable sits in."`
 	Profile    string `long:"profile" env:"NARCONET_PROFILE" description:"Sync as this profile."`
+	Player     string `long:"player" env:"NARCONET_PLAYER" description:"SPT profile ID, to get the mods of your group."`
 
 	DryRun bool `long:"dry-run" short:"n" env:"NARCONET_DRY_RUN" description:"Report what would change without touching anything."`
 

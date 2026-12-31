@@ -11,7 +11,7 @@ import (
 // Mirrors NarcoNetConstants.MinimumCompatibleClient. A copy rather than a shared value because the
 // two sides do not share a build; TestMinimumMatchesTheServerConstant reads the C# and fails if they
 // drift, which is what actually keeps them together.
-const minimumCompatibleClient = "1.5.0"
+const minimumCompatibleClient = "2.1.0"
 
 // tooOldForServer reports whether this client is below the floor, and so will be served NarcoNet's
 // own plugin folder and nothing else.

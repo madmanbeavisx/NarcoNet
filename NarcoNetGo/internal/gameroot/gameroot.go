@@ -23,6 +23,9 @@ const (
 	// what licenses a removal for a path the server is no longer asked about — an unticked one, or
 	// one it has retired. Shared with the in-game client, which reads and writes the same file.
 	InstalledRecord = "NarcoNet_Data/InstalledFiles.json"
+
+	// DeliveredRecord is what each server gave this player, shared with the in-game client as well.
+	DeliveredRecord = "NarcoNet_Data/Delivered.json"
 	LauncherConfig  = "SPT_Runtime/user/Launcher/LauncherSettings.json"
 	GameExecutable  = "EscapeFromTarkov.exe"
 
