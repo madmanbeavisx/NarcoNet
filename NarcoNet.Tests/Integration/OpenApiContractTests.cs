@@ -332,11 +332,11 @@ public class OpenApiContractTests
     }
 
     /// <summary>What every entry carries. The rest is left out where it does not apply.</summary>
-    private static async Task<List<string?>> RequiredPropertyNamesAsync(string schema) =>
+    private static async Task<List<string>> RequiredPropertyNamesAsync(string schema) =>
     [
         .. (await ServedDocumentAsync())
             .GetProperty("components").GetProperty("schemas").GetProperty(schema).GetProperty("required")
             .EnumerateArray()
-            .Select(name => name.GetString()),
+            .Select(name => name.GetString()!),
     ];
 }
