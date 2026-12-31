@@ -232,9 +232,9 @@ public abstract class NarcoNetApiBase : IHttpListener
 
     /// <summary>
     ///     Work out which profile this request belongs to. Called once per request, before any
-    ///     operation runs.
+    ///     operation runs. The session is the SPT profile ID, or empty when the client sent none.
     /// </summary>
-    protected abstract ResolvedProfile ResolveRequestProfile(HttpContext context);
+    protected abstract ResolvedProfile ResolveRequestProfile(MongoId sessionId, HttpContext context);
 
     /// <summary>
     ///     Called when an operation throws, before the 500 is written.
@@ -491,7 +491,7 @@ public abstract class NarcoNetApiBase : IHttpListener
 
         try
         {
-            ResolvedProfile profile = ResolveRequestProfile(context);
+            ResolvedProfile profile = ResolveRequestProfile(sessionId, context);
 
             context.Response.Headers[NarcoNetHeaders.ProfileApplied] =
                 profile.Outcome == ProfileOutcome.Applied ? profile.Name : string.Empty;

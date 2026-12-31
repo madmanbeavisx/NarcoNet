@@ -148,16 +148,18 @@ public class NarcoNetServer(
             return;
         }
 
-        logger.LogInformation("NarcoNet: {Count} sync profile(s) configured. Clients select one with the {Variable} environment variable.",
+        logger.LogInformation("NarcoNet: {Count} sync profile(s) configured. Clients select one with the {Variable} environment variable, except groups, which the server assigns.",
             config.Profiles.Count, "NARCONET_PROFILE");
 
         foreach (string name in config.Profiles.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
         {
+            ProfileOverride profile = config.Profiles[name];
             ResolvedProfile resolved = ProfileResolver.Resolve(
-                name, config.SyncPaths, config.Exclusions, config.Profiles, serverPaths.ToDisk);
+                name, new PlayerIdentity(profile.IsGroup ? name : null, true), config);
 
-            logger.LogInformation("NarcoNet:   profile '{Profile}' — {PathCount} sync path(s), {ExclusionCount} exclusion(s).",
-                name, resolved.SyncPaths.Count, resolved.Exclusions.Count);
+            logger.LogInformation(
+                "NarcoNet:   profile '{Profile}' — {PathCount} sync path(s), {ExclusionCount} exclusion(s){Group}.",
+                name, resolved.SyncPaths.Count, resolved.Exclusions.Count, DescribeGroup(profile));
 
             foreach (string unmatched in resolved.UnmatchedRemovals)
             {
@@ -167,4 +169,16 @@ public class NarcoNetServer(
         }
     }
 
+    /// <summary>Who is in the group, so an admin can check it before anybody connects.</summary>
+    private static string DescribeGroup(ProfileOverride profile)
+    {
+        if (!profile.IsGroup)
+        {
+            return string.Empty;
+        }
+
+        string admins = profile.FikaAdmins ? "Fika's admins and " : string.Empty;
+
+        return $"; a group for {admins}{profile.Members.Count} listed player(s), with {profile.Only.Count} entries only for them";
+    }
 }

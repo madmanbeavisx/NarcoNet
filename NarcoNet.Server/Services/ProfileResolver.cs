@@ -77,6 +77,74 @@ public static class ProfileResolver
         };
     }
 
+    /// <summary>
+    ///     Work out what one client is served, from who they are and what they ask for.
+    ///
+    ///     A headless asks for its profile itself, and must get it: with a player's mods it cannot
+    ///     host. After that the player's group decides, then a requested profile that is not a group.
+    ///     Asking for a group by name is refused like an unknown name.
+    /// </summary>
+    public static ResolvedProfile Resolve(string? requestedName, PlayerIdentity player, NarcoNetConfig config)
+    {
+        string requested = (requestedName ?? string.Empty).Trim();
+
+        bool headless = NameComparer.Equals(requested, HeadlessName) && config.Profiles.ContainsKey(requested);
+        string name = headless ? requested : player.Group ?? requested;
+
+        // Without the groups nobody can be handed one by naming it.
+        IReadOnlyDictionary<string, ProfileOverride> offered = config.Profiles
+            .Where(entry => !entry.Value.IsGroup || (!headless && NameComparer.Equals(entry.Key, player.Group)))
+            .ToDictionary(entry => entry.Key, entry => entry.Value, NameComparer);
+
+        ResolvedProfile resolved = Resolve(name, config.SyncPaths, config.Exclusions, offered, config.ToDiskPath);
+        ProfileOverride profile = resolved.Outcome == ProfileOutcome.Applied ? offered[name] : new ProfileOverride();
+
+        var unmatched = new List<string>(resolved.UnmatchedRemovals);
+
+        resolved = resolved with
+        {
+            PlayerKnown = player.Known,
+            GroupOnly = profile.Only,
+            Withheld = [.. config.Profiles.Values.Where(other => other != profile).SelectMany(other => other.Only)],
+            FirstTime = ApplyFirstTimeOverrides(config.FirstTime, profile, unmatched),
+            UnmatchedRemovals = unmatched,
+        };
+
+        // A file the config names as a sync path is served whatever the exclusions say, and the path
+        // itself names the mod, so a withheld one goes. One that leads to a file of this group stays.
+        return resolved with
+        {
+            SyncPaths =
+            [
+                .. resolved.SyncPaths.Where(syncPath => !resolved.IsWithheld(NormalizePath(syncPath.Path))
+                    || resolved.GroupOnly.Exists(own => own.StartsWith(
+                        NormalizePath(syncPath.Path) + "/", StringComparison.OrdinalIgnoreCase))),
+            ],
+        };
+    }
+
+    private static List<FirstTimeRule> ApplyFirstTimeOverrides(
+        IReadOnlyList<FirstTimeRule> baseRules, ProfileOverride profile, List<string> unmatched)
+    {
+        var result = new List<FirstTimeRule>(baseRules);
+
+        foreach (string removal in profile.FirstTimeToRemove)
+        {
+            if (result.RemoveAll(rule => SameExclusion(rule.Path, removal)) == 0)
+            {
+                unmatched.Add($"firstTime.remove: '{removal}'");
+            }
+        }
+
+        foreach (FirstTimeRule addition in profile.FirstTimeToAdd)
+        {
+            result.RemoveAll(rule => SameExclusion(rule.Path, addition.Path));
+            result.Add(addition);
+        }
+
+        return result;
+    }
+
     private static List<SyncPath> ApplySyncPathOverrides(
         IReadOnlyList<SyncPath> basePaths, ProfileOverride profile, List<string> unmatched)
     {

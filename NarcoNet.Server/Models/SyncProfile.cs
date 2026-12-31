@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 using NarcoNet.Utilities;
@@ -90,7 +91,35 @@ public sealed record ResolvedProfile(
     List<string> Exclusions,
     List<string> UnmatchedRemovals)
 {
+    /// <summary>
+    ///     Patterns compiled so far. A profile is resolved per request, and the config names only a
+    ///     handful of these.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, Regex> Patterns = new(StringComparer.Ordinal);
+
     private List<Regex>? _compiledExclusions;
+
+    /// <summary>
+    ///     Whether the server could say who is asking. False means "no group" may only be because
+    ///     the client did not say, so nothing a group gave may be taken away.
+    /// </summary>
+    public bool PlayerKnown { get; init; }
+
+    /// <summary>What belongs to other groups. Never sent to a client: the names alone give it away.</summary>
+    public List<string> Withheld { get; init; } = [];
+
+    /// <summary>What belongs to this client's own group.</summary>
+    public List<string> GroupOnly { get; init; } = [];
+
+    /// <summary>Files this client is given once and then owns.</summary>
+    public List<FirstTimeRule> FirstTime { get; init; } = [];
+
+    /// <summary>Whether a file, by the path clients know it under, is for another group only.</summary>
+    public bool IsWithheld(string canonicalPath) =>
+        MatchesAny(Withheld, canonicalPath) && !MatchesAny(GroupOnly, canonicalPath);
+
+    private static bool MatchesAny(List<string> patterns, string path) =>
+        patterns.Exists(pattern => Patterns.GetOrAdd(pattern, Glob.CreateNoEnd).IsMatch(path));
 
     /// <summary>
     ///     Canonical to on-disk path mapping, set when the server directory is aliased. Exclusions
@@ -113,7 +142,8 @@ public sealed record ResolvedProfile(
     /// <summary>
     ///     Key under which this profile's hashes are cached. The base configuration and every named
     ///     profile get their own entry — two profiles may share a sync path yet exclude different
-    ///     files within it, so a single cache would serve one client the other's file list.
+    ///     files within it, so a single cache would serve one client the other's file list. A name that
+    ///     was refused shares the base entry, or asking for a group would return its cached listing.
     /// </summary>
-    public string CacheKey => Name.Length == 0 ? "(base)" : Name.ToLowerInvariant();
+    public string CacheKey => Outcome == ProfileOutcome.Applied ? Name.ToLowerInvariant() : "(base)";
 }

@@ -319,9 +319,8 @@ public class SyncService
             }
 
             Dictionary<string, Dictionary<string, ModFile>> result = await ComputeHashesAsync(
-                profile.SyncPaths,
+                profile,
                 sp => covered.Contains(PathHelper.ToUnixPath(sp.Path)),
-                profile.CompiledExclusions,
                 cancellationToken);
 
             lock (_hashCache)
@@ -391,9 +390,8 @@ public class SyncService
     ///     returned. Walking is cheap; hashing is the expensive half and is skipped.
     /// </summary>
     private async Task<Dictionary<string, Dictionary<string, ModFile>>> ComputeHashesAsync(
-        List<SyncPath> syncPaths,
+        ResolvedProfile profile,
         Func<SyncPath, bool> isActive,
-        List<Regex> exclusions,
         CancellationToken cancellationToken)
     {
         Dictionary<string, Dictionary<string, ModFile>> result = new();
@@ -407,10 +405,10 @@ public class SyncService
 
         string baseDir = _paths.GameRoot;
 #if NARCONET_DEBUG_LOGGING
-        _logger.LogDebug($"ComputeHashesAsync: Starting to hash files in {syncPaths.Count} sync paths");
+        _logger.LogDebug($"ComputeHashesAsync: Starting to hash files in {profile.SyncPaths.Count} sync paths");
 #endif
 
-        foreach (SyncPath syncPath in syncPaths)
+        foreach (SyncPath syncPath in profile.SyncPaths)
         {
             // A retired path is advertised precisely so it can be empty — that empty listing is the
             // instruction to uninstall. Walking it would log "does not exist" for something whose
@@ -426,7 +424,11 @@ public class SyncService
             }
 
             string fullPath = _paths.ResolveFullPath(syncPath.Path);
-            List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, exclusions);
+            List<string> files = await GetFilesInDirectoryAsync(baseDir, fullPath, profile.CompiledExclusions);
+
+            // Afterwards rather than in the walk: a folder of another group can hold a file of this
+            // client's, so the folder cannot be skipped as a whole the way an excluded one is.
+            files.RemoveAll(file => profile.IsWithheld(ToWirePath(file)));
 #if NARCONET_DEBUG_LOGGING
             _logger.LogDebug($"  {syncPath.Path}: Found {files.Count} files");
 #endif
@@ -491,7 +493,7 @@ public class SyncService
         // downstream is the spelling clients receive, which is why an aliased server directory
         // ('spt') is served as 'SPT_Runtime'.
         List<(string Disk, string Unix)> candidates = files
-            .Select(file => (Disk: file, Unix: _paths.ToCanonical(Path.GetRelativePath(baseDir, file))))
+            .Select(file => (Disk: file, Unix: ToWirePath(file)))
             .OrderBy(candidate => candidate.Unix, StringComparer.Ordinal)
             .ToList();
 
@@ -662,7 +664,7 @@ public class SyncService
         }
 
         if (_privateFolders.Any(folder => folder.Contains(fullPath))
-            || !profile.SyncPaths.Any(syncPath => IsListedUnder(syncPath, fullPath, profile.CompiledExclusions)))
+            || !profile.SyncPaths.Any(syncPath => IsListedUnder(syncPath, fullPath, profile)))
         {
             throw new UnauthorizedAccessException("This server does not share that file");
         }
@@ -678,7 +680,7 @@ public class SyncService
     ///     one file under several names — a short name like 'NARCON~1', a '::$DATA' suffix — and an
     ///     exclusion matches only the name the walk sees.
     /// </summary>
-    private bool IsListedUnder(SyncPath syncPath, string fullPath, List<Regex> exclusions)
+    private bool IsListedUnder(SyncPath syncPath, string fullPath, ResolvedProfile profile)
     {
         if (syncPath.Retired)
         {
@@ -691,7 +693,7 @@ public class SyncService
         // A file the config names is listed whatever the exclusions say.
         if (relative == ".")
         {
-            return true;
+            return !profile.IsWithheld(ToWirePath(root));
         }
 
         if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
@@ -706,14 +708,17 @@ public class SyncService
         {
             entry = FindEntry(entry as DirectoryInfo ?? directory, name);
 
-            if (entry is null || IsWithheld(entry, exclusions, _paths.GameRoot))
+            if (entry is null || IsWithheld(entry, profile.CompiledExclusions, _paths.GameRoot))
             {
                 return false;
             }
         }
 
-        return entry is FileInfo;
+        return entry is FileInfo && !profile.IsWithheld(ToWirePath(entry.FullName));
     }
+
+    /// <summary>The path clients know a file by.</summary>
+    private string ToWirePath(string fullPath) => _paths.ToCanonical(Path.GetRelativePath(_paths.GameRoot, fullPath));
 
     /// <summary>
     ///     The entry with this name. The caller knows the path opens, so when no spelling matches

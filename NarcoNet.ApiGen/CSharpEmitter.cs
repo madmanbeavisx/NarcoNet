@@ -192,8 +192,8 @@ internal static class CSharpEmitter
 
         EmitDoc(output, 1,
             "Work out which profile this request belongs to. Called once per request, before any\n" +
-            "operation runs.");
-        output.AppendLine("    protected abstract ResolvedProfile ResolveRequestProfile(HttpContext context);").AppendLine();
+            "operation runs. The session is the SPT profile ID, or empty when the client sent none.");
+        output.AppendLine("    protected abstract ResolvedProfile ResolveRequestProfile(MongoId sessionId, HttpContext context);").AppendLine();
 
         EmitDoc(output, 1, "Called when an operation throws, before the 500 is written.");
         output.AppendLine("    protected abstract void OnUnhandledException(HttpContext context, Exception exception);");
@@ -257,7 +257,7 @@ internal static class CSharpEmitter
         output.AppendLine();
         output.AppendLine("        try");
         output.AppendLine("        {");
-        output.AppendLine("            ResolvedProfile profile = ResolveRequestProfile(context);");
+        output.AppendLine("            ResolvedProfile profile = ResolveRequestProfile(sessionId, context);");
 
         if (spec.AppliedProfileHeaderConstant != null)
         {
