@@ -54,7 +54,7 @@ public static class ProfileResolver
         if (name.Length == 0)
         {
             return new ResolvedProfile(string.Empty, ProfileOutcome.Base,
-                [.. baseSyncPaths], [.. baseExclusions], [])
+                [.. baseSyncPaths], KeepOwnFoldersTogether(baseExclusions), [])
             { ToDiskPath = toDiskPath };
         }
 
@@ -63,7 +63,7 @@ public static class ProfileResolver
             // Serve the base configuration rather than failing: an unattended container must keep
             // running. The caller warns, naming the value and the profiles that do exist.
             return new ResolvedProfile(name, ProfileOutcome.UnknownFallback,
-                [.. baseSyncPaths], [.. baseExclusions], [])
+                [.. baseSyncPaths], KeepOwnFoldersTogether(baseExclusions), [])
             { ToDiskPath = toDiskPath };
         }
 
@@ -72,7 +72,7 @@ public static class ProfileResolver
         List<SyncPath> syncPaths = ApplySyncPathOverrides(baseSyncPaths, profile, unmatched);
         List<string> exclusions = ApplyExclusionOverrides(baseExclusions, profile, unmatched);
 
-        return new ResolvedProfile(name, ProfileOutcome.Applied, syncPaths, exclusions, unmatched)
+        return new ResolvedProfile(name, ProfileOutcome.Applied, syncPaths, KeepOwnFoldersTogether(exclusions), unmatched)
         {
             ToDiskPath = toDiskPath,
         };
@@ -171,6 +171,22 @@ public static class ProfileResolver
         {
             result.RemoveAll(rule => SameExclusion(rule.Path, addition.Path));
             result.Add(addition);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     The plugin and its patcher belong together, and the plugin's folder decides for both. A
+    ///     config from before the patcher only names that one.
+    /// </summary>
+    private static List<string> KeepOwnFoldersTogether(IReadOnlyList<string> exclusions)
+    {
+        List<string> result = [.. exclusions];
+        if (ResolvedProfile.MatchesAny(result, NarcoNetConstants.PluginFile)
+            && !ResolvedProfile.MatchesAny(result, NarcoNetConstants.PatcherFile))
+        {
+            result.Add(NarcoNetConstants.PatcherPath);
         }
 
         return result;

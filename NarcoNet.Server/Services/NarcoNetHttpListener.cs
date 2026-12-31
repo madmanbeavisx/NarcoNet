@@ -72,7 +72,7 @@ public class NarcoNetHttpListener(
     ///     A client below <see cref="NarcoNetConstants.MinimumCompatibleClient"/> reads the response
     ///     differently than the server means it — one from before profiles cannot say it is a Fika
     ///     headless, so it takes the player mod set and stops being able to host raids. It is served
-    ///     NarcoNet's own plugin folder and nothing else, so the only move available to it is to
+    ///     NarcoNet's own folders and nothing else, so the only move available to it is to
     ///     update itself and restart, after which it comes back speaking the current rules.
     ///
     ///     Applied to sync paths, hashes and fetch alike. Narrowing only what is advertised would
@@ -89,7 +89,7 @@ public class NarcoNetHttpListener(
             return profile;
         }
 
-        if (_config!.SelfUpdatePath is not { } selfUpdate)
+        if (_config!.SelfUpdatePaths.Count == 0)
         {
             // Nothing to update the client with, so gating would only strand it. ConfigService has
             // already said why at startup.
@@ -99,11 +99,11 @@ public class NarcoNetHttpListener(
         AnnounceOldClient(reported);
 
         // Exclusions are carried over untouched: they still have to keep the walk out of whatever
-        // the admin excluded inside the plugin folder. The cache key is the profile's, unchanged —
+        // the admin excluded inside those folders. The cache key is the profile's, unchanged —
         // entries are per sync path and filtered to what was asked for, so a gated client and a
         // current one on the same profile share safely. Unknown, because a listing this short would
         // otherwise read as "you are no longer in the group".
-        return profile with { SyncPaths = [selfUpdate], PlayerKnown = false };
+        return profile with { SyncPaths = [.. _config.SelfUpdatePaths], PlayerKnown = false };
     }
 
     private void AnnounceOldClient(string reported)

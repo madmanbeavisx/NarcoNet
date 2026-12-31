@@ -25,11 +25,12 @@ exclusions:
   # SPT Core (never sync)
   - BepInEx/plugins/sptushonka
   - BepInEx/patchers/sptushonka-prepatch.dll
-  # NarcoNet's own plugin. Excluded, so clients update it
-  # themselves. Comment out to push updates from the server —
-  # that needs a copy here, and without one NarcoNet puts the
+  # NarcoNet's own plugin and patcher. Excluded, so clients update
+  # them themselves. Comment out both lines to push updates from the server —
+  # that needs copies here, and without one NarcoNet puts the
   # exclusion back so clients never lose what they sync with.
   - BepInEx/plugins/MadManBeavis-NarcoNet
+  - BepInEx/patchers/MadManBeavis-NarcoNet
 
   # sain auto generates those files and modifies them
   - BepInEx/plugins/SAIN/BotTypes.json

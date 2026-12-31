@@ -64,11 +64,20 @@ public static class NarcoNetConstants
     /// </summary>
     public const string PartExtension = ".narconet_part";
 
+    /// <summary>Gameroot-relative folder the client plugin installs into.</summary>
+    public const string PluginPath = "BepInEx/plugins/" + PluginDirectoryName;
+
     /// <summary>
-    ///     What writes the server's settings before the mods load, as the server offers it. In a folder
-    ///     of its own, since BepInEx only looks for patchers there.
+    ///     Gameroot-relative folder of the patcher, which writes the server's settings before the mods
+    ///     load. Apart from the plugin, since BepInEx only looks for patchers there.
     /// </summary>
-    public const string PatcherPath = "BepInEx/patchers/" + PluginDirectoryName + "/NarcoNet.Patcher.dll";
+    public const string PatcherPath = "BepInEx/patchers/" + PluginDirectoryName;
+
+    public const string PluginFile = PluginPath + "/NarcoNet.dll";
+    public const string PatcherFile = PatcherPath + "/NarcoNet.Patcher.dll";
+
+    /// <summary>Everything NarcoNet installs on a client. The two belong together and update together.</summary>
+    public static readonly string[] OwnClientFolders = [PluginPath, PatcherPath];
 
     /// <summary>Gameroot-relative folder BepInEx keeps plugin settings in.</summary>
     public const string ClientConfigDirectory = "BepInEx/config";

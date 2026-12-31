@@ -168,7 +168,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             StrictPaths = parsed.StrictPaths,
             Upload = parsed.Upload,
             ToDiskPath = paths.ToDisk,
-            SelfUpdatePath = ResolveSelfUpdatePath(exclusions),
+            SelfUpdatePaths = ResolveSelfUpdatePaths(exclusions),
         };
     }
 
@@ -306,7 +306,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     }
 
     /// <summary>
-    ///     The sync path an out-of-date client is served so it can replace itself, or null when this
+    ///     The sync paths an out-of-date client is served so it can replace itself, or none when this
     ///     server is in no position to offer one.
     ///
     ///     Both refusals matter. Without a copy of the plugin there is nothing to send; with an
@@ -317,35 +317,47 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     ///     Enforced and silent: the client must not be able to opt out of the one thing that gets it
     ///     current again, and there is nothing to prompt about when it is the only path on offer.
     /// </summary>
-    private SyncPath? ResolveSelfUpdatePath(List<string> exclusions)
+    private List<SyncPath> ResolveSelfUpdatePaths(List<string> exclusions)
     {
-        if (!ServerHoldsThePlugin())
+        if (!ServerHolds(NarcoNetConstants.PluginPath))
         {
             logger.LogWarning(
                 "NarcoNet: this server holds no copy of the client plugin at '{PluginDir}', so a client too old "
                 + "for this configuration cannot be updated from here and is served the full configuration "
                 + "instead. Host a copy there to have out-of-date clients update themselves.",
-                PluginDirPath);
-            return null;
+                NarcoNetConstants.PluginPath);
+            return [];
         }
 
-        if (ExcludesThePlugin(exclusions))
+        if (Excludes(exclusions, NarcoNetConstants.PluginFile))
         {
             logger.LogWarning(
                 "NarcoNet: '{PluginDir}' is excluded, so a client too old for this configuration cannot be "
                 + "updated from here and is served the full configuration instead. Drop the exclusion to have "
                 + "out-of-date clients update themselves.",
-                PluginDirPath);
-            return null;
+                NarcoNetConstants.PluginPath);
+            return [];
         }
 
-        return new SyncPath(
-            Path: PluginDirPath,
-            Name: "NarcoNet client plugin",
-            Enabled: true,
-            Enforced: true,
-            Silent: true,
-            RestartRequired: true);
+        List<SyncPath> offer = [Offer(NarcoNetConstants.PluginPath, "NarcoNet client plugin")];
+
+        if (!ServerHolds(NarcoNetConstants.PatcherPath))
+        {
+            logger.LogWarning(
+                "NarcoNet: this server shares the client plugin but holds no copy of its patcher at '{PatcherDir}'. "
+                + "Without it, players' mods start with their old settings and get yours a moment later. Copy that "
+                + "folder from the NarcoNet download to this server.",
+                NarcoNetConstants.PatcherPath);
+        }
+        else if (!Excludes(exclusions, NarcoNetConstants.PatcherFile))
+        {
+            offer.Add(Offer(NarcoNetConstants.PatcherPath, "NarcoNet patcher"));
+        }
+
+        return offer;
+
+        static SyncPath Offer(string path, string name) =>
+            new(path, name, Enabled: true, Enforced: true, Silent: true, RestartRequired: true);
     }
 
     /// <summary>
@@ -983,7 +995,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                 WarnMissingPath("syncPaths", path, gameRoot);
         }
 
-        ProtectClientPluginFolder(syncPaths, exclusions, profiles);
+        ProtectOwnClientFolders(syncPaths, exclusions, profiles);
 
         WarnAboutUnmappableExclusions(exclusions);
 
@@ -1022,7 +1034,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     }
 
     /// <summary>
-    /// Keep clients from deleting their own NarcoNet plugin.
+    /// Keep clients from deleting their own NarcoNet plugin and its patcher.
     ///
     /// The plugin folder sits inside BepInEx/plugins, so it is a sync candidate like any other mod.
     /// Removals are "local files the server does not have", and the full-wipe guard only fires when a
@@ -1036,45 +1048,47 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// instruction it meant to send. Drop it rather than obey it — the same choice the full-wipe guard
     /// makes — and say so once.
     /// </summary>
-    private void ProtectClientPluginFolder(
+    private void ProtectOwnClientFolders(
         List<SyncPath> syncPaths,
         List<string> exclusions,
         Dictionary<string, ProfileOverride> profiles)
     {
-        // Nothing to protect against unless a sync path actually covers the folder.
-        if (!syncPaths.Any(sp => Covers(sp.Path, PluginDirPath)))
+        if (ProtectFolder(NarcoNetConstants.PluginPath, NarcoNetConstants.PluginFile))
         {
-            return;
+            logger.LogWarning(
+                "NarcoNet: '{PluginDir}' is inside a sync path but this server has no copy of it. Excluding it, so "
+                + "clients keep the NarcoNet they have — without this they would delete it and could not sync again. "
+                + "Host a copy at that path if you mean to distribute plugin updates.",
+                NarcoNetConstants.PluginPath);
         }
 
-        // A server that holds the plugin is distributing it on purpose, which is supported.
-        if (ServerHoldsThePlugin())
+        // The patcher in the same way. Without a word: a server that keeps the plugin out needs none,
+        // and one that shares the plugin is told when the offer for old clients is worked out.
+        ProtectFolder(NarcoNetConstants.PatcherPath, NarcoNetConstants.PatcherFile);
+
+        bool ProtectFolder(string folder, string file)
         {
-            return;
+            // Nothing to protect against unless a sync path actually covers the folder, and a server
+            // that holds it is distributing it on purpose, which is supported.
+            if (!syncPaths.Any(sp => Covers(sp.Path, folder)) || ServerHolds(folder))
+            {
+                return false;
+            }
+
+            bool added = false;
+            if (!Excludes(exclusions, file))
+            {
+                exclusions.Add(folder);
+                added = true;
+            }
+
+            // A profile can drop the exclusion again, which would re-open the hole for its clients. Any
+            // removal that would stop protecting the folder goes, whichever pattern it names.
+            int stripped = profiles.Values.Sum(profile =>
+                profile.ExclusionsToRemove.RemoveAll(removal => Glob.CreateNoEnd(removal).IsMatch(file)));
+
+            return added || stripped > 0;
         }
-
-        bool added = false;
-        if (!ExcludesThePlugin(exclusions))
-        {
-            exclusions.Add(PluginDirPath);
-            added = true;
-        }
-
-        // A profile can drop the exclusion again, which would re-open the hole for its clients. Any
-        // removal that would stop protecting the plugin goes, whichever pattern it names.
-        int stripped = profiles.Values.Sum(profile =>
-            profile.ExclusionsToRemove.RemoveAll(removal => Glob.CreateNoEnd(removal).IsMatch(PluginProbeFile)));
-
-        if (!added && stripped == 0)
-        {
-            return;
-        }
-
-        logger.LogWarning(
-            "NarcoNet: '{PluginDir}' is inside a sync path but this server has no copy of it. Excluding it, so "
-            + "clients keep the NarcoNet they have — without this they would delete it and could not sync again. "
-            + "Host a copy at that path if you mean to distribute plugin updates.",
-            PluginDirPath);
     }
 
     /// <summary>
@@ -1371,16 +1385,6 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             NarcoNetConstants.ClientConfigDirectory, string.Join(", ", added));
     }
 
-    /// <summary>Gameroot-relative folder the client plugin installs into.</summary>
-    private const string PluginDirPath = "BepInEx/plugins/" + NarcoNetConstants.PluginDirectoryName;
-
-    /// <summary>
-    /// A file inside the plugin folder, used to test exclusion patterns. Testing the folder itself
-    /// would miss the trailing-slash spelling ('.../MadManBeavis-NarcoNet/'), which matches the files
-    /// inside but not the bare directory.
-    /// </summary>
-    private const string PluginProbeFile = PluginDirPath + "/NarcoNet.dll";
-
     /// <summary>True when <paramref name="ancestor"/> is the path itself or a directory above it.</summary>
     private static bool Covers(string ancestor, string path)
     {
@@ -1390,16 +1394,20 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                path.StartsWith(normalized + "/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool ExcludesThePlugin(List<string> exclusions) =>
-        exclusions.Any(pattern => Glob.CreateNoEnd(pattern).IsMatch(PluginProbeFile));
+    /// <summary>
+    /// Asked about a file inside a folder: testing the folder itself would miss the trailing-slash
+    /// spelling ('.../MadManBeavis-NarcoNet/'), which matches the files inside but not the directory.
+    /// </summary>
+    private static bool Excludes(List<string> exclusions, string file) =>
+        exclusions.Any(pattern => Glob.CreateNoEnd(pattern).IsMatch(file));
 
     /// <summary>
     /// The folder must exist and hold at least one file. An empty folder advertises nothing, so
     /// clients delete their copy exactly as they would if it were missing.
     /// </summary>
-    private bool ServerHoldsThePlugin()
+    private bool ServerHolds(string folder)
     {
-        string full = paths.ResolveFullPath(PluginDirPath);
+        string full = paths.ResolveFullPath(folder);
 
         try
         {

@@ -41,15 +41,15 @@ public record NarcoNetConfig
     public Func<string, string>? ToDiskPath { get; init; }
 
     /// <summary>
-    ///     The one sync path served to a client too old for the rest of the configuration: NarcoNet's
-    ///     own plugin folder, so the client can replace itself and come back current.
+    ///     The sync paths served to a client too old for the rest of the configuration: NarcoNet's own
+    ///     folders, so the client can replace itself and come back current.
     ///
-    ///     Null when this server cannot actually hand the plugin over — it holds no copy, or an
+    ///     Empty when this server cannot actually hand the plugin over — it holds no copy, or an
     ///     exclusion covers it. Serving an out-of-date client an empty list would leave it unable to
     ///     sync and unable to fix that, forever, so where self-update is impossible the client is
     ///     served the full configuration instead and the server says so loudly.
     /// </summary>
-    public SyncPath? SelfUpdatePath { get; init; }
+    public IReadOnlyList<SyncPath> SelfUpdatePaths { get; init; } = [];
 
     private List<Regex>? _compiledExclusions;
 

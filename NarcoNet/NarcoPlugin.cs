@@ -198,10 +198,10 @@ public class NarcoPlugin : BasePlugin
             }
 
             if (rules.Settings.Any(rule => rule.Value is not null)
-                && !File.Exists(Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.PatcherPath)))
+                && !File.Exists(Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.PatcherFile)))
             {
                 Logger.LogWarning(
-                    $"'{NarcoNetConstants.PatcherPath}' is missing. Mods that read their settings only at their start "
+                    $"'{NarcoNetConstants.PatcherFile}' is missing. Mods that read their settings only at their start "
                     + "may miss a change the server makes. Install NarcoNet's client files again to get it.");
             }
         }

@@ -123,9 +123,13 @@ description = "Build NarcoNet.Server (SPT server mod, net10.0)"
 depends = ["build:utilities"]
 run = "dotnet build NarcoNet.Server/NarcoNet.Server.csproj $DOTNET_NODEPS"
 
+[tasks."build:patcher"]
+description = "Build NarcoNet.Patcher (BepInEx patcher, net10.0)"
+run = "dotnet build NarcoNet.Patcher/NarcoNet.Patcher.csproj $DOTNET_COMMON"
+
 [tasks."build:client"]
-description = "Build NarcoNet client (BepInEx plugin, net10.0)"
-depends = ["build:utilities", "build:ui"]
+description = "Build NarcoNet client (BepInEx plugin, net10.0) and its patcher"
+depends = ["build:utilities", "build:ui", "build:patcher"]
 run = "dotnet build NarcoNet/NarcoNet.csproj $DOTNET_NODEPS"
 
 # ── Tests ──────────────────────────────────────────────────────────────────────
@@ -264,6 +268,7 @@ run = [
     "dotnet format NarcoNet.Utilities/NarcoNet.Utilities.csproj --verify-no-changes",
     "dotnet format NarcoNet.UI/NarcoNet.UI.csproj --verify-no-changes",
     "dotnet format NarcoNet/NarcoNet.csproj --verify-no-changes",
+    "dotnet format NarcoNet.Patcher/NarcoNet.Patcher.csproj --verify-no-changes",
     "dotnet format NarcoNet.Server/NarcoNet.Server.csproj --verify-no-changes",
 ]
 
@@ -278,6 +283,7 @@ run = [
     "dotnet clean NarcoNet.Utilities/NarcoNet.Utilities.csproj -c $CONFIGURATION -v q",
     "dotnet clean NarcoNet.UI/NarcoNet.UI.csproj -c $CONFIGURATION -v q",
     "dotnet clean NarcoNet/NarcoNet.csproj -c $CONFIGURATION -v q",
+    "dotnet clean NarcoNet.Patcher/NarcoNet.Patcher.csproj -c $CONFIGURATION -v q",
     "dotnet clean NarcoNet.Server/NarcoNet.Server.csproj -c $CONFIGURATION -v q",
     "dotnet clean NarcoNet.Tests/NarcoNet.Tests.csproj -c $CONFIGURATION -v q",
 ]
@@ -304,6 +310,7 @@ STAGING="$OUT/staging"
 
 rm -rf "$OUT"
 mkdir -p "$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
+mkdir -p "$STAGING/BepInEx/patchers/MadManBeavis-NarcoNet"
 mkdir -p "$STAGING/SPT_Runtime/user/mods/NarcoNet-Server"
 
 PLUGIN="$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
@@ -312,6 +319,9 @@ PLUGIN="$STAGING/BepInEx/plugins/MadManBeavis-NarcoNet"
 cp NarcoNet/bin/Release/NarcoNet.dll                            "$PLUGIN/"
 cp NarcoNet.UI/bin/Release/NarcoNet.UI.dll                      "$PLUGIN/"
 cp NarcoNet.Utilities/bin/Release/NarcoNet.Utilities.dll "$PLUGIN/"
+
+# The patcher works before any plugin loads, and BepInEx only looks for patchers in their own folder
+cp NarcoNet.Patcher/bin/Release/NarcoNet.Patcher.dll "$STAGING/BepInEx/patchers/MadManBeavis-NarcoNet/"
 
 # Server mod — OutputPath lands under the solution dir when building the .slnx and under the project
 # dir when building the .csproj directly (as the build:server task does)
@@ -381,6 +391,7 @@ run = [
     "dotnet restore NarcoNet.Utilities/NarcoNet.Utilities.csproj",
     "dotnet restore NarcoNet.UI/NarcoNet.UI.csproj",
     "dotnet restore NarcoNet/NarcoNet.csproj",
+    "dotnet restore NarcoNet.Patcher/NarcoNet.Patcher.csproj",
     "dotnet restore NarcoNet.Server/NarcoNet.Server.csproj",
     "dotnet restore NarcoNet.Tests/NarcoNet.Tests.csproj",
 ]

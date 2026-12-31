@@ -13,6 +13,7 @@ public class GroupContractTests : IDisposable
     private const string Admin = "aaaaaaaaaaaaaaaaaaaaaaaa";
     private const string Player = "bbbbbbbbbbbbbbbbbbbbbbbb";
     private const string Plugins = "BepInEx/plugins";
+    private const string Patchers = "BepInEx/patchers";
     private const string Common = Plugins + "/Common.dll";
     private const string Tool = Plugins + "/AdminTool/Tool.dll";
     private const string Preset = Plugins + "/SAIN/Presets/hard.json";
@@ -22,7 +23,7 @@ public class GroupContractTests : IDisposable
 
     public GroupContractTests()
     {
-        foreach (string file in new[] { Common, Tool, Preset, OwnPlugin })
+        foreach (string file in new[] { Common, Tool, Preset, OwnPlugin, NarcoNetConstants.PatcherFile })
         {
             string full = Path.Combine(_root, file);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
@@ -42,7 +43,7 @@ public class GroupContractTests : IDisposable
     {
         TestListener built = TestListener.Build(
             paths: TestPaths.Stock(_root),
-            syncPaths: [new SyncPath(Plugins)],
+            syncPaths: [new SyncPath(Plugins), new SyncPath(Patchers)],
             firstTime: firstTime,
             profiles: new Dictionary<string, ProfileOverride>(StringComparer.OrdinalIgnoreCase)
             {
@@ -53,11 +54,11 @@ public class GroupContractTests : IDisposable
         return built;
     }
 
-    private static async Task<JsonElement> FileAsync(TestListener built, string player, string file)
+    private static async Task<JsonElement> FileAsync(TestListener built, string player, string file, string path = Plugins)
     {
         TestResponse response = await built.GetAsync(NarcoNetRoutes.GetHashes, player);
 
-        return JsonDocument.Parse(response.Body).RootElement.GetProperty(Plugins).GetProperty(file).Clone();
+        return JsonDocument.Parse(response.Body).RootElement.GetProperty(path).GetProperty(file).Clone();
     }
 
     private static int? Once(JsonElement file) => file.TryGetProperty("Once", out JsonElement once) ? once.GetInt32() : null;
@@ -97,9 +98,14 @@ public class GroupContractTests : IDisposable
     }
 
     [Fact]
-    public async Task NarcoNet_Itself_Is_Never_A_First_Time_File() =>
-        // It would stop updating itself, and an outdated client can no longer sync at all.
-        Assert.Null(Once(await FileAsync(Build([new($"{Plugins}/**")]), Player, OwnPlugin)));
+    public async Task Own_Files_Are_Never_First_Time_Files()
+    {
+        // They would stop updating, and an outdated client can no longer sync at all.
+        TestListener built = Build([new("BepInEx/**")]);
+
+        Assert.Null(Once(await FileAsync(built, Player, OwnPlugin)));
+        Assert.Null(Once(await FileAsync(built, Player, NarcoNetConstants.PatcherFile, Patchers)));
+    }
 
     [Fact]
     public async Task A_Profile_Changes_First_Time_Rules()
@@ -146,7 +152,7 @@ public class GroupContractTests : IDisposable
     }
 
     [Fact]
-    public async Task A_Client_That_Is_Too_Old_Is_Unknown()
+    public async Task Offers_Both_Folders_To_An_Old_Client_And_Calls_It_Unknown()
     {
         TestListener built = Build([]);
         built.Listener.Initialize(
@@ -154,11 +160,14 @@ public class GroupContractTests : IDisposable
             {
                 SyncPaths = [new SyncPath(Plugins)],
                 Exclusions = [],
-                SelfUpdatePath = new SyncPath(Plugins + "/MadManBeavis-NarcoNet"),
+                SelfUpdatePaths = [.. NarcoNetConstants.OwnClientFolders.Select(folder => new SyncPath(folder))],
             }, "9.8.7");
 
         TestResponse response = await built.GetAsync(NarcoNetRoutes.GetHashes, Player, clientVersion: "0.0.1");
+        TestResponse paths = await built.GetAsync(NarcoNetRoutes.GetSyncPaths, Player, clientVersion: "0.0.1");
 
+        Assert.Equal(NarcoNetConstants.OwnClientFolders,
+            JsonDocument.Parse(paths.Body).RootElement.EnumerateArray().Select(path => path.GetProperty("Path").GetString()));
         Assert.Equal("unknown", response.Headers[NarcoNetHeaders.PlayerIdentity]);
     }
 

@@ -103,6 +103,8 @@ public class GroupConfigTests : IDisposable
     [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/plugins/Fika] }", "BepInEx/plugins/Fika")]
     [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/plugins/sptushonka] }", "BepInEx/plugins/sptushonka")]
     [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/plugins/MadManBeavis-NarcoNet] }", "BepInEx/plugins/MadManBeavis-NarcoNet")]
+    [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/patchers/MadManBeavis-NarcoNet] }", "BepInEx/patchers/MadManBeavis-NarcoNet")]
+    [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/patchers/MadManBeavis-NarcoNet/NarcoNet.Patcher.dll] }", "NarcoNet.Patcher.dll")]
     [InlineData("headless", "fikaAdmins: true", "headless")]
     [InlineData("admin", "{ fikaAdmins: true, Only: [BepInEx/plugins/AdminTool] }", "Only")]
     [InlineData("admin", "{ fikaAdmins: true, onyl: [BepInEx/plugins/AdminTool] }", "onyl")]

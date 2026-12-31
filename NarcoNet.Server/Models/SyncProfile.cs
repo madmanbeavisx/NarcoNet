@@ -142,13 +142,11 @@ public sealed record ResolvedProfile(
     ///     updating, and a client that is too old is not served anything else.
     /// </summary>
     private int RoundOf(string path) =>
-        path.StartsWith(OwnPluginFolder, StringComparison.OrdinalIgnoreCase)
+        NarcoNetConstants.OwnClientFolders.Any(own => path.StartsWith(own + "/", StringComparison.OrdinalIgnoreCase))
             ? 0
             : FirstTime.Where(rule => MatchesAny([rule.Path], path)).Select(rule => rule.Round).DefaultIfEmpty().Max();
 
-    private const string OwnPluginFolder = "BepInEx/plugins/" + NarcoNetConstants.PluginDirectoryName + "/";
-
-    private static bool MatchesAny(List<string> patterns, string path) =>
+    internal static bool MatchesAny(List<string> patterns, string path) =>
         patterns.Exists(pattern => Patterns.GetOrAdd(pattern, Glob.CreateNoEnd).IsMatch(path));
 
     /// <summary>

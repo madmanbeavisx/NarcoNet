@@ -115,6 +115,101 @@ public class ConfigServiceSelfDeleteGuardTests : IDisposable
         Assert.False(Announced);
     }
 
+    private void ServerHoldsThePatcher()
+    {
+        string file = Path.Combine(_root, NarcoNetConstants.PatcherFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "the patcher the server distributes");
+    }
+
+    private static bool Protects(NarcoNetConfig config, string file, string? profile = null) =>
+        ProfileResolver.Resolve(profile, new PlayerIdentity(null, false), config).Exclusions
+            .Any(pattern => Glob.CreateNoEnd(pattern).IsMatch(file));
+
+    private const string BothSynced = "  - BepInEx/plugins\n  - BepInEx/patchers";
+
+    [Fact]
+    public async Task Excluding_The_Plugin_Excludes_The_Patcher()
+    {
+        ServerHoldsThePlugin();
+        ServerHoldsThePatcher();
+
+        NarcoNetConfig config = await LoadAsync(Config($"  - {PluginDir}", BothSynced));
+
+        Assert.True(Protects(config, NarcoNetConstants.PatcherFile), "a new patcher does not fit an old plugin");
+    }
+
+    [Fact]
+    public async Task A_Profile_That_Excludes_The_Plugin_Excludes_The_Patcher()
+    {
+        ServerHoldsThePlugin();
+        ServerHoldsThePatcher();
+        string profiles = $"""
+                           profiles:
+                             other:
+                               exclusions:
+                                 add:
+                                   - {PluginDir}
+                           """;
+
+        NarcoNetConfig config = await LoadAsync(Config("  - '**/*.log'", BothSynced, profiles));
+
+        Assert.True(Protects(config, NarcoNetConstants.PatcherFile, "other"));
+        Assert.False(Protects(config, NarcoNetConstants.PatcherFile));
+    }
+
+    [Fact]
+    public async Task A_Profile_That_Is_Given_The_Plugin_Is_Given_The_Patcher()
+    {
+        ServerHoldsThePlugin();
+        ServerHoldsThePatcher();
+        string profiles = $"""
+                           profiles:
+                             other:
+                               exclusions:
+                                 remove:
+                                   - {PluginDir}
+                           """;
+
+        NarcoNetConfig config = await LoadAsync(Config($"  - {PluginDir}", BothSynced, profiles));
+
+        Assert.False(Protects(config, NarcoNetConstants.PatcherFile, "other"));
+    }
+
+    [Fact]
+    public async Task A_Config_From_Before_The_Patcher_Never_Deletes_It()
+    {
+        NarcoNetConfig config = await LoadAsync(Config($"  - {PluginDir}", BothSynced));
+
+        Assert.True(Protects(config, NarcoNetConstants.PatcherFile));
+        Assert.False(Announced, "nothing is wrong with that config");
+    }
+
+    [Fact]
+    public async Task A_Server_With_The_Plugin_But_No_Patcher_Leaves_The_Players_Patcher()
+    {
+        ServerHoldsThePlugin();
+
+        NarcoNetConfig config = await LoadAsync(Config("  - '**/*.log'", BothSynced));
+
+        Assert.True(Protects(config, NarcoNetConstants.PatcherFile));
+        Assert.False(Protects(config, ProbeFile));
+        Assert.Single(_log.Warnings, warning => warning.Contains(NarcoNetConstants.PatcherPath));
+    }
+
+    [Fact]
+    public async Task A_Server_With_Both_May_Distribute_Both()
+    {
+        ServerHoldsThePlugin();
+        ServerHoldsThePatcher();
+
+        NarcoNetConfig config = await LoadAsync(Config("  - '**/*.log'", BothSynced));
+
+        Assert.False(Protects(config, NarcoNetConstants.PatcherFile));
+        Assert.False(Protects(config, ProbeFile));
+        Assert.DoesNotContain(_log.Warnings, warning => warning.Contains(NarcoNetConstants.PatcherPath));
+    }
+
     [Fact]
     public async Task An_Empty_Plugin_Folder_On_The_Server_Is_Not_A_Copy()
     {

@@ -34,6 +34,13 @@ public class SelfUpdatePathTests : IDisposable
         File.WriteAllText(Path.Combine(dir, "NarcoNet.dll"), "plugin");
     }
 
+    private void HostThePatcher()
+    {
+        string file = Path.Combine(_root, NarcoNetConstants.PatcherFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "patcher");
+    }
+
     private async Task<NarcoNetConfig> LoadAsync(string yaml)
     {
         string modDir = Path.Combine(_root, "SPT_Runtime", "user", "mods", "NarcoNet-Server");
@@ -57,8 +64,26 @@ public class SelfUpdatePathTests : IDisposable
 
         NarcoNetConfig config = await LoadAsync(PluginsSynced);
 
-        Assert.NotNull(config.SelfUpdatePath);
-        Assert.Equal(PluginDir, config.SelfUpdatePath!.Path);
+        Assert.Equal(PluginDir, Assert.Single(config.SelfUpdatePaths).Path);
+    }
+
+    [Fact]
+    public async Task A_Server_With_Both_Offers_Both()
+    {
+        HostThePlugin();
+        HostThePatcher();
+
+        NarcoNetConfig config = await LoadAsync(PluginsSynced);
+
+        Assert.Equal(NarcoNetConstants.OwnClientFolders, config.SelfUpdatePaths.Select(path => path.Path));
+    }
+
+    [Fact]
+    public async Task A_Patcher_Alone_Is_Never_Offered()
+    {
+        HostThePatcher();
+
+        Assert.Empty((await LoadAsync(PluginsSynced)).SelfUpdatePaths);
     }
 
     /// <summary>
@@ -70,11 +95,10 @@ public class SelfUpdatePathTests : IDisposable
     {
         HostThePlugin();
 
-        SyncPath offer = (await LoadAsync(PluginsSynced)).SelfUpdatePath!;
+        HostThePatcher();
 
-        Assert.True(offer.Enforced);
-        Assert.True(offer.RestartRequired);
-        Assert.True(offer.Silent);
+        Assert.All((await LoadAsync(PluginsSynced)).SelfUpdatePaths,
+            offer => Assert.True(offer is { Enforced: true, RestartRequired: true, Silent: true }));
     }
 
     [Fact]
@@ -83,7 +107,7 @@ public class SelfUpdatePathTests : IDisposable
         // Nothing hosted: gating here would tell the client to sync a folder that does not exist.
         NarcoNetConfig config = await LoadAsync(PluginsSynced);
 
-        Assert.Null(config.SelfUpdatePath);
+        Assert.Empty(config.SelfUpdatePaths);
     }
 
     [Fact]
@@ -99,7 +123,7 @@ public class SelfUpdatePathTests : IDisposable
                                                    - {PluginDir}
                                                  """);
 
-        Assert.Null(config.SelfUpdatePath);
+        Assert.Empty(config.SelfUpdatePaths);
     }
 
     [Fact]
@@ -115,6 +139,6 @@ public class SelfUpdatePathTests : IDisposable
                                                 exclusions: []
                                                 """);
 
-        Assert.NotNull(config.SelfUpdatePath);
+        Assert.NotEmpty(config.SelfUpdatePaths);
     }
 }

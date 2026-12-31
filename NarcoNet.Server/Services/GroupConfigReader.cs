@@ -28,8 +28,9 @@ internal static class GroupConfigReader
         "BepInEx/patchers",
         FikaPluginDirectory,
         $"{FikaPluginDirectory}/Fika.Core.dll",
-        $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName}",
-        $"BepInEx/plugins/{NarcoNetConstants.PluginDirectoryName}/NarcoNet.dll",
+        .. NarcoNetConstants.OwnClientFolders,
+        NarcoNetConstants.PluginFile,
+        NarcoNetConstants.PatcherFile,
         .. NarcoNetConstants.SptClientFiles,
     ];
 
