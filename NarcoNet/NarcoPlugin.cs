@@ -1061,7 +1061,7 @@ public class NarcoPlugin : BasePlugin
         // Stated up front and unconditionally: when a container syncs the wrong file set, the first
         // question is always which profile it actually claimed to be.
         Logger.LogInfo(_profile.Name.Length == 0
-            ? "NarcoNet: syncing as a standard client (no profile)."
+            ? "NarcoNet: asking for no profile; the server decides whether this player is in a group."
             : $"NarcoNet: syncing as profile '{_profile.Name}'.");
 
         Logger.LogDebug("Requesting server version...");
