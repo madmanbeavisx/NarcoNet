@@ -50,3 +50,22 @@ func TestSweepTransientRefusesASyncPathOutsideTheInstall(t *testing.T) {
 		t.Error("expected a refusal for a sync path that leaves the install")
 	}
 }
+
+// The in-game client renames a DLL the game has open. Once that is swept, its folder is empty, and the
+// walk would list it as something the server does not have.
+func TestSweepTransientTakesTheEmptiedFolderAlong(t *testing.T) {
+	applier, root := newInstall(t)
+	write(t, root, "BepInEx/plugins/Gone/Gone.dll.narconet_old", "renamed aside")
+
+	if _, err := applier.SweepTransient([]string{"BepInEx/plugins"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if exists(root, "BepInEx/plugins/Gone") {
+		t.Error("the folder the sweep emptied should be gone")
+	}
+
+	if !exists(root, "BepInEx/plugins") {
+		t.Error("the folder that mods go in must stay")
+	}
+}

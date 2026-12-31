@@ -1,1 +1,0 @@
-New configs no longer offer server mods (`SPT_Runtime/user/mods`) to players. Players joining a server do not run them, and their settings files can hold passwords. The entry is still in the config, commented out, for anyone who wants it. Existing configs are not changed: remove or comment out the entry yourself if you do not need it.

@@ -1,1 +1,0 @@
-Fika's server settings (`fika-server/assets/configs`), which hold its API key, are never shared, whatever `config.yaml` says. If your config lists `SPT_Runtime/user/mods`, even with `enabled: false`, anyone who could reach the server could download them, so change Fika's API key after updating.

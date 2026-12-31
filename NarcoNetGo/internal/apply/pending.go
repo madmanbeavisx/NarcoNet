@@ -239,6 +239,7 @@ func (a *Applier) SweepTransient(syncPaths []string) (int, error) {
 			}
 
 			removed++
+			a.removeEmptiedAbove(path)
 
 			return nil
 		})

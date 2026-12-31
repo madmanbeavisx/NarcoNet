@@ -251,3 +251,52 @@ func TestALinkToAnEmptyDirectoryIsNotRemoved(t *testing.T) {
 		t.Errorf("Deleted = %d, want 0", result.Deleted)
 	}
 }
+
+func TestARemovalKeepsALinkToTheFolderItEmptied(t *testing.T) {
+	applier, root := newInstall(t)
+	elsewhere := t.TempDir()
+	write(t, elsewhere, "a.bundle", "a")
+	write(t, root, "BepInEx/plugins/Mod.dll", "a")
+
+	if err := os.Symlink(elsewhere, filepath.Join(root, "BepInEx", "plugins", "Linked")); err != nil {
+		t.Skipf("cannot create symbolic links here: %v", err)
+	}
+
+	if _, err := applier.Apply(context.Background(), removalPlan("BepInEx/plugins/Linked/a.bundle"), true); err != nil {
+		t.Fatal(err)
+	}
+
+	if exists(elsewhere, "a.bundle") {
+		t.Error("the file itself should be gone")
+	}
+
+	if !exists(root, "BepInEx/plugins/Linked") {
+		t.Error("a link to a directory must not be removed")
+	}
+}
+
+func TestARemovalTakesTheFoldersItEmptiedAlong(t *testing.T) {
+	applier, root := newInstall(t)
+	write(t, root, "BepInEx/plugins/Gone/assets/a.bundle", "a")
+	write(t, root, "BepInEx/plugins/Mod/old.dll", "old")
+	write(t, root, "BepInEx/plugins/Mod/new.dll", "new")
+	write(t, root, "SPT_Runtime/user/mods/Gone/Gone.dll", "a")
+
+	_, err := applier.Apply(context.Background(), removalPlan(
+		"BepInEx/plugins/Gone/assets/a.bundle", "BepInEx/plugins/Mod/old.dll", "SPT_Runtime/user/mods/Gone/Gone.dll"), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, gone := range []string{"BepInEx/plugins/Gone", "SPT_Runtime/user/mods/Gone"} {
+		if exists(root, gone) {
+			t.Errorf("%s was left behind empty", gone)
+		}
+	}
+
+	for _, kept := range []string{"BepInEx/plugins/Mod/new.dll", "BepInEx/plugins", "SPT_Runtime/user/mods"} {
+		if !exists(root, kept) {
+			t.Errorf("%s must stay", kept)
+		}
+	}
+}

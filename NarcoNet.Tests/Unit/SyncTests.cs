@@ -294,4 +294,42 @@ public class SyncTests
         Assert.Equal(Sync.RemovalOutcome.Missing,
             Sync.RemoveLocalEntry(root, "BepInEx/plugins/NeverThere.dll", []));
     }
+
+    [Fact]
+    public async Task RemoveLocalEntry_LeavesNothingToAskAboutAtTheNextStart()
+    {
+        string root = GameRootWith("BepInEx/plugins/Gone/Gone.dll", "BepInEx/plugins/Gone/assets/deep/a.bundle", "BepInEx/plugins/Kept.dll");
+
+        Sync.RemoveLocalEntry(root, "BepInEx/plugins/Gone/Gone.dll", []);
+        Assert.True(File.Exists(Path.Combine(root, "BepInEx/plugins/Gone/assets/deep/a.bundle")));
+        Sync.RemoveLocalEntry(root, "BepInEx/plugins/Gone/assets/deep/a.bundle", []);
+
+        var listed = await Sync.HashLocalFiles(root, [new SyncPath("BepInEx/plugins")], [], []);
+        Assert.Equal(["BepInEx/plugins/Kept.dll"], listed["BepInEx/plugins"].Keys);
+    }
+
+    [Fact]
+    public void RemoveLocalEntry_TakesTheFolderAboveAnEmptyOneAlong()
+    {
+        string root = GameRootWith();
+        Directory.CreateDirectory(Path.Combine(root, "BepInEx/plugins/Gone/assets"));
+
+        Sync.RemoveLocalEntry(root, "BepInEx/plugins/Gone/assets", []);
+
+        Assert.False(Directory.Exists(Path.Combine(root, "BepInEx/plugins/Gone")));
+    }
+
+    [Theory]
+    [InlineData("BepInEx/plugins", "Last.dll")]
+    [InlineData("BepInEx/patchers", "Last/Last.dll")]
+    [InlineData("SPT_Runtime/user/mods", "Last/Last.dll")]
+    public void RemoveLocalEntry_KeepsTheFoldersThatModsGoIn(string folder, string file)
+    {
+        string root = GameRootWith($"{folder}/{file}");
+
+        Sync.RemoveLocalEntry(root, $"{folder}/{file}", []);
+
+        Assert.True(Directory.Exists(Path.Combine(root, folder)));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, folder)));
+    }
 }

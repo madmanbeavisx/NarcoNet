@@ -98,6 +98,49 @@ public static class ServerSettingsTakeover
         return files.Any(isListed) ? [] : files;
     }
 
+    /// <summary>
+    ///     Removes the old plugin's folders if no file is left in them, as NarcoNet 2.2.0 left them behind.
+    /// </summary>
+    /// <param name="gameRoot">The folder with BepInEx and NarcoNet_Data.</param>
+    /// <param name="stays">Whether a folder has to stay, by its path in the game folder.</param>
+    /// <returns>The folders that are gone.</returns>
+    public static IReadOnlyList<string> RemoveEmptyFolders(string gameRoot, Func<string, bool> stays)
+    {
+        List<string> gone = [];
+        foreach (string folder in new[] { OldPlugin, OldPatcher })
+        {
+            string path = Path.Combine(gameRoot, folder);
+            try
+            {
+                if (!Directory.Exists(path) || File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)
+                    || Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any())
+                {
+                    continue;
+                }
+
+                // The deepest first, one at a time: a file that arrives meanwhile then keeps its folder.
+                List<string> all = [path, .. Directory.EnumerateDirectories(path, "*", SearchOption.AllDirectories)];
+                if (all.Any(each => stays(Path.GetRelativePath(gameRoot, each).Replace('\\', '/'))))
+                {
+                    continue;
+                }
+
+                foreach (string each in all.OrderByDescending(each => each.Length))
+                {
+                    Directory.Delete(each);
+                }
+
+                gone.Add(folder);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Tried again at the next start.
+            }
+        }
+
+        return gone;
+    }
+
     /// <summary>The manager that made the old plugin's rules, or null if they do not tell.</summary>
     private static string? Owner(string gameRoot)
     {

@@ -472,12 +472,12 @@ description = "Build the GUI for the host platform"
 depends = ["gui:bindings", "gui:elm", "gui:styles"]
 dir = "NarcoNetGo"
 env = { CGO_ENABLED = "1" }
-run = 'go build -ldflags "$(mise run --quiet gui:ldflags)" -o bin/narconetgui ./cmd/narconetgui'
+run = 'go build -trimpath -ldflags "$(mise run --quiet gui:ldflags)" -o bin/narconetgui ./cmd/narconetgui'
 [tasks."gui:build:windows"]
 description = "Cross-build the GUI for Windows (-H windowsgui hides the console)"
 depends = ["gui:bindings", "gui:elm", "gui:styles", "gui:resource:windows"]
 dir = "NarcoNetGo"
-run = 'GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui $(mise run --quiet gui:ldflags)" -o bin/NarcoNetGui.exe ./cmd/narconetgui'
+run = 'GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui $(mise run --quiet gui:ldflags)" -o bin/NarcoNetGui.exe ./cmd/narconetgui'
 
 # The icon and the properties Windows shows in the file's details, mirroring what narconetsync
 # already does. Go links a *_windows_amd64.syso into Windows builds only, so it never reaches the

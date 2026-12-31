@@ -2,6 +2,40 @@
 
 <!-- towncrier release notes start -->
 
+## [2.2.1] - 2026-12-31
+
+### Bug Fixes
+
+- Removing a mod also removes the folders it leaves empty. They used to stay behind, so the update window came back at every start until it was accepted once more, and with the default config the log said "REFUSING TO DELETE" each time. This showed up most for players who had the Server Settings plugin before. Folders that 2.2.0 left from that plugin are cleaned up at the next start, without asking.
+
+## [2.2.0] - 2026-12-31
+
+### Features
+
+- Files listed under `firstTime` in `config.yaml` are given to each player once, for starting settings. What the player changes afterwards stays, and a file they delete does not come back. Raise the entry's `round` to replace everyone's copy once. Clients older than 2.2.0 do not get these files, and keep the ones they have.
+- Some mods and settings can now go to one group of players only. Make a profile with `fikaAdmins: true`, a list of `members`, or both, and name its files under `only`. Everyone else is not offered them and cannot download them, and a player who leaves the group loses them at their next start. Players have to update to 2.2.0 to get their group's files. Older clients update themselves only if your server shares the NarcoNet plugin, which the default config does not; otherwise update them by hand. The standalone client needs `--player <profile ID>` to get a group's files.
+- The server can now decide about single settings of client mods, in a new `settings.yaml`. A `locked` setting has your value at every start and is put back when a player changes it. A `start` value is given once and is then the player's own. Everything else in the file stays as the player has it, and each group can have its own rules. `settings.yaml.sample` explains it. NarcoNet's client files now include a small patcher in `BepInEx/patchers/MadManBeavis-NarcoNet`, so install both folders.
+- You choose what players see in the F12 menu: with `f12` in `settings.yaml`, a setting or a whole mod is `shown`, `greyed` or `hidden`, for everyone or for one group. Locked settings are greyed unless you write something else.
+- NarcoNet now runs on SPT 5.0. This release needs SPT 5.0 on both the server and the clients; stay on 1.9.x for SPT 4.1. Update the server mod and every client's plugin by hand this once, since a 4.1 install cannot be synced up to 5.0.
+
+
+### Bug Fixes
+
+- The server refuses to hand out files that `config.yaml` excludes. Until now they were only left off the list, and anyone who could reach the server could still download one by asking for it by name, without signing in. That included the upload key, which allows installing mods on the server. If your server ever ran with `upload` enabled, delete `data/upload-key.txt` in NarcoNet's mod folder and restart to get a new key. NarcoNet's own `data` folder is now never shared, whatever the config says.
+- Fika's server settings (`fika-server/assets/configs`), which hold its API key, are never shared, whatever `config.yaml` says. If your config lists `SPT_Runtime/user/mods`, even with `enabled: false`, anyone who could reach the server could download them, so change Fika's API key after updating.
+
+
+### Improvements
+
+- New configs no longer offer server mods (`SPT_Runtime/user/mods`) to players. Players joining a server do not run them, and their settings files can hold passwords. The entry is still in the config, commented out, for anyone who wants it. Existing configs are not changed: remove or comment out the entry yourself if you do not need it.
+- SPT's own client files, which moved to `BepInEx/plugins/sptushonka` in 5.0, are never synced or deleted, whatever `config.yaml` says. A config carried over from SPT 4.1 only excludes the old folder.
+- Uploading a mod warns when its client plugin was built for SPT 4.x, because 5.0 will not load it.
+
+
+### Removals
+
+- The config template no longer offers the DynamicMaps files under `EscapeFromTarkov_Data/Managed`, and they are no longer added to existing configs. SPT 5.0's game has no such folder. If your `config.yaml` still lists them, remove those entries.
+
 ## [1.9.5] - 2026-11-24
 
 ### Bug Fixes

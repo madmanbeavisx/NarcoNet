@@ -435,6 +435,8 @@ func (a *Applier) remove(relativePath string) (bool, error) {
 		return false, err
 	}
 
+	a.removeEmptiedAbove(target)
+
 	return true, nil
 }
 

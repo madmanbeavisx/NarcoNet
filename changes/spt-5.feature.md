@@ -1,1 +1,0 @@
-NarcoNet now runs on SPT 5.0. This release needs SPT 5.0 on both the server and the clients; stay on 1.9.x for SPT 4.1. Update the server mod and every client's plugin by hand this once, since a 4.1 install cannot be synced up to 5.0.

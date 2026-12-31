@@ -280,6 +280,7 @@ public class ClientSyncService(ManualLogSource logger, ServerModule serverModule
                 try
                 {
                     Directory.Delete(fullPath);
+                    EmptiedFolders.RemoveAbove(Directory.GetCurrentDirectory(), file);
                     logger.LogInfo($"Deleted empty directory: {file}");
                     handledDirs.Add(file);
                 }

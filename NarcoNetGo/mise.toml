@@ -22,13 +22,13 @@ run = "go tool oapi-codegen -config internal/api/oapi-codegen.yaml ../openapi/na
 [tasks.build]
 description = "Build the client for this machine"
 env = { CGO_ENABLED = "0" }
-run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync ./cmd/narconetsync"
+run = "go build -trimpath -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync ./cmd/narconetsync"
 
 [tasks."build:windows"]
 description = "Cross-compile the Windows client"
 env = { GOOS = "windows", GOARCH = "amd64", CGO_ENABLED = "0" }
 depends = ["resource:windows"]
-run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/NarcoNetSync.exe ./cmd/narconetsync"
+run = "go build -trimpath -ldflags \"$(mise run --quiet ldflags)\" -o bin/NarcoNetSync.exe ./cmd/narconetsync"
 
 [tasks."resource:windows"]
 description = "Build the Windows resource object giving the exe its icon and properties"
@@ -49,7 +49,7 @@ run = "convert ../icon.png -background none -define icon:auto-resize=256,128,64,
 [tasks."build:linux"]
 description = "Cross-compile the Linux client (Proton and native installs)"
 env = { GOOS = "linux", GOARCH = "amd64", CGO_ENABLED = "0" }
-run = "go build -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync-linux-amd64 ./cmd/narconetsync"
+run = "go build -trimpath -ldflags \"$(mise run --quiet ldflags)\" -o bin/narconetsync-linux-amd64 ./cmd/narconetsync"
 
 [tasks."build:all"]
 description = "Cross-compile every shipped binary"

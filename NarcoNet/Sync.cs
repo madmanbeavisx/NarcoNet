@@ -352,6 +352,8 @@ public static class Sync
     ///     an entry of its own and descends into every other one — so anything inside it now arrived
     ///     after the comparison. A recursive delete took those files with it, which for a staged
     ///     update happens a whole session later.
+    ///
+    ///     Folders that this leaves empty go too, see <see cref="EmptiedFolders"/>.
     /// </summary>
     public static RemovalOutcome RemoveLocalEntry(string basePath, string file, List<Regex> exclusions)
     {
@@ -368,6 +370,8 @@ public static class Sync
         if (File.Exists(fullPath))
         {
             File.Delete(fullPath);
+            EmptiedFolders.RemoveAbove(basePath, file);
+
             return RemovalOutcome.Deleted;
         }
 
@@ -382,6 +386,7 @@ public static class Sync
         }
 
         Directory.Delete(fullPath);
+        EmptiedFolders.RemoveAbove(basePath, file);
 
         return RemovalOutcome.Deleted;
     }

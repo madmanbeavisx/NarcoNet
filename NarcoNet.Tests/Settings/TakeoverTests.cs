@@ -190,6 +190,52 @@ public sealed class TakeoverTests : IDisposable
         Assert.Empty(ToRemove(file => file.EndsWith("ServerSettings.dll")));
     }
 
+    private const string PluginFolder = "BepInEx/plugins/ServerSettings";
+    private const string PatcherFolder = "BepInEx/patchers/ServerSettings";
+
+    /// <summary>What NarcoNet 2.2.0 left: the files are gone and the folders are not.</summary>
+    private void OnlyFoldersAreLeft()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, PluginFolder, "files"));
+        Directory.CreateDirectory(Path.Combine(_root, PatcherFolder));
+    }
+
+    [Fact]
+    public void Removes_The_Folders_That_Were_Left_Behind()
+    {
+        OnlyFoldersAreLeft();
+
+        Assert.Equal([PluginFolder, PatcherFolder], ServerSettingsTakeover.RemoveEmptyFolders(_root, _ => false));
+
+        Assert.False(Directory.Exists(Path.Combine(_root, PluginFolder)));
+        Assert.False(Directory.Exists(Path.Combine(_root, PatcherFolder)));
+        Assert.True(Directory.Exists(Path.Combine(_root, "BepInEx/plugins")));
+        Assert.True(Directory.Exists(Path.Combine(_root, "BepInEx/patchers")));
+        Assert.Empty(ServerSettingsTakeover.RemoveEmptyFolders(_root, _ => false));
+    }
+
+    [Fact]
+    public void Leaves_A_Folder_With_A_File_In_It()
+    {
+        OnlyFoldersAreLeft();
+        File.WriteAllText(Path.Combine(_root, PluginFolder, "files", "a.cfg"), "");
+
+        Assert.Equal([PatcherFolder], ServerSettingsTakeover.RemoveEmptyFolders(_root, _ => false));
+        Assert.True(File.Exists(Path.Combine(_root, PluginFolder, "files", "a.cfg")));
+    }
+
+    [Theory]
+    [InlineData(PluginFolder)]
+    [InlineData(PluginFolder + "/files")]
+    public void Leaves_A_Folder_That_The_Server_Has(string listed)
+    {
+        // It would only be made again.
+        OnlyFoldersAreLeft();
+
+        Assert.Equal([PatcherFolder], ServerSettingsTakeover.RemoveEmptyFolders(_root, folder => folder == listed));
+        Assert.True(Directory.Exists(Path.Combine(_root, PluginFolder, "files")));
+    }
+
     [Fact]
     public void Does_Not_Work_Against_The_Old_Plugin()
     {
