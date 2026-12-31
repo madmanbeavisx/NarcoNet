@@ -28,6 +28,12 @@ public record NarcoNetConfig
     public Dictionary<string, ProfileOverride> Profiles { get; init; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Profile names as written in the file. A player in two groups gets the first.</summary>
+    public IReadOnlyList<string> ProfileOrder { get; init; } = [];
+
+    /// <summary>Files every client is given once and then owns.</summary>
+    public List<FirstTimeRule> FirstTime { get; init; } = [];
+
     /// <summary>
     ///     Canonical to on-disk path mapping, set when the server directory is aliased. Exclusions
     ///     are config values, so they are converted once rather than per walked file.

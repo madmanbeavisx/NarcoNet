@@ -163,6 +163,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             SyncPaths = syncPaths,
             Exclusions = exclusions,
             Profiles = profiles,
+            ProfileOrder = [.. profiles.Keys],
+            FirstTime = parsed.FirstTime,
             StrictPaths = parsed.StrictPaths,
             Upload = parsed.Upload,
             ToDiskPath = paths.ToDisk,
@@ -470,7 +472,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         List<string> Exclusions,
         Dictionary<string, ProfileOverride> Profiles,
         bool StrictPaths,
-        UploadSettings Upload);
+        UploadSettings Upload,
+        List<FirstTimeRule> FirstTime);
 
     /// <summary>
     /// Load config file based on extension
@@ -542,7 +545,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             allExclusions,
             ParseYamlProfiles(config.Profiles),
             config.StrictPaths,
-            new UploadSettings(config.Upload?.Enabled ?? false, config.Upload?.MaxArchiveSizeMb ?? 0));
+            new UploadSettings(config.Upload?.Enabled ?? false, config.Upload?.MaxArchiveSizeMb ?? 0),
+            GroupConfigReader.ReadFirstTime(config.FirstTime, "the config"));
     }
 
     /// <summary>
@@ -592,13 +596,15 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
                 AppendExclusions(addedExclusions, scoped);
             }
 
-            profiles[name] = new ProfileOverride
+            var profile = new ProfileOverride
             {
                 SyncPathsToAdd = addedPaths,
                 SyncPathsToRemove = syncRemove,
                 ExclusionsToAdd = addedExclusions,
                 ExclusionsToRemove = exclRemove
             };
+
+            profiles[name] = GroupConfigReader.ReadProfile(profile, body, name);
         }
 
         return profiles;
@@ -607,7 +613,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>
     /// Read a profile's 'add' / 'remove' lists for one section, tolerating either being absent.
     /// </summary>
-    private static (List<object> Add, List<string> Remove) ReadAddRemove(
+    internal static (List<object> Add, List<string> Remove) ReadAddRemove(
         Dictionary<object, object> body, string section, string profileName)
     {
         var add = new List<object>();
@@ -914,7 +920,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             jsonNode?["strictPaths"]?.GetValue<bool>() ?? false,
             new UploadSettings(
                 upload?["enabled"]?.GetValue<bool>() ?? false,
-                upload?["maxArchiveSizeMb"]?.GetValue<int>() ?? 0));
+                upload?["maxArchiveSizeMb"]?.GetValue<int>() ?? 0),
+            []);
     }
 
     /// <summary>
@@ -1593,6 +1600,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         // ReSharper disable UnusedAutoPropertyAccessor.Local
         public List<object>? SyncPaths { get; set; }
         public List<string>? Exclusions { get; set; }
+        public List<object>? FirstTime { get; set; }
         public Dictionary<object, object>? Profiles { get; set; }
         public bool StrictPaths { get; set; }
         public YamlUpload? Upload { get; set; }

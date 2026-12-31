@@ -24,9 +24,33 @@ public sealed record ProfileOverride
 
     public List<string> ExclusionsToRemove { get; init; } = [];
 
+    /// <summary>Everyone in Fika's own admin list is in this group.</summary>
+    public bool FikaAdmins { get; init; }
+
+    /// <summary>SPT profile IDs of the players in this group.</summary>
+    public List<string> Members { get; init; } = [];
+
+    /// <summary>
+    ///     Files for this group alone. Unlike an exclusion, nobody else is told they exist or can
+    ///     download them.
+    /// </summary>
+    public List<string> Only { get; init; } = [];
+
+    /// <summary>First-time rules for this profile. One whose path the base has replaces it.</summary>
+    public List<FirstTimeRule> FirstTimeToAdd { get; init; } = [];
+
+    public List<string> FirstTimeToRemove { get; init; } = [];
+
+    /// <summary>
+    ///     The server decides who has this profile, so a client cannot ask for it by name.
+    /// </summary>
+    public bool IsGroup => FikaAdmins || Members.Count > 0;
+
     public bool IsEmpty =>
         SyncPathsToAdd.Count == 0 && SyncPathsToRemove.Count == 0 &&
-        ExclusionsToAdd.Count == 0 && ExclusionsToRemove.Count == 0;
+        ExclusionsToAdd.Count == 0 && ExclusionsToRemove.Count == 0 &&
+        FirstTimeToAdd.Count == 0 && FirstTimeToRemove.Count == 0 &&
+        Only.Count == 0 && !IsGroup;
 }
 
 /// <summary>

@@ -19,6 +19,9 @@ public static class ProfileResolver
     /// </summary>
     public const string ReservedBaseName = "default";
 
+    /// <summary>The profile a Fika headless client asks for by itself.</summary>
+    public const string HeadlessName = "headless";
+
     public static readonly StringComparer NameComparer = StringComparer.OrdinalIgnoreCase;
 
     /// <summary>
