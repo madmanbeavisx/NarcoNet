@@ -120,4 +120,19 @@ public sealed class StoredRulesTests : IDisposable
 
         Assert.Single(_log);
     }
+
+    /// <summary>The Go test TestWritesTheFileThatTheGameClientReads writes exactly this file.</summary>
+    [Fact]
+    public void Reads_What_The_Standalone_Client_Wrote()
+    {
+        StoredRules stored = StoredRules.Load(
+            Path.Combine(AppContext.BaseDirectory, "Fixtures", "standalone-settings.json"), _log.Add, out bool readable);
+
+        Assert.True(readable);
+        Assert.Equal(Server, stored.ServerAt("https://1.2.3.4:6969/"));
+        SettingRules rules = Assert.IsType<SettingRules>(stored.Of(Server, Admin));
+        Assert.Equal(new SettingRule("a.cfg", "S", "K", "12", SettingRuleKind.Locked, 1, MenuChoice.Greyed), rules.Settings.Single());
+        Assert.Equal(new FileMenuRule("b.cfg", MenuChoice.Hidden), rules.Files.Single());
+        Assert.Equal("manager", rules.TakesOver);
+    }
 }

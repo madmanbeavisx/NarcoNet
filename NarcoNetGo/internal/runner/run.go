@@ -152,6 +152,10 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		return err
 	}
 
+	if !options.DryRun {
+		storeSettings(ctx, narconet, serverURL, options.Player, applier, out)
+	}
+
 	enabled := enabledPaths(syncPaths, settings)
 
 	if skipped := optInNotTaken(syncPaths, enabled); len(skipped) > 0 {

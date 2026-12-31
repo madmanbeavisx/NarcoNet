@@ -25,6 +25,7 @@ const (
 	profileAppliedHeader = "narconet-profile-applied"
 	playerHeader         = "narconet-player"
 	serverIDHeader       = "narconet-server-id"
+	settingsHeader       = "narconet-settings"
 	uncompressedHeader   = "X-Uncompressed-Length"
 
 	// How SPT's own client says who is playing.
@@ -211,6 +212,37 @@ func (c *Client) Hashes(ctx context.Context, paths []string) (map[string]map[str
 	})
 
 	return hashes, err
+}
+
+// Settings asks what the server decides about this player's mod settings.
+//
+// Not known when the server cannot tell who is asking, has rules it cannot read, or is older than
+// this. What the client already has then still counts. The rules are raw, since they are only kept.
+func (c *Client) Settings(ctx context.Context) (rules json.RawMessage, known bool, err error) {
+	response, err := c.api.GetSettings(ctx, &api.GetSettingsParams{})
+	if err != nil {
+		return nil, false, fmt.Errorf("asking the server for settings: %w", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+
+	// The answer's other headers are not kept: one from an older server says nothing about the player.
+	if response.StatusCode == http.StatusNotFound {
+		return nil, false, nil
+	}
+
+	if response.StatusCode != http.StatusOK {
+		return nil, false, statusError("settings", response)
+	}
+
+	if response.Header.Get(settingsHeader) != "known" {
+		return nil, false, nil
+	}
+
+	if err := json.NewDecoder(response.Body).Decode(&rules); err != nil {
+		return nil, false, fmt.Errorf("reading the server's settings: %w", err)
+	}
+
+	return rules, true, nil
 }
 
 // DownloadOnce streams one file into dest. One attempt, no retry.

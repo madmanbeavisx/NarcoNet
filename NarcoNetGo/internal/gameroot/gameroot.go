@@ -26,6 +26,10 @@ const (
 
 	// DeliveredRecord is what each server gave this player, shared with the in-game client as well.
 	DeliveredRecord = "NarcoNet_Data/Delivered.json"
+
+	// StoredSettings is what each server decides about mod settings, read by the patcher.
+	StoredSettings = "NarcoNet_Data/Settings.json"
+
 	LauncherConfig  = "SPT_Runtime/user/Launcher/LauncherSettings.json"
 	GameExecutable  = "EscapeFromTarkov.exe"
 
