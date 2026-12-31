@@ -35,7 +35,8 @@ public class NarcoNetHttpListener(
     UploadStagingService uploadStaging,
     UploadApplyService uploadApply,
     UploadProvenanceService uploadProvenance,
-    PlayerGroups playerGroups)
+    PlayerGroups playerGroups,
+    ServerIdentity serverIdentity)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -95,8 +96,9 @@ public class NarcoNetHttpListener(
         // Exclusions are carried over untouched: they still have to keep the walk out of whatever
         // the admin excluded inside the plugin folder. The cache key is the profile's, unchanged —
         // entries are per sync path and filtered to what was asked for, so a gated client and a
-        // current one on the same profile share safely.
-        return profile with { SyncPaths = [selfUpdate] };
+        // current one on the same profile share safely. Unknown, because a listing this short would
+        // otherwise read as "you are no longer in the group".
+        return profile with { SyncPaths = [selfUpdate], PlayerKnown = false };
     }
 
     private void AnnounceOldClient(string reported)
@@ -173,6 +175,9 @@ public class NarcoNetHttpListener(
         // resolved profile, fetch included. Narrowing only the advertised list would leave an old
         // client able to download anything it remembered from a previous run.
         profile = GateOutOfDateClient(context, profile);
+
+        context.Response.Headers[NarcoNetHeaders.PlayerIdentity] = profile.PlayerKnown ? "known" : "unknown";
+        context.Response.Headers[NarcoNetHeaders.ServerId] = serverIdentity.Id;
 
         bool firstTime;
         lock (_announcedProfiles)
@@ -395,7 +400,11 @@ public class NarcoNetHttpListener(
             entry => entry.Key,
             entry => (IReadOnlyDictionary<string, ModFileDto>)entry.Value.ToDictionary(
                 file => file.Key,
-                file => new ModFileDto(file.Value.Hash, file.Value.Directory)));
+                file => new ModFileDto(
+                    file.Value.Hash,
+                    file.Value.Directory,
+                    file.Value.Group ? true : null,
+                    file.Value.Once > 0 ? file.Value.Once : null)));
     }
 
     /// <inheritdoc />

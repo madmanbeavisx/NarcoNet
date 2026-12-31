@@ -22,7 +22,7 @@ internal sealed record SchemaModel(string Name, string? Description, IReadOnlyLi
     public string TypeName => Name + "Dto";
 }
 
-internal sealed record PropertyModel(string Name, string ClrType, string? Description);
+internal sealed record PropertyModel(string Name, string ClrType, string? Description, bool Required);
 
 /// <summary>
 ///     The shape of an operation's success response, which is what decides the signature of the

@@ -66,12 +66,20 @@ type ModFile struct {
 	// listed.
 	Directory bool `json:"Directory"`
 
+	// Group True for a file that is only for this client's group. Absent for any other. The client
+	// removes it once the server knows the player and no longer lists it.
+	Group *bool `json:"Group,omitempty"`
+
 	// Hash Lowercase hex SHA-256 of the whole file. Empty for a directory, and for a file the
 	// server could not read, which a client must treat as unknown rather than as a match.
 	//
 	//
 	// Examples: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 	Hash string `json:"Hash"`
+
+	// Once Present for a file the player is given once and then owns. A client that has it, or had
+	// it and deleted it, leaves it alone, unless this round is higher than the one it was given.
+	Once *int `json:"Once,omitempty"`
 }
 
 // SyncPath One directory (or single file) the server keeps in sync with its clients.
@@ -132,7 +140,8 @@ type UploadKey = string
 // GetExclusionsParams defines parameters for GetExclusions.
 type GetExclusionsParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -151,7 +160,8 @@ type GetExclusionsParams struct {
 // FetchFileParams defines parameters for FetchFile.
 type FetchFileParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -174,7 +184,8 @@ type GetHashesParams struct {
 	Path *[]string `form:"path,omitempty" json:"path,omitempty"`
 
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -193,7 +204,8 @@ type GetHashesParams struct {
 // GetModsParams defines parameters for GetMods.
 type GetModsParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -218,7 +230,8 @@ type GetMods200JSONResponseBodyModsKind string
 // GetOpenApiDocumentParams defines parameters for GetOpenApiDocument.
 type GetOpenApiDocumentParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -237,7 +250,8 @@ type GetOpenApiDocumentParams struct {
 // GetPathCasingParams defines parameters for GetPathCasing.
 type GetPathCasingParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -256,7 +270,8 @@ type GetPathCasingParams struct {
 // GetProfilesParams defines parameters for GetProfiles.
 type GetProfilesParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -275,7 +290,8 @@ type GetProfilesParams struct {
 // GetSptVersionParams defines parameters for GetSptVersion.
 type GetSptVersionParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -294,7 +310,8 @@ type GetSptVersionParams struct {
 // GetSyncPathsParams defines parameters for GetSyncPaths.
 type GetSyncPathsParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -317,7 +334,8 @@ type UploadArchiveParams struct {
 	Name string `form:"name" json:"name"`
 
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -343,7 +361,8 @@ type ApplyUploadParams struct {
 	Id string `form:"id" json:"id"`
 
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -366,7 +385,8 @@ type ApplyUploadParams struct {
 // GetUploadCapabilitiesParams defines parameters for GetUploadCapabilities.
 type GetUploadCapabilitiesParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -392,7 +412,8 @@ type DiscardUploadParams struct {
 	Id string `form:"id" json:"id"`
 
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -415,7 +436,8 @@ type DiscardUploadParams struct {
 // GetUploadRootsParams defines parameters for GetUploadRoots.
 type GetUploadRootsParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -434,7 +456,8 @@ type GetUploadRootsParams struct {
 // GetVersionParams defines parameters for GetVersion.
 type GetVersionParams struct {
 	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
-	// decides what a client may download. An unknown name falls back to the base configuration.
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
 	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
 
 	// NarconetVersion The client's own mod version.
@@ -2324,7 +2347,9 @@ func (r FetchFileResponse) ContentType() string {
 
 // GetHashesResponse200Headers the declared response headers of an HTTP 200 response for GetHashes
 type GetHashesResponse200Headers struct {
+	NarconetPlayer         string
 	NarconetProfileApplied string
+	NarconetServerId       string
 }
 
 type GetHashesResponse struct {
@@ -2746,7 +2771,9 @@ func (r GetSptVersionResponse) ContentType() string {
 
 // GetSyncPathsResponse200Headers the declared response headers of an HTTP 200 response for GetSyncPaths
 type GetSyncPathsResponse200Headers struct {
+	NarconetPlayer         string
 	NarconetProfileApplied string
+	NarconetServerId       string
 }
 
 type GetSyncPathsResponse struct {
@@ -3643,12 +3670,26 @@ func ParseGetHashesResponse(rsp *http.Response) (*GetHashesResponse, error) {
 	switch {
 	case rsp.StatusCode == 200:
 		var headers GetHashesResponse200Headers
+		if values := rsp.Header.Values("narconet-player"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-player", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetPlayer = value
+		}
 		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
 			headers.NarconetProfileApplied = value
+		}
+		if values := rsp.Header.Values("narconet-server-id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-server-id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetServerId = value
 		}
 		response.Headers200 = &headers
 	}
@@ -3944,12 +3985,26 @@ func ParseGetSyncPathsResponse(rsp *http.Response) (*GetSyncPathsResponse, error
 	switch {
 	case rsp.StatusCode == 200:
 		var headers GetSyncPathsResponse200Headers
+		if values := rsp.Header.Values("narconet-player"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-player", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetPlayer = value
+		}
 		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			}
 			headers.NarconetProfileApplied = value
+		}
+		if values := rsp.Header.Values("narconet-server-id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-server-id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetServerId = value
 		}
 		response.Headers200 = &headers
 	}

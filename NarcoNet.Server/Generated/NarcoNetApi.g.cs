@@ -13,6 +13,7 @@
 
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Primitives;
@@ -119,7 +120,8 @@ public static class NarcoNetHeaders
 {
     /// <summary>
     ///     Which profile this client asks to sync as. Sent on every request including fetch, which
-    ///     decides what a client may download. An unknown name falls back to the base configuration.
+    ///     decides what a client may download. An unknown name falls back to the base configuration,
+    ///     and so does the name of a group, since the server decides who is in one.
     /// </summary>
     public const string Profile = "narconet-profile";
 
@@ -148,6 +150,20 @@ public static class NarcoNetHeaders
     ///     old to know about profiles sends no such header, which answers the same way.
     /// </summary>
     public const string ProfileApplied = "narconet-profile-applied";
+
+    /// <summary>
+    ///     `known` when the server could tell which player is asking, and `unknown` when it could not:
+    ///     no cookie, no such profile, a list of admins it could not read, or a client too old to be
+    ///     sent everything. For an unknown player a missing group file says nothing about whether the
+    ///     player is still in the group, so the client keeps it.
+    /// </summary>
+    public const string PlayerIdentity = "narconet-player";
+
+    /// <summary>
+    ///     A GUID that stays with this server. Clients keep what they were given once, and what they
+    ///     have through a group, apart per server.
+    /// </summary>
+    public const string ServerId = "narconet-server-id";
 
     /// <summary>
     ///     Size of the decompressed file. Sent only on a gzip response.
@@ -212,9 +228,19 @@ public sealed record SyncPathDto(
 ///     True for an empty directory the client should create. Directories holding files are not
 ///     listed.
 /// </param>
+/// <param name="Group">
+///     True for a file that is only for this client&apos;s group. Absent for any other. The client
+///     removes it once the server knows the player and no longer lists it.
+/// </param>
+/// <param name="Once">
+///     Present for a file the player is given once and then owns. A client that has it, or had
+///     it and deleted it, leaves it alone, unless this round is higher than the one it was given.
+/// </param>
 public sealed record ModFileDto(
     string Hash,
-    bool Directory);
+    bool Directory,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Group = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Once = null);
 
 /// <summary>
 ///     Routing, profile resolution hand-off and serialisation for every operation in the contract.

@@ -3,7 +3,7 @@
   "info": {
     "title": "NarcoNet",
     "version": "0.0.0-dev",
-    "description": "File synchronisation between an SPT server and its clients.\n\nEvery endpoint is anonymous. SPT passes an empty session id when there is no PHPSESSID cookie\nand NarcoNet ignores it, so a client can sync before the game has started.\n",
+    "description": "File synchronisation between an SPT server and its clients.\n\nNo endpoint requires signing in, so a client can sync before the game has started. A client that\nknows its player's SPT profile ID sends it as SPT itself does, in the PHPSESSID cookie. The\nserver then serves the files of the group that player is in. The ID is not a password: it says\nwho is asking, and anyone who has it is taken for that player.\n",
     "license": {
       "name": "MIT"
     }
@@ -295,6 +295,12 @@
             "headers": {
               "narconet-profile-applied": {
                 "$ref": "#/components/headers/ProfileApplied"
+              },
+              "narconet-player": {
+                "$ref": "#/components/headers/PlayerIdentity"
+              },
+              "narconet-server-id": {
+                "$ref": "#/components/headers/ServerId"
               }
             },
             "content": {
@@ -393,6 +399,12 @@
             "headers": {
               "narconet-profile-applied": {
                 "$ref": "#/components/headers/ProfileApplied"
+              },
+              "narconet-player": {
+                "$ref": "#/components/headers/PlayerIdentity"
+              },
+              "narconet-server-id": {
+                "$ref": "#/components/headers/ServerId"
               }
             },
             "content": {
@@ -1076,6 +1088,24 @@
         "schema": {
           "type": "string"
         }
+      },
+      "PlayerIdentity": {
+        "description": "`known` when the server could tell which player is asking, and `unknown` when it could not:\nno cookie, no such profile, a list of admins it could not read, or a client too old to be\nsent everything. For an unknown player a missing group file says nothing about whether the\nplayer is still in the group, so the client keeps it.\n",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "known",
+            "unknown"
+          ]
+        }
+      },
+      "ServerId": {
+        "description": "A GUID that stays with this server. Clients keep what they were given once, and what they\nhave through a group, apart per server.\n",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
       }
     },
     "parameters": {
@@ -1083,7 +1113,7 @@
         "name": "narconet-profile",
         "in": "header",
         "required": false,
-        "description": "Which profile this client asks to sync as. Sent on every request including fetch, which\ndecides what a client may download. An unknown name falls back to the base configuration.\n",
+        "description": "Which profile this client asks to sync as. Sent on every request including fetch, which\ndecides what a client may download. An unknown name falls back to the base configuration,\nand so does the name of a group, since the server decides who is in one.\n",
         "schema": {
           "type": "string"
         }
@@ -1186,6 +1216,14 @@
           "Directory": {
             "type": "boolean",
             "description": "True for an empty directory the client should create. Directories holding files are not\nlisted.\n"
+          },
+          "Group": {
+            "type": "boolean",
+            "description": "True for a file that is only for this client's group. Absent for any other. The client\nremoves it once the server knows the player and no longer lists it.\n"
+          },
+          "Once": {
+            "type": "integer",
+            "description": "Present for a file the player is given once and then owns. A client that has it, or had\nit and deleted it, leaves it alone, unless this round is higher than the one it was given.\n"
           }
         }
       }

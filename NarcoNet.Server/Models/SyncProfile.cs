@@ -118,6 +118,23 @@ public sealed record ResolvedProfile(
     public bool IsWithheld(string canonicalPath) =>
         MatchesAny(Withheld, canonicalPath) && !MatchesAny(GroupOnly, canonicalPath);
 
+    /// <summary>Add what this client has to know about a file besides its contents.</summary>
+    public ModFile Mark(string canonicalPath, ModFile file) =>
+        file.Directory
+            ? file
+            : file with { Group = MatchesAny(GroupOnly, canonicalPath), Once = RoundOf(canonicalPath) };
+
+    /// <summary>
+    ///     The round of a first-time file, or zero. NarcoNet itself never is one: it would stop
+    ///     updating, and a client that is too old is not served anything else.
+    /// </summary>
+    private int RoundOf(string path) =>
+        path.StartsWith(OwnPluginFolder, StringComparison.OrdinalIgnoreCase)
+            ? 0
+            : FirstTime.Where(rule => MatchesAny([rule.Path], path)).Select(rule => rule.Round).DefaultIfEmpty().Max();
+
+    private const string OwnPluginFolder = "BepInEx/plugins/" + NarcoNetConstants.PluginDirectoryName + "/";
+
     private static bool MatchesAny(List<string> patterns, string path) =>
         patterns.Exists(pattern => Patterns.GetOrAdd(pattern, Glob.CreateNoEnd).IsMatch(path));
 

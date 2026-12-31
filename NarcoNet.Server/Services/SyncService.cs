@@ -448,7 +448,7 @@ public class SyncService
             // Process files in parallel
             await Parallel.ForEachAsync(mine, cancellationToken, async (candidate, ct) =>
             {
-                filesResult[candidate.Unix] = await BuildModFileAsync(candidate.Disk, ct);
+                filesResult[candidate.Unix] = profile.Mark(candidate.Unix, await BuildModFileAsync(candidate.Disk, ct));
             });
 
             // Use the original syncPath.Path as dictionary key to match client expectations

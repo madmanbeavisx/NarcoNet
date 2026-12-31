@@ -55,6 +55,10 @@ internal static class SpecReader
             IDictionary<object, object> properties =
                 AsMap(Get(schema, "properties"), $"components.schemas.{name}.properties");
 
+            HashSet<string?> required = Get(schema, "required") is IEnumerable<object> names
+                ? [.. names.Select(Str)]
+                : [];
+
             var propertyModels = new List<PropertyModel>();
             foreach (KeyValuePair<object, object> property in properties)
             {
@@ -65,7 +69,8 @@ internal static class SpecReader
                 propertyModels.Add(new PropertyModel(
                     propertyName,
                     ClrTypeOf(definition, $"components.schemas.{name}.properties.{propertyName}"),
-                    Str(Get(definition, "description"))));
+                    Str(Get(definition, "description")),
+                    required.Contains(propertyName)));
             }
 
             schemas.Add(new SchemaModel(name, Str(Get(schema, "description")), propertyModels));

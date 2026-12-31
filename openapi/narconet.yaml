@@ -18,8 +18,10 @@ info:
   description: |
     File synchronisation between an SPT server and its clients.
 
-    Every endpoint is anonymous. SPT passes an empty session id when there is no PHPSESSID cookie
-    and NarcoNet ignores it, so a client can sync before the game has started.
+    No endpoint requires signing in, so a client can sync before the game has started. A client that
+    knows its player's SPT profile ID sends it as SPT itself does, in the PHPSESSID cookie. The
+    server then serves the files of the group that player is in. The ID is not a password: it says
+    who is asking, and anyone who has it is taken for that player.
   license:
     name: MIT
 
@@ -221,6 +223,10 @@ paths:
           headers:
             narconet-profile-applied:
               $ref: '#/components/headers/ProfileApplied'
+            narconet-player:
+              $ref: '#/components/headers/PlayerIdentity'
+            narconet-server-id:
+              $ref: '#/components/headers/ServerId'
           content:
             application/json:
               schema:
@@ -287,6 +293,10 @@ paths:
           headers:
             narconet-profile-applied:
               $ref: '#/components/headers/ProfileApplied'
+            narconet-player:
+              $ref: '#/components/headers/PlayerIdentity'
+            narconet-server-id:
+              $ref: '#/components/headers/ServerId'
           content:
             application/json:
               schema:
@@ -807,6 +817,24 @@ components:
       schema:
         type: string
 
+    PlayerIdentity:
+      description: |
+        `known` when the server could tell which player is asking, and `unknown` when it could not:
+        no cookie, no such profile, a list of admins it could not read, or a client too old to be
+        sent everything. For an unknown player a missing group file says nothing about whether the
+        player is still in the group, so the client keeps it.
+      required: true
+      schema:
+        type: string
+        enum: [known, unknown]
+    ServerId:
+      description: |
+        A GUID that stays with this server. Clients keep what they were given once, and what they
+        have through a group, apart per server.
+      required: true
+      schema:
+        type: string
+
   parameters:
     Profile:
       name: narconet-profile
@@ -814,7 +842,8 @@ components:
       required: false
       description: |
         Which profile this client asks to sync as. Sent on every request including fetch, which
-        decides what a client may download. An unknown name falls back to the base configuration.
+        decides what a client may download. An unknown name falls back to the base configuration,
+        and so does the name of a group, since the server decides who is in one.
       schema:
         type: string
     ClientVersion:
@@ -922,3 +951,13 @@ components:
           description: |
             True for an empty directory the client should create. Directories holding files are not
             listed.
+        Group:
+          type: boolean
+          description: |
+            True for a file that is only for this client's group. Absent for any other. The client
+            removes it once the server knows the player and no longer lists it.
+        Once:
+          type: integer
+          description: |
+            Present for a file the player is given once and then owns. A client that has it, or had
+            it and deleted it, leaves it alone, unless this round is higher than the one it was given.

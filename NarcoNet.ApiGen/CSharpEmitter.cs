@@ -56,7 +56,8 @@ internal static class CSharpEmitter
     {
         if (hasJsonOperations)
         {
-            output.AppendLine("using System.Text;").AppendLine("using System.Text.Json;").AppendLine();
+            output.AppendLine("using System.Text;").AppendLine("using System.Text.Json;")
+                .AppendLine("using System.Text.Json.Serialization;").AppendLine();
         }
 
         output.AppendLine("using Microsoft.AspNetCore.Http;");
@@ -138,7 +139,12 @@ internal static class CSharpEmitter
             {
                 PropertyModel property = schema.Properties[index];
                 string separator = index == schema.Properties.Count - 1 ? ");" : ",";
-                output.AppendLine($"    {property.ClrType} {property.Name}{separator}");
+
+                // Left out of the JSON when null, which is what "not required" means to a reader.
+                output.AppendLine(property.Required
+                    ? $"    {property.ClrType} {property.Name}{separator}"
+                    : "    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] "
+                      + $"{property.ClrType}? {property.Name} = null{separator}");
             }
 
             output.AppendLine();

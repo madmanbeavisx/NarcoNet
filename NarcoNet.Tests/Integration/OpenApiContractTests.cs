@@ -194,7 +194,7 @@ public class OpenApiContractTests
                 JsonElement entry = files.EnumerateObject().First().Value;
 
                 Assert.Equal(
-                    await SchemaPropertyNamesAsync("ModFile"),
+                    await RequiredPropertyNamesAsync("ModFile"),
                     entry.EnumerateObject().Select(property => property.Name).ToList());
 
                 // Lowercase hex SHA-256 of the whole file.
@@ -330,4 +330,13 @@ public class OpenApiContractTests
             .Select(property => property.Name)
             .ToList();
     }
+
+    /// <summary>What every entry carries. The rest is left out where it does not apply.</summary>
+    private static async Task<List<string?>> RequiredPropertyNamesAsync(string schema) =>
+    [
+        .. (await ServedDocumentAsync())
+            .GetProperty("components").GetProperty("schemas").GetProperty(schema).GetProperty("required")
+            .EnumerateArray()
+            .Select(name => name.GetString()),
+    ];
 }
