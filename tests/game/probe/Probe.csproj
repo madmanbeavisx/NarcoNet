@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Only for settings-check.ps1. Never part of a release. -->
+    <PropertyGroup>
+        <AssemblyName>NarcoNet.Probe</AssemblyName>
+        <TargetFramework>net10.0</TargetFramework>
+        <UsesGameReferences>true</UsesGameReferences>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="BepInEx.Core">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Core.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="BepInEx.Unity.IL2CPP">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Unity.IL2CPP.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+</Project>

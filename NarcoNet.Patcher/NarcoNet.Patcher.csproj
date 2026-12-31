@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <UsesGameReferences>true</UsesGameReferences>
+        <DeployAfterBuild>true</DeployAfterBuild>
+    </PropertyGroup>
+
+    <Import Project="..\NarcoNet.Utilities\Version.targets"/>
+
+    <!-- Compiled in and not referenced: BepInEx loads patchers before the plugin folder with our other DLLs. -->
+    <ItemGroup>
+        <Compile Include="..\NarcoNet.Utilities\Settings\*.cs" LinkBase="Settings"/>
+        <Compile Include="..\NarcoNet.Utilities\NarcoNetConstants.cs" Link="NarcoNetConstants.cs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Reference Include="BepInEx.Core">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Core.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+        <Reference Include="BepInEx.Preloader.Core">
+            <HintPath>$(GameBepInExCoreDir)BepInEx.Preloader.Core.dll</HintPath>
+            <Private>false</Private>
+        </Reference>
+    </ItemGroup>
+
+    <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployAfterBuild)' == 'true'">
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(MSBuildProjectDirectory)\..\Build\BepInEx\patchers\MadManBeavis-NarcoNet"/>
+    </Target>
+
+</Project>

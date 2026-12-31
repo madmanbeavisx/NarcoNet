@@ -7,6 +7,7 @@
     <File Path="UrGrannyOnFent.NarcoNet.sln.DotSettings" />
     <File Path="UrGrannyOnFent.NarcoNet.sln.DotSettings.user" />
   </Folder>
+  <Project Path="NarcoNet.Patcher\NarcoNet.Patcher.csproj" />
   <Project Path="NarcoNet.Server\NarcoNet.Server.csproj" Type="Classic C#" />
   <Project Path="NarcoNet.Tests\NarcoNet.Tests.csproj" Type="Classic C#" />
   <Project Path="NarcoNet.UI\NarcoNet.UI.csproj" Type="Classic C#" />

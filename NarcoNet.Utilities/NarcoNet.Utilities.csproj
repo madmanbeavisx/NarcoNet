@@ -9,26 +9,7 @@
         <DeployAfterBuild>true</DeployAfterBuild>
     </PropertyGroup>
 
-    <!-- Generate version constant at compile time -->
-    <Target Name="GenerateVersionFile" BeforeTargets="BeforeCompile">
-        <PropertyGroup>
-            <VersionFileContent>
-// Auto-generated file - DO NOT EDIT
-// Version comes from git tag in CI, or VersionPrefix in Directory.Build.props for local builds
-
-namespace NarcoNet.Utilities%3b
-
-public static class NarcoNetVersion
-{
-    public const string Version = "$(VersionPrefix)"%3b
-}
-            </VersionFileContent>
-        </PropertyGroup>
-        <WriteLinesToFile File="$(IntermediateOutputPath)NarcoNetVersion.g.cs" Lines="$(VersionFileContent)" Overwrite="true" />
-        <ItemGroup>
-            <Compile Include="$(IntermediateOutputPath)NarcoNetVersion.g.cs" />
-        </ItemGroup>
-    </Target>
+    <Import Project="Version.targets"/>
 
     <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployAfterBuild)' == 'true' AND '$(SolutionDir)' != '' AND '$(SolutionDir)' != '*Undefined*'">
         <PropertyGroup>
