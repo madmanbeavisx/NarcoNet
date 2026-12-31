@@ -60,6 +60,69 @@ func (e GetMods200JSONResponseBodyModsKind) Valid() bool {
 	}
 }
 
+// Defines values for GetSettings200JSONResponseBodyFilesMenu.
+const (
+	GetSettings200JSONResponseBodyFilesMenuGreyed GetSettings200JSONResponseBodyFilesMenu = "greyed"
+	GetSettings200JSONResponseBodyFilesMenuHidden GetSettings200JSONResponseBodyFilesMenu = "hidden"
+	GetSettings200JSONResponseBodyFilesMenuShown  GetSettings200JSONResponseBodyFilesMenu = "shown"
+)
+
+// Valid indicates whether the value is a known member of the GetSettings200JSONResponseBodyFilesMenu enum.
+func (e GetSettings200JSONResponseBodyFilesMenu) Valid() bool {
+	switch e {
+	case GetSettings200JSONResponseBodyFilesMenuGreyed:
+		return true
+	case GetSettings200JSONResponseBodyFilesMenuHidden:
+		return true
+	case GetSettings200JSONResponseBodyFilesMenuShown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSettings200JSONResponseBodySettingsMenu.
+const (
+	GetSettings200JSONResponseBodySettingsMenuGreyed GetSettings200JSONResponseBodySettingsMenu = "greyed"
+	GetSettings200JSONResponseBodySettingsMenuHidden GetSettings200JSONResponseBodySettingsMenu = "hidden"
+	GetSettings200JSONResponseBodySettingsMenuShown  GetSettings200JSONResponseBodySettingsMenu = "shown"
+)
+
+// Valid indicates whether the value is a known member of the GetSettings200JSONResponseBodySettingsMenu enum.
+func (e GetSettings200JSONResponseBodySettingsMenu) Valid() bool {
+	switch e {
+	case GetSettings200JSONResponseBodySettingsMenuGreyed:
+		return true
+	case GetSettings200JSONResponseBodySettingsMenuHidden:
+		return true
+	case GetSettings200JSONResponseBodySettingsMenuShown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSettings200JSONResponseBodySettingsRule.
+const (
+	GetSettings200JSONResponseBodySettingsRuleLocked GetSettings200JSONResponseBodySettingsRule = "locked"
+	GetSettings200JSONResponseBodySettingsRuleOwn    GetSettings200JSONResponseBodySettingsRule = "own"
+	GetSettings200JSONResponseBodySettingsRuleStart  GetSettings200JSONResponseBodySettingsRule = "start"
+)
+
+// Valid indicates whether the value is a known member of the GetSettings200JSONResponseBodySettingsRule enum.
+func (e GetSettings200JSONResponseBodySettingsRule) Valid() bool {
+	switch e {
+	case GetSettings200JSONResponseBodySettingsRuleLocked:
+		return true
+	case GetSettings200JSONResponseBodySettingsRuleOwn:
+		return true
+	case GetSettings200JSONResponseBodySettingsRuleStart:
+		return true
+	default:
+		return false
+	}
+}
+
 // ModFile One entry in a hash listing — a file, or a directory that exists but holds nothing.
 type ModFile struct {
 	// Directory True for an empty directory the client should create. Directories holding files are not
@@ -286,6 +349,35 @@ type GetProfilesParams struct {
 	// cannot place would strand it, and stranding is worse than the risk.
 	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
 }
+
+// GetSettingsParams defines parameters for GetSettings.
+type GetSettingsParams struct {
+	// NarconetProfile Which profile this client asks to sync as. Sent on every request including fetch, which
+	// decides what a client may download. An unknown name falls back to the base configuration,
+	// and so does the name of a group, since the server decides who is in one.
+	NarconetProfile *Profile `json:"narconet-profile,omitempty"`
+
+	// NarconetVersion The client's own mod version.
+	//
+	// A client older than the server's minimum understands less about what it is being sent than
+	// the server assumes, and acting on it can be destructive — a client from before sync profiles
+	// existed cannot say it is a headless, so it takes the full player mod set and stops being able
+	// to host raids. Such a client is served only NarcoNet's own plugin files, so the one thing it
+	// can do is update itself and come back current.
+	//
+	// Absent or unparseable is treated as compatible. Withholding everything from a client we
+	// cannot place would strand it, and stranding is worse than the risk.
+	NarconetVersion *ClientVersion `json:"narconet-version,omitempty"`
+}
+
+// GetSettings200JSONResponseBodyFilesMenu defines parameters for GetSettings.
+type GetSettings200JSONResponseBodyFilesMenu string
+
+// GetSettings200JSONResponseBodySettingsMenu defines parameters for GetSettings.
+type GetSettings200JSONResponseBodySettingsMenu string
+
+// GetSettings200JSONResponseBodySettingsRule defines parameters for GetSettings.
+type GetSettings200JSONResponseBodySettingsRule string
 
 // GetSptVersionParams defines parameters for GetSptVersion.
 type GetSptVersionParams struct {
@@ -625,6 +717,17 @@ type ClientInterface interface {
 	// Corresponds with GET /narconet/profiles (the `GetProfiles` operationId).
 	GetProfiles(ctx context.Context, params *GetProfilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSettings What the server decides about this player's mod settings
+	//
+	// The rules from settings.yaml for the player who asks, and for nobody else. A settings file
+	// with a `start` or `locked` value here is on the exclusion list and never sent as a whole.
+	//
+	// Keep the rules you have when `narconet-settings` is `unknown`: the server then does not say
+	// that there are none.
+	//
+	// Corresponds with GET /narconet/settings (the `GetSettings` operationId).
+	GetSettings(ctx context.Context, params *GetSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetSptVersion The SPT this server runs
 	//
 	// What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
@@ -866,6 +969,27 @@ func (c *Client) GetPathCasing(ctx context.Context, params *GetPathCasingParams,
 // Corresponds with GET /narconet/profiles (the `GetProfiles` operationId).
 func (c *Client) GetProfiles(ctx context.Context, params *GetProfilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetProfilesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSettings What the server decides about this player's mod settings
+//
+// The rules from settings.yaml for the player who asks, and for nobody else. A settings file
+// with a `start` or `locked` value here is on the exclusion list and never sent as a whole.
+//
+// Keep the rules you have when `narconet-settings` is `unknown`: the server then does not say
+// that there are none.
+//
+// Corresponds with GET /narconet/settings (the `GetSettings` operationId).
+func (c *Client) GetSettings(ctx context.Context, params *GetSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSettingsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1420,6 +1544,59 @@ func NewGetProfilesRequest(server string, params *GetProfilesParams) (*http.Requ
 	}
 
 	operationPath := fmt.Sprintf("/narconet/profiles")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.NarconetProfile != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "narconet-profile", *params.NarconetProfile, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-profile", headerParam0)
+		}
+
+		if params.NarconetVersion != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "narconet-version", *params.NarconetVersion, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("narconet-version", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetSettingsRequest constructs an http.Request for the GetSettings method
+func NewGetSettingsRequest(server string, params *GetSettingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/narconet/settings")
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -2138,6 +2315,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /narconet/profiles (the `GetProfiles` operationId).
 	GetProfilesWithResponse(ctx context.Context, params *GetProfilesParams, reqEditors ...RequestEditorFn) (*GetProfilesResponse, error)
 
+	// GetSettingsWithResponse What the server decides about this player's mod settings
+	//
+	// The rules from settings.yaml for the player who asks, and for nobody else. A settings file
+	// with a `start` or `locked` value here is on the exclusion list and never sent as a whole.
+	//
+	// Keep the rules you have when `narconet-settings` is `unknown`: the server then does not say
+	// that there are none.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /narconet/settings (the `GetSettings` operationId).
+	GetSettingsWithResponse(ctx context.Context, params *GetSettingsParams, reqEditors ...RequestEditorFn) (*GetSettingsResponse, error)
+
 	// GetSptVersionWithResponse The SPT this server runs
 	//
 	// What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
@@ -2715,6 +2905,117 @@ func (r GetProfilesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetProfilesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetSettingsResponse200Headers the declared response headers of an HTTP 200 response for GetSettings
+type GetSettingsResponse200Headers struct {
+	NarconetPlayer         string
+	NarconetProfileApplied string
+	NarconetServerId       string
+	NarconetSettings       string
+}
+
+type GetSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		// Files The menu choice for settings of a file that have no rule of their own.
+		Files []struct {
+			File string                                  `json:"file"`
+			Menu GetSettings200JSONResponseBodyFilesMenu `json:"menu"`
+		} `json:"files"`
+
+		// Format Leave rules of another format alone, and keep what you have.
+		//
+		// Examples: 1
+		Format   int `json:"format"`
+		Settings []struct {
+			// File Path in BepInEx/config, with forward slashes.
+			//
+			// Examples: some.mod.cfg
+			File string                                     `json:"file"`
+			Key  string                                     `json:"key"`
+			Menu GetSettings200JSONResponseBodySettingsMenu `json:"menu"`
+
+			// Round A starting value is given again when this is higher than before.
+			Round   int                                        `json:"round"`
+			Rule    GetSettings200JSONResponseBodySettingsRule `json:"rule"`
+			Section string                                     `json:"section"`
+
+			// Value Absent or null when the value is the player's own.
+			Value *string `json:"value,omitempty"`
+		} `json:"settings"`
+
+		// TakesOver The ID of the SPT Server Manager whose Server Settings these rules replace.
+		TakesOver *string `json:"takesOver,omitempty"`
+	}
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetSettingsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSettingsResponse) GetJSON200() *struct {
+	// Files The menu choice for settings of a file that have no rule of their own.
+	Files []struct {
+		File string                                  `json:"file"`
+		Menu GetSettings200JSONResponseBodyFilesMenu `json:"menu"`
+	} `json:"files"`
+
+	// Format Leave rules of another format alone, and keep what you have.
+	//
+	// Examples: 1
+	Format   int `json:"format"`
+	Settings []struct {
+		// File Path in BepInEx/config, with forward slashes.
+		//
+		// Examples: some.mod.cfg
+		File string                                     `json:"file"`
+		Key  string                                     `json:"key"`
+		Menu GetSettings200JSONResponseBodySettingsMenu `json:"menu"`
+
+		// Round A starting value is given again when this is higher than before.
+		Round   int                                        `json:"round"`
+		Rule    GetSettings200JSONResponseBodySettingsRule `json:"rule"`
+		Section string                                     `json:"section"`
+
+		// Value Absent or null when the value is the player's own.
+		Value *string `json:"value,omitempty"`
+	} `json:"settings"`
+
+	// TakesOver The ID of the SPT Server Manager whose Server Settings these rules replace.
+	TakesOver *string `json:"takesOver,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSettingsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3405,6 +3706,25 @@ func (c *ClientWithResponses) GetProfilesWithResponse(ctx context.Context, param
 	return ParseGetProfilesResponse(rsp)
 }
 
+// GetSettingsWithResponse What the server decides about this player's mod settings
+//
+// The rules from settings.yaml for the player who asks, and for nobody else. A settings file
+// with a `start` or `locked` value here is on the exclusion list and never sent as a whole.
+//
+// Keep the rules you have when `narconet-settings` is `unknown`: the server then does not say
+// that there are none.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /narconet/settings (the `GetSettings` operationId).
+func (c *ClientWithResponses) GetSettingsWithResponse(ctx context.Context, params *GetSettingsParams, reqEditors ...RequestEditorFn) (*GetSettingsResponse, error) {
+	rsp, err := c.GetSettings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSettingsResponse(rsp)
+}
+
 // GetSptVersionWithResponse The SPT this server runs
 //
 // What a mod's declared compatibility is judged against: a server mod's SptVersion range, and
@@ -3913,6 +4233,96 @@ func ParseGetProfilesResponse(rsp *http.Response) (*GetProfilesResponse, error) 
 				return nil, err
 			}
 			headers.NarconetProfileApplied = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetSettingsResponse parses an HTTP response from a GetSettingsWithResponse call
+func ParseGetSettingsResponse(rsp *http.Response) (*GetSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			// Files The menu choice for settings of a file that have no rule of their own.
+			Files []struct {
+				File string                                  `json:"file"`
+				Menu GetSettings200JSONResponseBodyFilesMenu `json:"menu"`
+			} `json:"files"`
+
+			// Format Leave rules of another format alone, and keep what you have.
+			//
+			// Examples: 1
+			Format   int `json:"format"`
+			Settings []struct {
+				// File Path in BepInEx/config, with forward slashes.
+				//
+				// Examples: some.mod.cfg
+				File string                                     `json:"file"`
+				Key  string                                     `json:"key"`
+				Menu GetSettings200JSONResponseBodySettingsMenu `json:"menu"`
+
+				// Round A starting value is given again when this is higher than before.
+				Round   int                                        `json:"round"`
+				Rule    GetSettings200JSONResponseBodySettingsRule `json:"rule"`
+				Section string                                     `json:"section"`
+
+				// Value Absent or null when the value is the player's own.
+				Value *string `json:"value,omitempty"`
+			} `json:"settings"`
+
+			// TakesOver The ID of the SPT Server Manager whose Server Settings these rules replace.
+			TakesOver *string `json:"takesOver,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetSettingsResponse200Headers
+		if values := rsp.Header.Values("narconet-player"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-player", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetPlayer = value
+		}
+		if values := rsp.Header.Values("narconet-profile-applied"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-profile-applied", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetProfileApplied = value
+		}
+		if values := rsp.Header.Values("narconet-server-id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-server-id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetServerId = value
+		}
+		if values := rsp.Header.Values("narconet-settings"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "narconet-settings", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.NarconetSettings = value
 		}
 		response.Headers200 = &headers
 	}

@@ -218,7 +218,7 @@ public static class SettingsReader
             throw Refuse(place, $"is named from the game folder. Leave out '{NarcoNetConstants.ClientConfigDirectory}/'");
         }
 
-        if (file.Contains('\\') || file.Contains(':') || !file.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase)
+        if (file.AsSpan().ContainsAny("\\:*?\"<>|") || !file.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase)
             || file.Split('/').Any(part => part.TrimEnd('.', ' ').Length == 0))
         {
             throw Refuse(place, "is no settings file. Write its path in 'BepInEx/config' with forward slashes, such as 'some.mod.cfg'");

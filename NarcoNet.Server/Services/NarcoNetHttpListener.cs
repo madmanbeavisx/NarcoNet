@@ -11,6 +11,7 @@ using NarcoNet.Server.Generated;
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Utilities;
 using NarcoNet.Utilities;
+using NarcoNet.Utilities.Settings;
 
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
@@ -36,7 +37,8 @@ public class NarcoNetHttpListener(
     UploadApplyService uploadApply,
     UploadProvenanceService uploadProvenance,
     PlayerGroups playerGroups,
-    ServerIdentity serverIdentity)
+    ServerIdentity serverIdentity,
+    SettingsFile settingsFile)
     : NarcoNetApiBase
 {
     /// <summary>The JSON form of the contract, embedded at build time.</summary>
@@ -54,6 +56,9 @@ public class NarcoNetHttpListener(
 
     /// <summary>Client versions already reported as out of date, so one stale client says it once.</summary>
     private readonly HashSet<string> _announcedOldClients = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Settings files already reported as no longer compared as a whole.</summary>
+    private readonly HashSet<string> _announcedSettingsFiles = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether any path is still under 'enabled: auto', so the common config costs nothing.</summary>
     private bool _hasAutoPaths;
@@ -169,6 +174,7 @@ public class NarcoNetHttpListener(
         ResolvedProfile profile = ProfileResolver.Resolve(requested, player, _config!);
 
         profile = ResolveAutoPaths(profile);
+        profile = ApplySettings(profile);
 
         // Narrowed here rather than per endpoint, because this is the one place that both sees the
         // request and decides what the client may have — and every endpoint reads SyncPaths off the
@@ -192,6 +198,41 @@ public class NarcoNetHttpListener(
 
         AnnounceProfile(profile);
         return profile;
+    }
+
+    private ResolvedProfile ApplySettings(ResolvedProfile profile)
+    {
+        ResolvedProfile applied =
+            ProfileResolver.WithSettings(profile, settingsFile.Current((IReadOnlyCollection<string>)_config!.Profiles.Keys));
+
+        foreach (string file in applied.Settings is { } rules ? ProfileResolver.FilesWithValues(rules) : [])
+        {
+            if (profile.SyncPaths.Exists(syncPath => SyncPathReaches(syncPath, file)))
+            {
+                AnnounceSettingsFile(file);
+            }
+        }
+
+        return applied;
+    }
+
+    private static bool SyncPathReaches(SyncPath syncPath, string file) =>
+        (file + "/").StartsWith(PathHelper.ToUnixPath(syncPath.Path).TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase);
+
+    private void AnnounceSettingsFile(string file)
+    {
+        lock (_announcedSettingsFiles)
+        {
+            if (!_announcedSettingsFiles.Add(file))
+            {
+                return;
+            }
+        }
+
+        logger.LogInformation(
+            "NarcoNet: '{File}' has rules in {SettingsFile} and is inside a sync path. The rules win: the file "
+            + "is no longer sent as a whole, and players keep their other settings in it.",
+            file, SettingsFile.FileName);
     }
 
     /// <summary>
@@ -362,6 +403,17 @@ public class NarcoNetHttpListener(
     protected override Task<IReadOnlyList<string>> GetExclusionsAsync(ResolvedProfile profile, CancellationToken cancellationToken)
     {
         return Task.FromResult<IReadOnlyList<string>>(profile.Exclusions);
+    }
+
+    /// <inheritdoc />
+    protected override async Task GetSettingsAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken)
+    {
+        SettingRules? rules = profile.PlayerKnown && !profile.HoldsBackFirstTimeFiles ? profile.Settings : null;
+
+        context.Response.Headers[NarcoNetHeaders.Settings] = rules is null ? "unknown" : "known";
+        context.Response.ContentType = "application/json";
+        context.Response.StatusCode = 200;
+        await context.Response.WriteAsync((rules ?? SettingRules.Empty).Write(), cancellationToken);
     }
 
     /// <inheritdoc />

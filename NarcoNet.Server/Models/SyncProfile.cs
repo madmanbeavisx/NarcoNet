@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 
 using NarcoNet.Utilities;
+using NarcoNet.Utilities.Settings;
 
 namespace NarcoNet.Server.Models;
 
@@ -120,6 +121,12 @@ public sealed record ResolvedProfile(
     /// </summary>
     public bool HoldsBackFirstTimeFiles { get; init; }
 
+    /// <summary>The rules for this player's settings, or null when settings.yaml could never be read.</summary>
+    public SettingRules? Settings { get; init; } = SettingRules.Empty;
+
+    /// <summary>Which content of settings.yaml <see cref="Settings"/> comes from.</summary>
+    public string SettingsVersion { get; init; } = string.Empty;
+
     /// <summary>Whether a file, by the path clients know it under, is for another group only.</summary>
     public bool IsWithheld(string canonicalPath) =>
         MatchesAny(Withheld, canonicalPath) && !MatchesAny(GroupOnly, canonicalPath);
@@ -167,6 +174,8 @@ public sealed record ResolvedProfile(
     ///     profile get their own entry — two profiles may share a sync path yet exclude different
     ///     files within it, so a single cache would serve one client the other's file list. A name that
     ///     was refused shares the base entry, or asking for a group would return its cached listing.
+    ///
+    ///     Rules for settings take files out of the listing, so a change to them needs a new one.
     /// </summary>
-    public string CacheKey => Outcome == ProfileOutcome.Applied ? Name.ToLowerInvariant() : "(base)";
+    public string CacheKey => (Outcome == ProfileOutcome.Applied ? Name.ToLowerInvariant() : "(base)") + SettingsVersion;
 }

@@ -89,7 +89,8 @@ internal sealed class TestListener
             NullLogger<NarcoNetHttpListener>.Instance, sync, new MimeTypeHelper(), paths,
             keys, staging, apply, provenance,
             new PlayerGroups(new Players(players ?? []), new FikaAdminList(NullLogger<FikaAdminList>.Instance, paths)),
-            new ServerIdentity(NullLogger<ServerIdentity>.Instance, paths));
+            new ServerIdentity(NullLogger<ServerIdentity>.Instance, paths),
+            new SettingsFile(NullLogger<SettingsFile>.Instance, paths));
 
         if (initialize)
         {

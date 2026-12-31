@@ -76,6 +76,11 @@ public static class NarcoNetRoutes
     public const string GetExclusions = "/narconet/exclusions";
 
     /// <summary>
+    ///     What the server decides about this player&apos;s mod settings
+    /// </summary>
+    public const string GetSettings = "/narconet/settings";
+
+    /// <summary>
     ///     Hashes of every file the server holds under the requested sync paths
     /// </summary>
     public const string GetHashes = "/narconet/hashes";
@@ -164,6 +169,12 @@ public static class NarcoNetHeaders
     ///     have through a group, apart per server.
     /// </summary>
     public const string ServerId = "narconet-server-id";
+
+    /// <summary>
+    ///     `known` when the body holds this player&apos;s rules, and `unknown` when the server cannot say: it
+    ///     does not know the player, the client is too old, or settings.yaml has a mistake.
+    /// </summary>
+    public const string Settings = "narconet-settings";
 
     /// <summary>
     ///     Size of the decompressed file. Sent only on a gzip response.
@@ -367,6 +378,20 @@ public abstract class NarcoNetApiBase : IHttpListener
     /// <param name="profile">The profile resolved for this request.</param>
     /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
     protected abstract Task<IReadOnlyList<string>> GetExclusionsAsync(ResolvedProfile profile, CancellationToken cancellationToken);
+
+    /// <summary>
+    ///     What the server decides about this player&apos;s mod settings
+    ///
+    ///     The rules from settings.yaml for the player who asks, and for nobody else. A settings file
+    ///     with a `start` or `locked` value here is on the exclusion list and never sent as a whole.
+    ///
+    ///     Keep the rules you have when `narconet-settings` is `unknown`: the server then does not say
+    ///     that there are none.
+    /// </summary>
+    /// <param name="context">Write the whole response yourself: this operation is not a serialised value.</param>
+    /// <param name="profile">The profile resolved for this request.</param>
+    /// <param name="cancellationToken">Cancelled when the client disconnects or the server shuts down.</param>
+    protected abstract Task GetSettingsAsync(HttpContext context, ResolvedProfile profile, CancellationToken cancellationToken);
 
     /// <summary>
     ///     Hashes of every file the server holds under the requested sync paths
@@ -613,6 +638,18 @@ public abstract class NarcoNetApiBase : IHttpListener
                     if (HttpMethods.IsGet(context.Request.Method))
                     {
                         await WriteJsonAsync(context, await GetExclusionsAsync(profile, requestToken), requestToken);
+                        return;
+                    }
+
+                    await WriteMethodNotAllowedAsync(context, "GET", requestToken);
+                    return;
+                }
+
+                case NarcoNetRoutes.GetSettings:
+                {
+                    if (HttpMethods.IsGet(context.Request.Method))
+                    {
+                        await GetSettingsAsync(context, profile, requestToken);
                         return;
                     }
 

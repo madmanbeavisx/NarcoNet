@@ -260,6 +260,86 @@ paths:
                   type: string
                 examples: [['BepInEx/plugins/sptushonka/', '**/*.log']]
 
+  /narconet/settings:
+    parameters:
+      - $ref: '#/components/parameters/Profile'
+      - $ref: '#/components/parameters/ClientVersion'
+    get:
+      operationId: getSettings
+      tags: [sync]
+      # Written by the type both clients read it with, so the two sides cannot drift apart.
+      x-narconet-raw: true
+      summary: What the server decides about this player's mod settings
+      description: |
+        The rules from settings.yaml for the player who asks, and for nobody else. A settings file
+        with a `start` or `locked` value here is on the exclusion list and never sent as a whole.
+
+        Keep the rules you have when `narconet-settings` is `unknown`: the server then does not say
+        that there are none.
+      responses:
+        '200':
+          description: The rules for this player. Empty when `narconet-settings` is `unknown`.
+          headers:
+            narconet-profile-applied:
+              $ref: '#/components/headers/ProfileApplied'
+            narconet-player:
+              $ref: '#/components/headers/PlayerIdentity'
+            narconet-server-id:
+              $ref: '#/components/headers/ServerId'
+            narconet-settings:
+              $ref: '#/components/headers/Settings'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [format, settings, files]
+                properties:
+                  format:
+                    type: integer
+                    description: Leave rules of another format alone, and keep what you have.
+                    examples: [1]
+                  takesOver:
+                    type: string
+                    description: The ID of the SPT Server Manager whose Server Settings these rules replace.
+                  settings:
+                    type: array
+                    items:
+                      type: object
+                      required: [file, section, key, rule, round, menu]
+                      properties:
+                        file:
+                          type: string
+                          description: Path in BepInEx/config, with forward slashes.
+                          examples: ['some.mod.cfg']
+                        section:
+                          type: string
+                        key:
+                          type: string
+                        value:
+                          type: string
+                          description: Absent or null when the value is the player's own.
+                        rule:
+                          type: string
+                          enum: [own, start, locked]
+                        round:
+                          type: integer
+                          description: A starting value is given again when this is higher than before.
+                        menu:
+                          type: string
+                          enum: [shown, greyed, hidden]
+                  files:
+                    type: array
+                    description: The menu choice for settings of a file that have no rule of their own.
+                    items:
+                      type: object
+                      required: [file, menu]
+                      properties:
+                        file:
+                          type: string
+                        menu:
+                          type: string
+                          enum: [shown, greyed, hidden]
+
   /narconet/hashes:
     parameters:
       - $ref: '#/components/parameters/Profile'
@@ -823,6 +903,14 @@ components:
         no cookie, no such profile, a list of admins it could not read, or a client too old to be
         sent everything. For an unknown player a missing group file says nothing about whether the
         player is still in the group, so the client keeps it.
+      required: true
+      schema:
+        type: string
+        enum: [known, unknown]
+    Settings:
+      description: |
+        `known` when the body holds this player's rules, and `unknown` when the server cannot say: it
+        does not know the player, the client is too old, or settings.yaml has a mistake.
       required: true
       schema:
         type: string

@@ -1,6 +1,7 @@
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Utilities;
 using NarcoNet.Utilities;
+using NarcoNet.Utilities.Settings;
 
 namespace NarcoNet.Server.Services;
 
@@ -122,6 +123,36 @@ public static class ProfileResolver
             ],
         };
     }
+
+    /// <summary>
+    ///     Add the player's rules for settings. A file with a value from the server is no longer
+    ///     compared as a whole: that would take back the player's other settings. It goes on the
+    ///     exclusion list, since a client removes what the server does not list.
+    /// </summary>
+    /// <param name="settings">Null when settings.yaml could never be read.</param>
+    public static ResolvedProfile WithSettings(ResolvedProfile profile, SettingsConfig? settings)
+    {
+        // Without knowing which files have rules, none can be compared.
+        SettingRules? rules = settings?.For(profile.Outcome == ProfileOutcome.Applied ? profile.Name : null);
+        List<string> files = rules is null ? [NarcoNetConstants.ClientConfigDirectory] : [.. FilesWithValues(rules)];
+
+        profile = profile with { Settings = rules, SettingsVersion = settings is null ? "?" : settings.Version };
+
+        return files.Count == 0
+            ? profile
+            : profile with
+            {
+                Exclusions = [.. profile.Exclusions, .. files.Where(file => !profile.Exclusions.Exists(e => SameExclusion(e, file)))],
+                SyncPaths = [.. profile.SyncPaths.Where(syncPath => !files.Exists(
+                    file => (NormalizePath(syncPath.Path) + "/").StartsWith(file + "/", StringComparison.OrdinalIgnoreCase)))],
+            };
+    }
+
+    /// <summary>The settings files that get a value from the server, by the path clients know them under.</summary>
+    public static IEnumerable<string> FilesWithValues(SettingRules rules) => rules.Settings
+        .Where(rule => rule.Rule != SettingRuleKind.Own)
+        .Select(rule => $"{NarcoNetConstants.ClientConfigDirectory}/{rule.File}")
+        .Distinct(StringComparer.OrdinalIgnoreCase);
 
     private static List<FirstTimeRule> ApplyFirstTimeOverrides(
         IReadOnlyList<FirstTimeRule> baseRules, ProfileOverride profile, List<string> unmatched)

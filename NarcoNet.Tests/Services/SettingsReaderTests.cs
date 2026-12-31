@@ -188,6 +188,7 @@ public class SettingsReaderTests
     [InlineData("a.cfg", "S", "K", "value: [1], rule: locked", "value")]
     [InlineData("a.cfg", "S", "K", "value: \"a\\nb\", rule: locked", "line")]
     [InlineData("a.txt", "S", "K", Good, "a.txt")]
+    [InlineData("*.cfg", "S", "K", Good, "*.cfg")]
     [InlineData("../a.cfg", "S", "K", Good, "../a.cfg")]
     [InlineData("x/../a.cfg", "S", "K", Good, "x/../a.cfg")]
     [InlineData("/a.cfg", "S", "K", Good, "/a.cfg")]
