@@ -8,8 +8,10 @@ using BepInEx.Unity.IL2CPP;
 using Comfort.Common;
 using EFT.UI;
 using NarcoNet.Services;
+using NarcoNet.Settings;
 using NarcoNet.UI;
 using NarcoNet.Utilities;
+using NarcoNet.Utilities.Settings;
 using SPTushonka.Common.Http;
 using UnityEngine;
 
@@ -92,6 +94,15 @@ public class NarcoPlugin : BasePlugin
     /// </summary>
     private volatile bool _quitRequested;
 
+    /// <summary>How often to look for settings that mods add while the game runs.</summary>
+    private const float SettingsCheckSeconds = 5f;
+
+    private readonly SettingsKeeper _settings = new(Directory.GetCurrentDirectory(), LoadedMods, Logger.LogInfo);
+    private float _nextSettingsCheck;
+
+    /// <summary>Set when this run brought other values for settings, which some mods only read at their start.</summary>
+    private volatile bool _settingsNeedRestart;
+
     /// <summary>The scene component this plugin runs on. Null until <see cref="Load"/>.</summary>
     private NarcoBehaviour? _behaviour;
     private CancellationTokenSource _cts = new();
@@ -139,6 +150,88 @@ public class NarcoPlugin : BasePlugin
     {
         NarcoBehaviour.Plugin = this;
         _behaviour = AddComponent<NarcoBehaviour>();
+        IL2CPPChainloader.Instance.Finished += KeepStoredSettings;
+    }
+
+    /// <summary>
+    ///     Holds the server's settings from the start, before the server has answered. Finds the rules in
+    ///     the way the patcher does.
+    /// </summary>
+    private void KeepStoredSettings()
+    {
+        try
+        {
+            if (LaunchArguments.Read(Environment.GetCommandLineArgs()) is { Address: { } address, Player: { } player }
+                && StoredRules.Load(Path.Combine(NarcoNetDir, StoredRules.FileName), Logger.LogWarning, out _).ServerAt(address) is { } server)
+            {
+                _settings.Begin(server, player);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"The server's settings are not held until the next sync: {ex.Message}");
+        }
+    }
+
+    private static IReadOnlyList<ModSettings> LoadedMods() =>
+    [
+        .. from mod in IL2CPPChainloader.Instance.Plugins.Values
+        let plugin = mod.Instance as BasePlugin
+        where plugin is not null
+        let file = Path.GetRelativePath(BepInEx.Paths.ConfigPath, plugin.Config.ConfigFilePath).Replace('\\', '/')
+        select new ModSettings(mod.Metadata.Name, file, plugin.Config),
+    ];
+
+    /// <summary>Applies the settings the server sent. Nothing here may keep the files from syncing.</summary>
+    private void TakeSettings(Task<SettingRules?> answer)
+    {
+        try
+        {
+            if (answer.Result is not { } rules || _server.ServerId.Length == 0)
+            {
+                return;
+            }
+
+            if (_settings.Take(_server.ServerId, RequestHandler.Host, RequestHandler.SessionId, rules))
+            {
+                _settingsNeedRestart = true;
+            }
+
+            if (rules.Settings.Any(rule => rule.Value is not null)
+                && !File.Exists(Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.PatcherPath)))
+            {
+                Logger.LogWarning(
+                    $"'{NarcoNetConstants.PatcherPath}' is missing. Mods that read their settings only at their start "
+                    + "may miss a change the server makes. Install NarcoNet's client files again to get it.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning($"The server's settings were not applied: {(ex.InnerException ?? ex).Message}");
+        }
+    }
+
+    /// <summary>
+    ///     Ends a run that needs no restart for its files, but may need one for settings.
+    /// </summary>
+    private void FinishRun()
+    {
+        _pluginFinished = true;
+        if (!_settingsNeedRestart)
+        {
+            return;
+        }
+
+        _settingsNeedRestart = false;
+        if (_configService.IsHeadless())
+        {
+            Logger.LogWarning("The server changed settings of mods here, restarting.");
+            RequestQuit();
+            return;
+        }
+
+        _uiService.ShowRestartWindow(
+            RequestQuit, "The server changed some of your mod settings.\nPlease restart your game to continue.");
     }
 
     /// <summary>
@@ -331,6 +424,12 @@ public class NarcoPlugin : BasePlugin
             return;
         }
 
+        if (Time.realtimeSinceStartup >= _nextSettingsCheck)
+        {
+            _nextSettingsCheck = Time.realtimeSinceStartup + SettingsCheckSeconds;
+            _settings.LookAgain();
+        }
+
         _uiService.HandleGameUIVisibility(_uiService.IsAnyWindowActive);
 
         if (!_uiService.IsAnyWindowActive && _pluginFinished)
@@ -500,6 +599,7 @@ public class NarcoPlugin : BasePlugin
             // this version already in step would otherwise never get one, and every later untick
             // would find nothing it was allowed to remove.
             SaveInstalledRecord(new HashSet<string>());
+            FinishRun();
             return;
         }
         if (SilentMode)
@@ -541,8 +641,8 @@ public class NarcoPlugin : BasePlugin
         }
         else
         {
-            _pluginFinished = true;
             _uiService.HideAllWindows();
+            FinishRun();
         }
     }
 
@@ -597,7 +697,7 @@ public class NarcoPlugin : BasePlugin
                 {
                     // No restart-required files changed — updates were applied immediately.
                     ClearPendingUpdates();
-                    _pluginFinished = true;
+                    FinishRun();
                 }
                 else
                 {
@@ -639,7 +739,7 @@ public class NarcoPlugin : BasePlugin
         // Cancelled by the player, so there is nothing to resume later.
         ClearPendingUpdates();
 
-        _pluginFinished = true;
+        FinishRun();
         await Task.CompletedTask;
     }
 
@@ -1223,6 +1323,14 @@ public class NarcoPlugin : BasePlugin
             );
             yield break;
         }
+
+        Task<SettingRules?> settingsTask = _server.GetSettings();
+        while (!settingsTask.IsCompleted)
+        {
+            yield return null;
+        }
+
+        TakeSettings(settingsTask);
 
         // A raid host has no game UI and is shown no windows, so waiting for one only ever ended in
         // the timeout below — which stops the plugin, and a headless that stops never syncs.

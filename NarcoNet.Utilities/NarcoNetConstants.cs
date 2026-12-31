@@ -30,7 +30,7 @@ public static class NarcoNetConstants
     ///     The oldest client this server will hand its full configuration to.
     ///
     ///     Bumped only when what a client <em>does</em> with the response changes — not for every
-    ///     release. Two breaks so far:
+    ///     release. The breaks so far:
     ///
     ///     1.2.0 introduced sync profiles. A client older than that cannot tell the server it is a
     ///     Fika headless, so it is served the player mod set and ends up unable to host raids.
@@ -43,10 +43,13 @@ public static class NarcoNetConstants
     ///     2.1.0 introduced groups and first-time files. An older client does not say who is playing,
     ///     and would overwrite a player's own settings with the first-time ones on every start.
     ///
+    ///     2.2.0 introduced locked and starting settings. The server no longer sends a settings file
+    ///     that has rules, and an older client would have neither the file nor the values.
+    ///
     ///     Anything below is served NarcoNet's own plugin folder and nothing else, so its only
     ///     available move is to update itself and restart. See NarcoNetHttpListener.
     /// </summary>
-    public const string MinimumCompatibleClient = "2.1.0";
+    public const string MinimumCompatibleClient = "2.2.0";
 
     /// <summary>
     ///     Marks a file the client renamed because it could not be replaced in place — it was still
@@ -60,6 +63,12 @@ public static class NarcoNetConstants
     ///     rather than truncated. Swept on the next start, since a killed process leaves it behind.
     /// </summary>
     public const string PartExtension = ".narconet_part";
+
+    /// <summary>
+    ///     What writes the server's settings before the mods load, as the server offers it. In a folder
+    ///     of its own, since BepInEx only looks for patchers there.
+    /// </summary>
+    public const string PatcherPath = "BepInEx/patchers/" + PluginDirectoryName + "/NarcoNet.Patcher.dll";
 
     /// <summary>Gameroot-relative folder BepInEx keeps plugin settings in.</summary>
     public const string ClientConfigDirectory = "BepInEx/config";

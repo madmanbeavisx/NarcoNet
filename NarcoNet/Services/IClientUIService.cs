@@ -43,7 +43,8 @@ public interface IClientUIService
     /// <summary>
     ///     Shows the restart required window
     /// </summary>
-    void ShowRestartWindow(Action onRestart);
+    /// <param name="message">In place of the usual one</param>
+    void ShowRestartWindow(Action onRestart, string? message = null);
 
     /// <summary>
     ///     Shows the download error window

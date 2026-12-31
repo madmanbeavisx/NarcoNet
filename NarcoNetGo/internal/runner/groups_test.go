@@ -113,7 +113,7 @@ func syncAs(t *testing.T, server, root, player string) {
 	t.Helper()
 
 	previous := Version
-	Version = "2.1.0"
+	Version = "2.2.0"
 	defer func() { Version = previous }()
 
 	keep := false

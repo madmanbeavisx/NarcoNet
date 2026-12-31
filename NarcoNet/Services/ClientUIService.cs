@@ -93,10 +93,10 @@ public class ClientUIService : IClientUIService
     }
 
     /// <inheritdoc/>
-    public void ShowRestartWindow(Action onRestart)
+    public void ShowRestartWindow(Action onRestart, string? message = null)
     {
         _currentRestartAction = onRestart;
-        _restartWindow.Show();
+        _restartWindow.Show(message);
     }
 
     /// <inheritdoc/>

@@ -112,13 +112,13 @@ func TestAGatedClientProposesNoDeletions(t *testing.T) {
 }
 
 func TestOnlyAnOldClientIsGated(t *testing.T) {
-	for _, version := range []string{"2.1.0", "2.1.2", "3.0.0"} {
+	for _, version := range []string{"2.2.0", "2.2.2", "3.0.0"} {
 		if tooOldForServer(version) {
 			t.Errorf("%s should not be gated", version)
 		}
 	}
 
-	for _, version := range []string{"0.0.0-dev", "2.0.9", "1.0.0"} {
+	for _, version := range []string{"0.0.0-dev", "2.1.9", "1.0.0"} {
 		if !tooOldForServer(version) {
 			t.Errorf("%s should be gated", version)
 		}

@@ -7,11 +7,13 @@ namespace NarcoNet.UI;
 public class AlertWindow(float width, float height, string title, string message, string buttonText = "EXIT GAME")
 {
     private readonly AlertButton _alertButton = new(buttonText);
-    private readonly InfoBox _infoBox = new(title, message);
+    private InfoBox _infoBox = new(title, message);
     public bool Active { get; private set; }
 
-    public void Show()
+    /// <param name="otherMessage">In place of the window's usual one.</param>
+    public void Show(string? otherMessage = null)
     {
+        _infoBox = new InfoBox(title, otherMessage ?? message);
         Active = true;
     }
 

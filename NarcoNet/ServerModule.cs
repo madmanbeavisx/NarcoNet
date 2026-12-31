@@ -1,6 +1,7 @@
 using System.Net;
 
 using NarcoNet.Utilities;
+using NarcoNet.Utilities.Settings;
 
 using SPTushonka.Common.Http;
 
@@ -296,6 +297,23 @@ public class ServerModule
     internal async Task<List<string>> GetListExclusions()
     {
         return Json.Deserialize<List<string>>(await GetJsonTask("/narconet/exclusions"));
+    }
+
+    /// <summary>
+    ///     What the server decides about this player's settings. Null when it does not know who is
+    ///     asking, is too old to have settings, or sends something damaged: nothing changes then.
+    /// </summary>
+    internal async Task<SettingRules?> GetSettings()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+        using HttpResponseMessage response = await _httpClient.GetAsync($"{Host}/narconet/settings", timeout.Token);
+
+        // Not captured like the other answers: one from an older server says nothing about the player.
+        bool isKnown = response.IsSuccessStatusCode
+            && response.Headers.TryGetValues("narconet-settings", out IEnumerable<string>? values)
+            && values.FirstOrDefault()?.Trim() == "known";
+
+        return isKnown ? SettingRules.Read(await response.Content.ReadAsStringAsync(timeout.Token)) : null;
     }
 
     internal async Task<Dictionary<string, Dictionary<string, ModFile>>> GetRemoteHashes(List<SyncPath> paths)
