@@ -28,7 +28,8 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
     /// <summary>Guards the locked values of the stored rules, once all mods have loaded.</summary>
     public void Begin(string server, string player)
     {
-        if (StoredRules.Load(_storedFile, log, out _).Of(server, player) is { } rules)
+        if (StoredRules.Load(_storedFile, log, out _).Of(server, player) is { } rules
+            && !ServerSettingsTakeover.IsStillAtWork(gameRoot, rules.TakesOver))
         {
             Keep(rules);
         }
@@ -53,6 +54,11 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
         }
 
         bool isStored = stored.Save(_storedFile, log);
+        if (ServerSettingsTakeover.IsStillAtWork(gameRoot, rules.TakesOver))
+        {
+            return false; // Its removal brings a restart, and the patcher then finds these rules.
+        }
+
         bool isChanged = Apply(server, rules).Any(rule => !known.Contains(Decision.Of(rule)));
 
         // Without the record, the same rules would be new again after every restart.
@@ -84,7 +90,7 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
     /// <returns>Those that changed a value.</returns>
     private List<SettingRule> Apply(string server, SettingRules rules)
     {
-        ReceivedValues? received = ReceivedValues.Load(_receivedFile, log);
+        ReceivedValues? received = ServerSettingsTakeover.LoadNotes(gameRoot, server, rules.TakesOver, log);
         int RoundOf(SettingRule rule) => received?.RoundOf(server, rule) ?? 0;
         List<SettingRule> due =
         [

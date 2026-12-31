@@ -107,6 +107,9 @@ public class NarcoPlugin : BasePlugin
     private readonly SettingsKeeper _settings = new(SettingsRoot, LoadedMods, Logger.LogInfo);
     private float _nextSettingsCheck;
 
+    /// <summary>The SPT Server Manager whose own settings plugin this server's settings replace.</summary>
+    private string? _oldSettingsManager;
+
     /// <summary>Set when this run brought other values for settings, which some mods only read at their start.</summary>
     private volatile bool _settingsNeedRestart;
 
@@ -199,6 +202,7 @@ public class NarcoPlugin : BasePlugin
                 return;
             }
 
+            _oldSettingsManager = rules.TakesOver;
             if (_settings.Take(_server.ServerId, RequestHandler.Host, RequestHandler.SessionId, rules))
             {
                 _settingsNeedRestart = true;
@@ -482,7 +486,7 @@ public class NarcoPlugin : BasePlugin
 
         return new Sync.UninstallSet(
             new HashSet<string>(_uninstalling.Select(sp => sp.Path), StringComparer.OrdinalIgnoreCase),
-            (syncPath, file) => syncPath == ListingRules.GroupPath || _installed.Owns(syncPath, file));
+            (syncPath, file) => syncPath is ListingRules.GroupPath or ListingRules.OldSettingsPath || _installed.Owns(syncPath, file));
     }
 
     /// <summary>
@@ -558,18 +562,33 @@ public class NarcoPlugin : BasePlugin
         List<string> lost = ListingRules.Apply(
             _localModFiles, _remoteModFiles, _delivered, _server.ServerId, _server.PlayerKnown, _deliveredReadable, IsOnDisk, switchedOff);
 
-        if (lost.Count == 0)
+        if (lost.Count > 0)
+        {
+            Logger.LogInfo($"NarcoNet: removing {lost.Count} file(s) that are only for a group you are no longer in.");
+            TakeOut(ListingRules.GroupPath, "Mods you no longer have access to", lost);
+        }
+
+        if (_oldSettingsManager is null)
         {
             return;
         }
 
-        Logger.LogInfo($"NarcoNet: removing {lost.Count} file(s) that are only for a group you are no longer in.");
+        // A file that is excluded cannot be removed, so it counts as one that stays.
+        IReadOnlyList<string> old = ServerSettingsTakeover.FilesToRemove(Directory.GetCurrentDirectory(), _oldSettingsManager,
+            file => ListingRules.MayBeListed(_remoteModFiles, switchedOff, file) || !IsOnDisk(file));
+        if (old.Count > 0)
+        {
+            Logger.LogInfo("NarcoNet: removing Server Settings, which is now part of NarcoNet.");
+            TakeOut(ListingRules.OldSettingsPath, "Server Settings (now part of NarcoNet)", old);
+        }
+    }
 
+    private void TakeOut(string standIn, string name, IReadOnlyCollection<string> files)
+    {
         // Taken out the way a retired path is: enforced, so it does not depend on whether this player
         // lets NarcoNet delete files, and exempt from the guard against emptied paths.
-        _uninstalling.Add(new SyncPath(ListingRules.GroupPath, "Mods you no longer have access to", Enforced: true));
-        _localModFiles[ListingRules.GroupPath] =
-            lost.ToDictionary(file => file, _ => new ModFile(string.Empty), StringComparer.OrdinalIgnoreCase);
+        _uninstalling.Add(new SyncPath(standIn, name, Enforced: true));
+        ListingRules.TakeOut(_localModFiles, standIn, files);
     }
 
     /// <summary>

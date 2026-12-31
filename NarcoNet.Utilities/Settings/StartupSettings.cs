@@ -19,12 +19,13 @@ public static class StartupSettings
 
             string data = Path.Combine(gameRoot, NarcoNetConstants.DataDirectoryName);
             StoredRules stored = StoredRules.Load(Path.Combine(data, StoredRules.FileName), log, out _);
-            if (stored.ServerAt(address) is not { } server || stored.Of(server, player) is not { } rules)
+            if (stored.ServerAt(address) is not { } server || stored.Of(server, player) is not { } rules
+                || ServerSettingsTakeover.IsStillAtWork(gameRoot, rules.TakesOver))
             {
                 return;
             }
 
-            Apply(gameRoot, server, rules.Settings, Path.Combine(data, ReceivedValues.FileName), log);
+            Apply(gameRoot, server, rules, Path.Combine(data, ReceivedValues.FileName), log);
         }
         catch (Exception e)
         {
@@ -32,9 +33,10 @@ public static class StartupSettings
         }
     }
 
-    private static void Apply(string gameRoot, string server, IReadOnlyList<SettingRule> rules, string receivedFile, Action<string> log)
+    private static void Apply(string gameRoot, string server, SettingRules sent, string receivedFile, Action<string> log)
     {
-        ReceivedValues? received = ReceivedValues.Load(receivedFile, log);
+        IReadOnlyList<SettingRule> rules = sent.Settings;
+        ReceivedValues? received = ServerSettingsTakeover.LoadNotes(gameRoot, server, sent.TakesOver, log);
         if (received is null)
         {
             rules = [.. rules.Where(rule => rule.Rule != SettingRuleKind.Start)];

@@ -18,6 +18,27 @@ public static class ListingRules
     /// </summary>
     public const string GroupPath = "NarcoNet: group files";
 
+    /// <summary>The same for the files of the plugin that NarcoNet's own settings replace.</summary>
+    public const string OldSettingsPath = "NarcoNet: Server Settings";
+
+    /// <summary>
+    ///     Moves files to a stand-in path that is taken out as a whole, so that no other path deals with
+    ///     them as well.
+    /// </summary>
+    public static void TakeOut(SyncPathModFiles local, string standIn, IReadOnlyCollection<string> files)
+    {
+        HashSet<string> names = files.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (Dictionary<string, ModFile> listed in local.Values)
+        {
+            foreach (string file in listed.Keys.Where(file => names.Contains(file.Replace('\\', '/'))).ToList())
+            {
+                listed.Remove(file);
+            }
+        }
+
+        local[standIn] = files.ToDictionary(file => file, _ => new ModFile(string.Empty), StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Apply the rules to both listings.</summary>
     /// <param name="local">What this install holds, by sync path.</param>
     /// <param name="remote">
@@ -211,6 +232,10 @@ public static class ListingRules
 
     private static HashSet<string> Listed(SyncPathModFiles remote) =>
         remote.Values.SelectMany(files => files.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether the server still has a file, or cannot be asked because the player switched its path off.</summary>
+    public static bool MayBeListed(SyncPathModFiles remote, IReadOnlyCollection<string> switchedOff, string file) =>
+        Listed(remote).Contains(file) || IsUnder(switchedOff, file);
 
     private static bool IsUnder(IEnumerable<string> syncPaths, string file) =>
         syncPaths.Select(path => path.Replace('\\', '/').TrimEnd('/')).Any(path =>
