@@ -126,6 +126,15 @@ public class PlayerGroupsTests : IDisposable
     }
 
     [Fact]
+    public void A_Later_Group_Does_Not_Hide_That_Fikas_List_Is_Missing()
+    {
+        // Known as a tester would tell the client to remove the admin mods it may still be owed.
+        WriteFika("{ server: ");
+
+        Assert.Equal(new PlayerIdentity("testers", false), _groups.Identify(Alice, Config(FikaAdmins(), With("testers", Alice))));
+    }
+
+    [Fact]
     public void Fika_Is_Not_Read_When_No_Profile_Asks_For_It()
     {
         Assert.Equal(new PlayerIdentity(null, true), _groups.Identify(Alice, Config(With("vip", Bob))));

@@ -176,7 +176,14 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		return err
 	}
 
-	exclusions, err := compileExclusions(remoteExclusions, localExclusions)
+	// A server without an ID is older than these rules, and one that gates this client is not saying
+	// what it has.
+	var rules *groupRules
+	if !gated {
+		rules = newGroupRules(install, narconet, applier, out)
+	}
+
+	exclusions, err := compileExclusions(rules.exclusions(remoteExclusions), localExclusions)
 	if err != nil {
 		return err
 	}
@@ -240,13 +247,7 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 
 	offered := fileset.FromRemote(remoteHashes)
 
-	// Before the exclusions: a file the player excluded is still one the server offers them. A server
-	// without an ID is older than these rules, and one that gates this client is not saying what it has.
-	rules := newGroupRules(install, narconet, applier, out)
-	if gated {
-		rules = nil
-	}
-
+	// Before the exclusions: a file the player excluded is still one the server offers them.
 	lost := rules.apply(local, offered, syncPaths, enabled)
 
 	remote := filterRemote(offered, enabled, exclusions)

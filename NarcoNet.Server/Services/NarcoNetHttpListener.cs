@@ -75,13 +75,6 @@ public class NarcoNetHttpListener(
     /// </summary>
     private ResolvedProfile GateOutOfDateClient(HttpContext context, ResolvedProfile profile)
     {
-        if (_config!.SelfUpdatePath is not { } selfUpdate)
-        {
-            // Nothing to update the client with, so gating would only strand it. ConfigService has
-            // already said why at startup.
-            return profile;
-        }
-
         string reported = context.Request.Headers.TryGetValue(NarcoNetHeaders.ClientVersion, out StringValues raw)
             ? raw.ToString()
             : string.Empty;
@@ -89,6 +82,13 @@ public class NarcoNetHttpListener(
         if (!ClientCompatibility.IsTooOld(reported))
         {
             return profile;
+        }
+
+        if (_config!.SelfUpdatePath is not { } selfUpdate)
+        {
+            // Nothing to update the client with, so gating would only strand it. ConfigService has
+            // already said why at startup.
+            return profile with { HoldsBackFirstTimeFiles = true };
         }
 
         AnnounceOldClient(reported);
@@ -389,6 +389,18 @@ public class NarcoNetHttpListener(
 
         Dictionary<string, Dictionary<string, ModFile>> hashResults =
             await syncService.HashModFilesAsync(pathsToHash, profile, cancellationToken);
+
+        if (profile.HoldsBackFirstTimeFiles)
+        {
+            // Copies, because the listing is cached and shared with clients that do know the rule.
+            hashResults = hashResults.ToDictionary(
+                path => path.Key,
+                path => path.Value.ToDictionary(
+                    file => file.Key,
+                    file => file.Value.Once > 0 ? file.Value with { Hash = string.Empty } : file.Value,
+                    path.Value.Comparer),
+                hashResults.Comparer);
+        }
 
         foreach (KeyValuePair<string, Dictionary<string, ModFile>> pathHash in hashResults)
         {

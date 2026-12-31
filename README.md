@@ -48,6 +48,9 @@ start. The standalone client runs outside the game and has to be told who plays:
 `NarcoNet_Data/NarcoNetSync.ini`. Without it you get the files everyone gets, and
 nothing you have through a group is removed.
 
+Everyone has to use NarcoNet 2.1.0 or newer. An older client gets neither a
+group's files nor first-time files.
+
 A profile ID is not a password. Groups keep admin mods away from ordinary
 players, not from somebody who knows an admin's ID and sets out to get them.
 

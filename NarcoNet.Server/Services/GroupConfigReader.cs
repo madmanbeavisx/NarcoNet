@@ -33,10 +33,17 @@ internal static class GroupConfigReader
         .. NarcoNetConstants.SptClientFiles,
     ];
 
+    private static readonly string[] GroupKeys = ["fikaAdmins", "members", "only", "firstTime"];
+    private static readonly string[] ProfileKeys = ["syncPaths", "exclusions", .. GroupKeys];
+
+    private static readonly Regex DriveLetter = new("^[a-zA-Z]:");
+
     /// <summary>Add the group keys of one profile to what was already read of it.</summary>
     public static ProfileOverride ReadProfile(ProfileOverride profile, Dictionary<object, object> body, string name)
     {
         string owner = $"profile '{name}'";
+        RefuseMisspelledKeys(body, owner);
+
         (List<object> firstTimeAdd, List<string> firstTimeRemove) = ConfigService.ReadAddRemove(body, "firstTime", name);
 
         ProfileOverride read = profile with
@@ -61,6 +68,48 @@ internal static class GroupConfigReader
         }
 
         return read;
+    }
+
+    /// <summary>
+    ///     A misspelled 'only' would give everyone the group's mods. Unknown keys in a profile that has
+    ///     nothing to do with groups are ignored, as they always were.
+    /// </summary>
+    private static void RefuseMisspelledKeys(Dictionary<object, object> body, string owner)
+    {
+        List<string> keys = [.. body.Keys.Select(key => key.ToString() ?? string.Empty)];
+        bool usesGroupKeys = keys.Exists(GroupKeys.Contains);
+
+        foreach (string key in keys.Where(key => !ProfileKeys.Contains(key)))
+        {
+            string? meant = Array.Find(GroupKeys, known => Distance(key.ToLowerInvariant(), known.ToLowerInvariant()) <= 2);
+
+            if (meant != null || usesGroupKeys)
+            {
+                throw Refuse(owner, $"has the unknown key '{key}'"
+                    + (meant != null ? $". Did you mean '{meant}'?" : $". Known are {string.Join(", ", ProfileKeys)}"));
+            }
+        }
+    }
+
+    /// <summary>How many letters have to be added, dropped or changed to turn one word into the other.</summary>
+    private static int Distance(string left, string right)
+    {
+        int[] row = [.. Enumerable.Range(0, right.Length + 1)];
+
+        for (var i = 1; i <= left.Length; i++)
+        {
+            int diagonal = row[0];
+            row[0] = i;
+
+            for (var j = 1; j <= right.Length; j++)
+            {
+                int changed = diagonal + (left[i - 1] == right[j - 1] ? 0 : 1);
+                diagonal = row[j];
+                row[j] = Math.Min(changed, Math.Min(row[j], row[j - 1]) + 1);
+            }
+        }
+
+        return row[^1];
     }
 
     /// <summary>Read a 'firstTime' list, whose entries are a path or an object with 'path' and 'round'.</summary>
@@ -136,6 +185,15 @@ internal static class GroupConfigReader
         if (pattern.Contains('\\'))
         {
             throw Refuse(owner, $"has '{pattern}' in '{key}'. Write paths with forward slashes");
+        }
+
+        // None of these can match anything, which for 'only' would mean that everyone gets the file.
+        if (pattern.StartsWith('/') || pattern.StartsWith("./", StringComparison.Ordinal)
+            || pattern.StartsWith("../", StringComparison.Ordinal) || pattern.StartsWith("user/", StringComparison.OrdinalIgnoreCase)
+            || DriveLetter.IsMatch(pattern))
+        {
+            throw Refuse(owner, $"has '{pattern}' in '{key}'. Write the path from the game folder, such as "
+                + "'BepInEx/plugins/Mod' or 'SPT_Runtime/user/mods/Mod'");
         }
 
         return pattern;

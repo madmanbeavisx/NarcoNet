@@ -30,6 +30,9 @@ type ServerRecord struct {
 	Once map[string]int `json:"once"`
 
 	Group []string `json:"group"`
+
+	// Exclusions is what the server sent when it last knew who was playing. Nil if it never did.
+	Exclusions []string `json:"exclusions"`
 }
 
 // NewDelivered is an empty record.
@@ -74,16 +77,29 @@ func (d *Delivered) SetRound(server, path string, round int) {
 	once[path] = round
 }
 
-// OnceFiles is every first-time file the player was given.
-func (d *Delivered) OnceFiles(server string) []string {
-	files := make([]string, 0, len(d.server(server).Once))
-	for path := range d.server(server).Once {
-		files = append(files, path)
+// OnceFiles is every file that any server gave the player once.
+func (d *Delivered) OnceFiles() []string {
+	var files []string
+
+	for _, record := range d.Servers {
+		for path := range record.Once {
+			files = append(files, path)
+		}
 	}
 
 	sort.Strings(files)
 
 	return files
+}
+
+// Exclusions is what the server sent when it last knew who was playing, or nil if it never did.
+func (d *Delivered) Exclusions(server string) []string {
+	return d.server(server).Exclusions
+}
+
+// SetExclusions replaces them.
+func (d *Delivered) SetExclusions(server string, exclusions []string) {
+	d.server(server).Exclusions = append([]string{}, exclusions...)
 }
 
 // GroupFiles is every file that came through a group.

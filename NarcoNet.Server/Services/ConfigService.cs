@@ -136,7 +136,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         ValidateConfig(rawSyncPaths, exclusions, profiles, configPath);
 
-        ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions);
+        ExcludeOwnGeneratedFiles(modPath, rawSyncPaths, exclusions, profiles);
         ExcludeTransientArtifacts(exclusions);
         ExcludeSptClientFiles(rawSyncPaths, exclusions);
         ExcludeFikaServerSettings(rawSyncPaths, exclusions, profiles);
@@ -449,22 +449,11 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>
     /// Find config file (checks YAML first, then JSON)
     /// </summary>
-    private static string? FindConfigFile(string modPath)
-    {
-        // Check YAML variants
-        string yamlPath = Path.Combine(modPath, "config.yaml");
-        if (File.Exists(yamlPath)) return yamlPath;
+    private static string? FindConfigFile(string modPath) =>
+        ConfigFileNames.Select(name => Path.Combine(modPath, name)).FirstOrDefault(File.Exists);
 
-        string ymlPath = Path.Combine(modPath, "config.yml");
-        if (File.Exists(ymlPath)) return ymlPath;
-
-        // Check JSON variants
-        string jsoncPath = Path.Combine(modPath, "config.jsonc");
-        if (File.Exists(jsoncPath)) return jsoncPath;
-
-        string jsonPath = Path.Combine(modPath, "config.json");
-        return File.Exists(jsonPath) ? jsonPath : null;
-    }
+    /// <summary>The names the config may have, the preferred one first.</summary>
+    internal static readonly string[] ConfigFileNames = ["config.yaml", "config.yml", "config.jsonc", "config.json"];
 
     /// <summary>Everything a config file states, before any of it is validated or defaulted.</summary>
     private sealed record ParsedConfig(
@@ -1200,7 +1189,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         }
     }
 
-    private void ExcludeOwnGeneratedFiles(string modPath, List<SyncPath> syncPaths, List<string> exclusions)
+    private void ExcludeOwnGeneratedFiles(
+        string modPath, List<SyncPath> syncPaths, List<string> exclusions, Dictionary<string, ProfileOverride> profiles)
     {
         string relative = Path.GetRelativePath(paths.GameRoot, modPath);
 
@@ -1214,7 +1204,19 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         // Exclusions are config values, so they are written the way the config writes them.
         string modDir = paths.ToCanonical(PathHelper.ToUnixPath(relative)).TrimEnd('/');
 
-        if (!syncPaths.Any(sp => Covers(sp.Path, modDir)))
+        // SyncService withholds the config whatever this list says, and a client deletes what the server
+        // does not list. On a machine that is both, that would be the server's own config.
+        string[] configs = [.. ConfigFileNames.Select(name => $"{modDir}/{name}")];
+        foreach (ProfileOverride profile in profiles.Values)
+        {
+            profile.ExclusionsToRemove.RemoveAll(
+                removal => Array.Exists(configs, config => Glob.CreateNoEnd(removal).IsMatch(config)));
+        }
+
+        // A path only one profile adds reaches them just the same.
+        IEnumerable<SyncPath> all = syncPaths.Concat(profiles.Values.SelectMany(profile => profile.SyncPathsToAdd));
+
+        if (!all.Any(sp => Covers(sp.Path, modDir) || Covers(modDir, sp.Path)))
         {
             return;
         }
@@ -1230,6 +1232,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             // identical between restarts, so it would not churn, but it is the server's reference
             // copy and there is nothing for a client to do with it.
             ($"{modDir}/{SampleConfigFileName}", $"{modDir}/{SampleConfigFileName}"),
+            .. configs.Select(config => (config, config)),
         ];
 
         var added = new List<string>();
@@ -1250,8 +1253,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
         }
 
         logger.LogInformation(
-            "NarcoNet: '{ModDir}' is inside a sync path. Excluding what NarcoNet generates there ({Patterns}), "
-            + "which changes on every hash computation and would otherwise be pushed to every client each time.",
+            "NarcoNet: '{ModDir}' is inside a sync path. Excluding NarcoNet's own files there ({Patterns}): what it "
+            + "generates changes on every hash computation, and the config names your groups and their members.",
             modDir, string.Join(", ", added));
     }
 

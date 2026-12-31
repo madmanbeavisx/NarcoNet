@@ -69,6 +69,9 @@ public class NarcoPlugin : BasePlugin
     /// <summary>What each server gave this player once, and what came through a group.</summary>
     private Delivered _delivered = new();
 
+    /// <summary>False when there was a record of that and it was damaged.</summary>
+    private bool _deliveredReadable = true;
+
     /// <summary>Sync paths being taken out this run: unticked by the player, or retired by the server.</summary>
     private List<SyncPath> _uninstalling = [];
 
@@ -418,6 +421,23 @@ public class NarcoPlugin : BasePlugin
     }
 
     /// <summary>
+    ///     Read what this player was given before.
+    /// </summary>
+    /// <returns>The exclusions to sync with, which depend on it.</returns>
+    private List<string> LoadDelivered(List<string> served)
+    {
+        // An older server has neither groups nor first-time files, and nothing to keep a record under.
+        if (_server.ServerId.Length == 0)
+        {
+            return served;
+        }
+
+        _delivered = Delivered.Load(DeliveredPath, Logger.LogWarning, out _deliveredReadable);
+
+        return ListingRules.Exclusions(served, _delivered, _server.ServerId, _server.PlayerKnown);
+    }
+
+    /// <summary>
     ///     Apply the rules for first-time and group files to both listings, and queue the removal of
     ///     what came through a group this player has left.
     /// </summary>
@@ -429,10 +449,8 @@ public class NarcoPlugin : BasePlugin
             return;
         }
 
-        _delivered = Delivered.Load(DeliveredPath, Logger.LogWarning, out bool readable);
-
         List<string> lost = ListingRules.Apply(
-            _localModFiles, _remoteModFiles, _delivered, _server.ServerId, _server.PlayerKnown, readable, IsOnDisk, switchedOff);
+            _localModFiles, _remoteModFiles, _delivered, _server.ServerId, _server.PlayerKnown, _deliveredReadable, IsOnDisk, switchedOff);
 
         if (lost.Count == 0)
         {
@@ -1256,6 +1274,7 @@ public class NarcoPlugin : BasePlugin
         _uiService.UpdateDiagnosticStep("local_hash", "Hashing local files...", DiagnosticState.InProgress);
 
         {
+            exclusions = LoadDelivered(exclusions);
             _remoteExclusions = exclusions;
 
             // NarcoNet's own folder is off-limits to syncing, whatever the server says.

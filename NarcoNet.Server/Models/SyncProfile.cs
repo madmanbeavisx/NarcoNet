@@ -114,6 +114,12 @@ public sealed record ResolvedProfile(
     /// <summary>Files this client is given once and then owns.</summary>
     public List<FirstTimeRule> FirstTime { get; init; } = [];
 
+    /// <summary>
+    ///     Set for a client from before first-time files. It would take them for ordinary ones and
+    ///     replace the player's copy, so it is told there is nothing to compare.
+    /// </summary>
+    public bool HoldsBackFirstTimeFiles { get; init; }
+
     /// <summary>Whether a file, by the path clients know it under, is for another group only.</summary>
     public bool IsWithheld(string canonicalPath) =>
         MatchesAny(Withheld, canonicalPath) && !MatchesAny(GroupOnly, canonicalPath);

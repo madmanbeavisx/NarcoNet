@@ -10,7 +10,8 @@ import (
 )
 
 const gameClientWrote = `{"servers":{"11111111-1111-1111-1111-111111111111":` +
-	`{"once":{"BepInEx/config/SAIN.cfg":2},"group":["BepInEx/plugins/AdminTool/Tool.dll"]}}}`
+	`{"once":{"BepInEx/config/SAIN.cfg":2},"group":["BepInEx/plugins/AdminTool/Tool.dll"],` +
+	`"exclusions":["**/*.log"]},"22222222-2222-2222-2222-222222222222":{"once":{},"group":[],"exclusions":null}}}`
 
 func deliveredAt(t *testing.T, content string) string {
 	t.Helper()
@@ -40,6 +41,14 @@ func TestReadsWhatTheGameClientWrote(t *testing.T) {
 		files := record.GroupFiles("11111111-1111-1111-1111-111111111111")
 		if !slices.Equal(files, []string{"BepInEx/plugins/AdminTool/Tool.dll"}) {
 			t.Errorf("group files = %v", files)
+		}
+
+		if got := record.Exclusions("11111111-1111-1111-1111-111111111111"); !slices.Equal(got, []string{"**/*.log"}) {
+			t.Errorf("exclusions = %v", got)
+		}
+
+		if got := record.Exclusions("22222222-2222-2222-2222-222222222222"); got != nil {
+			t.Errorf("exclusions = %v, want none noted", got)
 		}
 
 		if err := installed.SaveDelivered(path, record, nil); err != nil {

@@ -24,6 +24,12 @@ public sealed class Delivered
 
         [JsonPropertyName("group")]
         public List<string> Group { get; set; } = [];
+
+        /// <summary>
+        ///     The server's exclusions when it last knew who was playing. Null if it never did.
+        /// </summary>
+        [JsonPropertyName("exclusions")]
+        public List<string>? Exclusions { get; set; }
     }
 
     /// <summary>The round of a first-time file the player was given, or zero for none.</summary>
@@ -32,16 +38,22 @@ public sealed class Delivered
 
     public void SetRound(string server, string file, int round) => For(server).Once[file] = round;
 
-    /// <summary>Every first-time file the player was given.</summary>
-    public IEnumerable<string> OnceFiles(string server) =>
-        Servers.TryGetValue(server, out ServerRecord? record) ? record.Once.Keys : [];
-
     public IReadOnlyList<string> GroupFiles(string server) =>
         Servers.TryGetValue(server, out ServerRecord? record) ? record.Group : [];
 
     public void SetGroupFiles(string server, IEnumerable<string> files) =>
         For(server).Group =
             [.. files.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(file => file, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Every file that any server gave the player once.</summary>
+    public IEnumerable<string> OnceFilesOfAnyServer() => Servers.Values.SelectMany(record => record.Once.Keys);
+
+    /// <summary>The server's exclusions when it last knew who was playing, or null if it never did.</summary>
+    public IReadOnlyList<string>? ExclusionsOf(string server) =>
+        Servers.TryGetValue(server, out ServerRecord? record) ? record.Exclusions : null;
+
+    public void SetExclusions(string server, IEnumerable<string> exclusions) =>
+        For(server).Exclusions = [.. exclusions];
 
     private ServerRecord For(string server)
     {
@@ -86,6 +98,11 @@ public sealed class Delivered
                 }
 
                 record.SetGroupFiles(server, [.. record.GroupFiles(server), .. read.Group]);
+
+                if (read.Exclusions != null)
+                {
+                    record.SetExclusions(server, read.Exclusions);
+                }
             }
 
             return record;

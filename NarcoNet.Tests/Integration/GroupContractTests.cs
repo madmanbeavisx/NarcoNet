@@ -163,6 +163,24 @@ public class GroupContractTests : IDisposable
     }
 
     [Fact]
+    public async Task A_Client_That_Is_Too_Old_Leaves_First_Time_Files_Alone()
+    {
+        // It does not know what "once" means, and would replace the player's copy at every start. It is
+        // only gated when the server has the plugin to give it, which the default config excludes.
+        TestListener built = Build([new(Preset)]);
+
+        Assert.NotEmpty((await FileAsync(built, Player, Preset)).GetProperty("Hash").GetString()!);
+
+        TestResponse old = await built.GetAsync(NarcoNetRoutes.GetHashes, Player, clientVersion: "2.0.0");
+        JsonElement files = JsonDocument.Parse(old.Body).RootElement.GetProperty(Plugins);
+        Assert.Equal(string.Empty, files.GetProperty(Preset).GetProperty("Hash").GetString());
+        Assert.NotEmpty(files.GetProperty(Common).GetProperty("Hash").GetString()!);
+
+        // One listing is cached for both, and must not come back changed.
+        Assert.NotEmpty((await FileAsync(built, Player, Preset)).GetProperty("Hash").GetString()!);
+    }
+
+    [Fact]
     public async Task The_Server_Id_Survives_A_Restart()
     {
         string first = (await Build([]).GetAsync(NarcoNetRoutes.GetHashes)).Headers[NarcoNetHeaders.ServerId];

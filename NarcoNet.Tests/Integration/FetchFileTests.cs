@@ -228,6 +228,32 @@ public class FetchFileTests : IDisposable
         Assert.Equal(["BepInEx/plugins/Linked/NarcoNet.Server.dll"], await ListedAsync(built, new SyncPath(Plugins)));
     }
 
+    // ---- NarcoNet's own config, which names the admins and their mods -------------------------
+
+    [Theory]
+    [InlineData(ServerMods, "config.yaml")]
+    [InlineData(ServerMods, "config.yml")]
+    [InlineData(ServerMods, "config.json")]
+    [InlineData(ServerMods, "config.jsonc")]
+    [InlineData(OwnFolder + "/config.yaml", "config.yaml")]
+    public async Task The_Config_Is_Neither_Served_Nor_Listed(string syncPath, string name)
+    {
+        TestListener built = Build([new SyncPath(syncPath)]);
+        Write(OwnFolder + "/" + name);
+
+        await AssertRefusedAsync(built, OwnFolder + "/" + name);
+        Assert.DoesNotContain(OwnFolder + "/" + name, await ListedAsync(built, new SyncPath(syncPath)));
+    }
+
+    [Fact]
+    public async Task Another_Mods_Config_Is_Still_Served()
+    {
+        TestListener built = Build([new SyncPath(ServerMods)]);
+        Write(ServerMods + "/OtherMod/config.yaml");
+
+        Assert.Equal(200, (await FetchAsync(built, ServerMods + "/OtherMod/config.yaml")).Status);
+    }
+
     // ---- Fika's settings, which hold its API key --------------------------------------------
 
     [Theory]

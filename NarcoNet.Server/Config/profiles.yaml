@@ -129,6 +129,9 @@ profiles:
   # only        files for this group and nobody else. Everyone else is not
   #             offered them and cannot download them, and a player who
   #             leaves the group loses them at their next start.
+  #             Write the full name: 'AdminTool' does not cover
+  #             'AdminTool.dll'. An entry that matches nothing is reported
+  #             in the server's log, because the mod is then for everyone.
   #
   # 'only' is not an exclusion. An exclusion tells a client to leave its
   # copy alone, so a former admin would keep the mod.

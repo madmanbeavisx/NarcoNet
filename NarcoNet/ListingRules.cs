@@ -53,9 +53,13 @@ public static class ListingRules
             }
         }
 
+        // Signed in here before and not now. A file may be first-time only for their group.
+        bool notNow = !playerKnown && record.ExclusionsOf(server) != null;
+
         foreach (Dictionary<string, ModFile> files in remote.Values)
         {
-            foreach ((string file, ModFile offered) in files.Where(entry => entry.Value.Once > 0).ToList())
+            foreach ((string file, ModFile offered) in files
+                         .Where(entry => entry.Value.Once > 0 || (notNow && record.RoundOf(server, entry.Key) > 0)).ToList())
             {
                 ModFile? held = mine.TryGetValue(file, out (string, ModFile File) entry) ? entry.File : null;
 
@@ -70,7 +74,9 @@ public static class ListingRules
 
         HashSet<string> listed = Listed(remote);
 
-        foreach (string file in record.OnceFiles(server).Where(file => !listed.Contains(file)))
+        // Of any server: one that does not have the file would delete the player's copy, and the one
+        // that gave it would not give it again.
+        foreach (string file in record.OnceFilesOfAnyServer().Where(file => !listed.Contains(file)))
         {
             Overlook(file);
         }
@@ -104,6 +110,24 @@ public static class ListingRules
                 }
             }
         }
+    }
+
+    /// <summary>
+    ///     The exclusions to sync with. A server that does not know who is asking sends only what
+    ///     applies to everyone, so the ones it sent when it did still hold: they may be the player's
+    ///     group's, and what they protect would be replaced or removed.
+    /// </summary>
+    public static List<string> Exclusions(
+        IReadOnlyCollection<string> served, Delivered record, string server, bool playerKnown)
+    {
+        if (!playerKnown)
+        {
+            return [.. served.Union(record.ExclusionsOf(server) ?? [])];
+        }
+
+        record.SetExclusions(server, served);
+
+        return [.. served];
     }
 
     /// <summary>Whether a first-time file is to be fetched, noting what is already settled.</summary>

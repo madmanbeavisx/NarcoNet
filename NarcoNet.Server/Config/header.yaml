@@ -144,8 +144,9 @@ syncPaths:
   # server, even while the path says 'enabled: false'. Add every settings
   # file with a secret in it to 'exclusions'.
   #
-  # NarcoNet holds back two things by itself, whatever is written here: its
-  # own data folder, and Fika's settings (fika-server/assets/configs).
+  # NarcoNet holds back three things by itself, whatever is written here: its
+  # own data folder, this config file, and Fika's settings
+  # (fika-server/assets/configs).
   #
   # To share them, for example to mirror a second server, take the '# ' off
   # each line of the block at the end of this section.

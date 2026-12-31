@@ -95,6 +95,9 @@ public class SyncService
         [
             new PrivateFolder(Path.Combine(paths.ModFolder, NarcoNetConstants.ServerDataDirectoryName)),
             new PrivateFolder(paths.ResolveFullPath(NarcoNetConstants.FikaServerSettings)),
+
+            // Names the admins and their mods, and a profile ID is all it takes to be served as one.
+            .. ConfigService.ConfigFileNames.Select(name => new PrivateFolder(Path.Combine(paths.ModFolder, name))),
         ];
     }
 

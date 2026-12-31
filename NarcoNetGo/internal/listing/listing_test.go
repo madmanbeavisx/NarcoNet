@@ -82,6 +82,7 @@ func (i *install) sync(files listed) outcome {
 	remote.Set(plugins, offered)
 
 	run := listing.Run{Server: i.server, PlayerKnown: !i.unknown, Exists: i.exists}
+	listing.Exclusions(nil, i.record, run)
 	lost := listing.Apply(local, remote, i.record, run, !i.unreadable, []string{plugins}, nil)
 
 	plan := syncplan.Build([]api.SyncPath{{Path: plugins}}, local, remote, syncplan.Options{GameRoot: i.t.TempDir()}).Paths[0]
@@ -154,6 +155,54 @@ func TestADeclinedFileIsOfferedAgain(t *testing.T) {
 	i.decline = true
 	i.sync(listed{preset: once("1", 1)})
 	i.expect("after a decline", i.sync(listed{preset: once("1", 1)}), outcome{added: []string{preset}})
+}
+
+func TestWhatWasGivenOnceStaysThePlayersWhileTheServerDoesNotKnowThem(t *testing.T) {
+	i := newInstall(t)
+	i.sync(listed{preset: once("1", 1)})
+	i.disk[preset] = "mine"
+
+	i.unknown = true
+	i.expect("an ordinary file for everybody else", i.sync(listed{preset: always("1")}), outcome{})
+}
+
+func TestSomeoneWhoNeverSignsInStillGetsUpdates(t *testing.T) {
+	i := newInstall(t)
+	i.unknown = true
+	i.sync(listed{preset: once("1", 1)})
+
+	i.unknown = true
+	i.expect("always match now", i.sync(listed{preset: always("2")}), outcome{updated: []string{preset}})
+}
+
+func TestAnotherServerDoesNotDeleteWhatWasGivenOnce(t *testing.T) {
+	i := newInstall(t)
+	i.sync(listed{preset: once("1", 1)})
+	i.disk[preset] = "mine"
+
+	i.server = otherServer
+	i.expect("a server without the file", i.sync(listed{}), outcome{})
+}
+
+func TestExclusionsOfAGroupHoldWhileTheServerDoesNotKnowThePlayer(t *testing.T) {
+	record := installed.NewDelivered()
+	known, unknown := listing.Run{Server: server, PlayerKnown: true}, listing.Run{Server: server}
+
+	for _, step := range []struct {
+		what         string
+		run          listing.Run
+		served, want []string
+	}{
+		{"in the group", known, []string{"a", "mine"}, []string{"a", "mine"}},
+		{"not signed in", unknown, []string{"a", "b"}, []string{"a", "b", "mine"}},
+		{"another server", listing.Run{Server: otherServer}, []string{"a"}, []string{"a"}},
+		{"no longer in the group", known, []string{"a"}, []string{"a"}},
+		{"not signed in afterwards", unknown, []string{"a"}, []string{"a"}},
+	} {
+		if got := listing.Exclusions(step.served, record, step.run); !slices.Equal(got, step.want) {
+			t.Errorf("%s: got %v, want %v", step.what, got, step.want)
+		}
+	}
 }
 
 func TestTwoServersDoNotShareNotes(t *testing.T) {

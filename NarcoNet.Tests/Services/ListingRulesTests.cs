@@ -46,6 +46,7 @@ public class ListingRulesTests : IDisposable
             ? new() { [Plugins] = new Dictionary<string, ModFile>(listed) { [Common] = Always("c") } }
             : [];
 
+        ListingRules.Exclusions([], _record, server, known);
         List<string> groupRemovals = ListingRules.Apply(
             local, remote, _record, server, known, _readable, _disk.ContainsKey, ask ? [] : [Plugins]);
         _readable = true;
@@ -177,6 +178,50 @@ public class ListingRulesTests : IDisposable
         _disk[Preset] = "mine";
 
         Assert.Equal([Preset], Run(new() { [Preset] = Always("2") }).Updated);
+    }
+
+    [Fact]
+    public void What_Was_Given_Once_Stays_The_Players_While_The_Server_Does_Not_Know_Them()
+    {
+        // First-time only for admins, and an ordinary file for everybody else.
+        Run(new() { [Preset] = Once("1") });
+        _disk[Preset] = "mine";
+
+        AssertNothing(Run(new() { [Preset] = Always("1") }, known: false));
+        Assert.Equal("mine", _disk[Preset]);
+    }
+
+    [Fact]
+    public void Someone_Who_Never_Signs_In_Still_Gets_Updates()
+    {
+        // The standalone client without --player.
+        Run(new() { [Preset] = Once("1") }, known: false);
+
+        Assert.Equal([Preset], Run(new() { [Preset] = Always("2") }, known: false).Updated);
+    }
+
+    [Fact]
+    public void Exclusions_Of_A_Group_Hold_While_The_Server_Does_Not_Know_The_Player()
+    {
+        Assert.Equal(["a", "mine"], ListingRules.Exclusions(["a", "mine"], _record, Server, playerKnown: true));
+
+        Assert.Equal(["a", "b", "mine"], ListingRules.Exclusions(["a", "b"], _record, Server, playerKnown: false).Order());
+        Assert.Equal(["a"], ListingRules.Exclusions(["a"], _record, OtherServer, playerKnown: false));
+
+        // Known again, and no longer in the group.
+        Assert.Equal(["a"], ListingRules.Exclusions(["a"], _record, Server, playerKnown: true));
+        Assert.Equal(["a"], ListingRules.Exclusions(["a"], _record, Server, playerKnown: false));
+    }
+
+    [Fact]
+    public void Another_Server_Does_Not_Delete_What_Was_Given_Once()
+    {
+        // It would be lost for good: the first server has noted that the player had it.
+        Run(new() { [Preset] = Once("1") });
+        _disk[Preset] = "mine";
+
+        AssertNothing(Run([], server: OtherServer));
+        Assert.Equal("mine", _disk[Preset]);
     }
 
     [Fact]
@@ -316,6 +361,7 @@ public class ListingRulesTests : IDisposable
         string file = Path.Combine(_root, "NarcoNet_Data", "Delivered.json");
         _record.SetRound(Server, Preset, 3);
         _record.SetGroupFiles(Server, [Tool]);
+        _record.SetExclusions(Server, ["**/*.log"]);
 
         Delivered.Save(file, _record, Assert.Fail);
         Delivered read = Delivered.Load(file, Assert.Fail, out bool readable);
@@ -323,6 +369,8 @@ public class ListingRulesTests : IDisposable
         Assert.True(readable);
         Assert.Equal(3, read.RoundOf(Server.ToUpperInvariant(), Preset.ToUpperInvariant()));
         Assert.Equal([Tool], read.GroupFiles(Server));
+        Assert.Equal(["**/*.log"], read.ExclusionsOf(Server));
+        Assert.Null(read.ExclusionsOf(OtherServer));
         Assert.Equal(0, read.RoundOf(OtherServer, Preset));
         Assert.Equal(["Delivered.json"], Directory.GetFiles(Path.GetDirectoryName(file)!).Select(Path.GetFileName));
     }

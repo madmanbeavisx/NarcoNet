@@ -1,7 +1,7 @@
 namespace NarcoNet.Server.Utilities;
 
 /// <summary>
-///     A folder whose contents never leave this server, whatever the config says and whatever name
+///     A folder, or a single file, whose contents never leave this server, whatever the config says and whatever name
 ///     they are reached under.
 ///
 ///     Decided on where a path really leads rather than on how it is spelled: a link inside a sync

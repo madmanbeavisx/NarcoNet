@@ -6,6 +6,7 @@
 package listing
 
 import (
+	"slices"
 	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
@@ -28,6 +29,25 @@ type Run struct {
 	Exists func(path string) bool
 }
 
+// Exclusions is what to sync with. A server that does not know who is asking sends only what applies
+// to everyone, so the ones it sent when it did still hold: they may be those of the player's group,
+// and what they protect would be replaced or removed.
+func Exclusions(served []string, record *installed.Delivered, run Run) []string {
+	if run.PlayerKnown {
+		record.SetExclusions(run.Server, served)
+		return served
+	}
+
+	all := append([]string{}, served...)
+	for _, earlier := range record.Exclusions(run.Server) {
+		if !slices.Contains(all, earlier) {
+			all = append(all, earlier)
+		}
+	}
+
+	return all
+}
+
 // Apply changes both listings, and returns the files of a group this player is no longer in, which
 // are to be removed.
 //
@@ -41,13 +61,16 @@ func Apply(
 	all := append(append([]string{}, asked...), switchedOff...)
 	listed := fileset.New()
 
+	// Signed in here before and not now. A file may be first-time only for their group.
+	notNow := !run.PlayerKnown && record.Exclusions(run.Server) != nil
+
 	for _, syncPath := range asked {
 		files := remote.GetOrEmpty(syncPath)
 
 		for _, entry := range files.Entries() {
 			listed.Add(entry.Path, entry.File)
 
-			if round(entry.File) == 0 {
+			if round(entry.File) == 0 && (!notNow || record.RoundOf(run.Server, entry.Path) == 0) {
 				continue
 			}
 
@@ -70,7 +93,9 @@ func Apply(
 		}
 	}
 
-	for _, path := range record.OnceFiles(run.Server) {
+	// Of any server: one that does not have the file would delete the player's copy, and the one that
+	// gave it would not give it again.
+	for _, path := range record.OnceFiles() {
 		if !listed.Has(path) {
 			overlook(path)
 		}

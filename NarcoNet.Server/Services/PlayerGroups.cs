@@ -44,9 +44,11 @@ public class PlayerGroups(IPlayerDirectory players, FikaAdminList admins)
         {
             ProfileOverride profile = config.Profiles[name];
 
+            // Not known if an earlier group could not be ruled out: the player may belong there, and
+            // would otherwise be told to give up what it gave them.
             if (profile.Members.Contains(sessionId, StringComparer.OrdinalIgnoreCase))
             {
-                return new PlayerIdentity(name, true);
+                return new PlayerIdentity(name, known);
             }
 
             if (!profile.FikaAdmins)

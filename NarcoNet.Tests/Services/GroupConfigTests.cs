@@ -104,6 +104,17 @@ public class GroupConfigTests : IDisposable
     [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/plugins/sptushonka] }", "BepInEx/plugins/sptushonka")]
     [InlineData("admin", "{ fikaAdmins: true, only: [BepInEx/plugins/MadManBeavis-NarcoNet] }", "BepInEx/plugins/MadManBeavis-NarcoNet")]
     [InlineData("headless", "fikaAdmins: true", "headless")]
+    [InlineData("admin", "{ fikaAdmins: true, Only: [BepInEx/plugins/AdminTool] }", "Only")]
+    [InlineData("admin", "{ fikaAdmins: true, onyl: [BepInEx/plugins/AdminTool] }", "onyl")]
+    [InlineData("admin", "{ fikaAdmins: true, mods: [BepInEx/plugins/AdminTool] }", "mods")]
+    [InlineData("admin", "member: [66112233445566778899aabb]", "member")]
+    [InlineData("admin", "firsttime: { add: [a.json] }", "firsttime")]
+    [InlineData("admin", "{ fikaAdmins: true, only: [../BepInEx/plugins/AdminTool.dll] }", "../BepInEx/plugins/AdminTool.dll")]
+    [InlineData("admin", "{ fikaAdmins: true, only: [./BepInEx/plugins/AdminTool.dll] }", "./BepInEx/plugins/AdminTool.dll")]
+    [InlineData("admin", "{ fikaAdmins: true, only: [/BepInEx/plugins/AdminTool.dll] }", "/BepInEx/plugins/AdminTool.dll")]
+    [InlineData("admin", "{ fikaAdmins: true, only: ['C:/SPT/BepInEx/plugins/AdminTool.dll'] }", "C:/SPT/BepInEx/plugins/AdminTool.dll")]
+    [InlineData("admin", "{ fikaAdmins: true, only: [user/mods/AdminTool] }", "user/mods/AdminTool")]
+    [InlineData("admin", "firstTime: { add: [../BepInEx/config/a.cfg] }", "../BepInEx/config/a.cfg")]
     public async Task Refuses(string profile, string body, string value)
     {
         string yaml = $"syncPaths:\n  - BepInEx/plugins\nexclusions: []\nprofiles:\n  {profile}:\n    {body}\n";
@@ -112,6 +123,16 @@ public class GroupConfigTests : IDisposable
 
         Assert.Contains($"'{profile}'", refused.Message);
         Assert.Contains(value, refused.Message);
+    }
+
+    [Fact]
+    public async Task An_Unknown_Key_In_An_Ordinary_Profile_Still_Loads()
+    {
+        // Such a config worked before there were groups, and an update must not stop its server.
+        NarcoNetConfig config = await LoadAsync(
+            "syncPaths:\n  - BepInEx/plugins\nexclusions: []\nprofiles:\n  mirror:\n    description: second server\n");
+
+        Assert.False(config.Profiles["mirror"].IsGroup);
     }
 
     [Fact]

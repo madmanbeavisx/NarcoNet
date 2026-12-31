@@ -114,6 +114,11 @@ public class NarcoNetServer(
 
             LogConfiguredProfiles(config);
 
+            foreach (string problem in GroupEntryCheck.Problems(config, serverPaths))
+            {
+                logger.LogWarning("NarcoNet: {Problem}", problem);
+            }
+
             // Start watching for runtime file changes (invalidates hash cache on disk changes)
             fileWatcherService.StartWatching(config.SyncPaths);
 

@@ -62,6 +62,14 @@ func newGroupRules(install gameroot.Install, server *client.Client, applier *app
 	}
 }
 
+func (g *groupRules) exclusions(served []string) []string {
+	if g == nil {
+		return served
+	}
+
+	return listing.Exclusions(served, g.record, g.run)
+}
+
 func (g *groupRules) apply(local, remote *fileset.ByPath, syncPaths, enabled []api.SyncPath) []string {
 	if g == nil {
 		return nil

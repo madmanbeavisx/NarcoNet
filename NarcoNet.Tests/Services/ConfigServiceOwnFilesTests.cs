@@ -92,13 +92,17 @@ public class ConfigServiceOwnFilesTests : IDisposable
     }
 
     [Fact]
-    public async Task The_Config_Itself_Is_Left_Alone()
+    public async Task The_Config_Is_Excluded_And_The_Mod_Itself_Is_Not()
     {
-        // Only what NarcoNet regenerates is held back. An admin mirroring a second server still
-        // gets the mod's own files.
+        // The config names the admins and their mods. An admin mirroring a second server still gets
+        // the mod's own files, and a machine that is both does not lose its config.
         List<string> exclusions = await LoadAsync(ServerModsSynced);
 
-        Assert.False(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml"));
+        foreach (string name in new[] { "config.yaml", "config.yml", "config.json", "config.jsonc" })
+        {
+            Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/" + name));
+        }
+
         Assert.False(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/NarcoNet.Server.dll"));
     }
 
@@ -175,11 +179,16 @@ public class ConfigServiceOwnFilesTests : IDisposable
                                                   """);
 
         // The sample joins them: also generated, also in the mod folder, also nothing a client wants.
+        // So does the config, under any name it may have.
         Assert.Equal(
             [
                 "SPT_Runtime/user/mods/NarcoNet-Server/data",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml.sample",
+                "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml",
+                "SPT_Runtime/user/mods/NarcoNet-Server/config.yml",
+                "SPT_Runtime/user/mods/NarcoNet-Server/config.jsonc",
+                "SPT_Runtime/user/mods/NarcoNet-Server/config.json",
                 NarcoNetConstants.FikaServerSettings,
             ],
             exclusions);
