@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -80,6 +80,7 @@
         <EmbeddedResource Include="Config\profiles.yaml" LogicalName="NarcoNet.Server.Config.profiles.yaml" />
         <EmbeddedResource Include="Config\exclusions.yaml" LogicalName="NarcoNet.Server.Config.exclusions.yaml" />
         <EmbeddedResource Include="Config\sample-header.txt" LogicalName="NarcoNet.Server.Config.sample-header.txt" />
+        <EmbeddedResource Include="Config\settings.sample.yaml" LogicalName="NarcoNet.Server.Config.settings.sample.yaml" />
     </ItemGroup>
 
     <!-- OutputPath is the deployed mod folder, so keep XML docs and debug symbols out of it: the

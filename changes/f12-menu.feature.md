@@ -1,0 +1,1 @@
+You choose what players see in the F12 menu: with `f12` in `settings.yaml`, a setting or a whole mod is `shown`, `greyed` or `hidden`, for everyone or for one group. Locked settings are greyed unless you write something else.

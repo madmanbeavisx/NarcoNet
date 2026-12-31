@@ -53,6 +53,8 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
     private const string SampleHeaderResource = "NarcoNet.Server.Config.sample-header.txt";
 
+    private const string SettingsSampleResource = "NarcoNet.Server.Config.settings.sample.yaml";
+
     /// <summary>
     ///     Read one of the templates embedded from Config/.
     ///
@@ -1249,6 +1251,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
             // identical between restarts, so it would not churn, but it is the server's reference
             // copy and there is nothing for a client to do with it.
             ($"{modDir}/{SampleConfigFileName}", $"{modDir}/{SampleConfigFileName}"),
+            ($"{modDir}/{SampleSettingsFileName}", $"{modDir}/{SampleSettingsFileName}"),
             .. configs.Select(config => (config, config)),
         ];
 
@@ -1313,6 +1316,9 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>The reference copy of the defaults, rewritten every start. Never read by NarcoNet.</summary>
     internal const string SampleConfigFileName = "config.yaml.sample";
 
+    /// <summary>The same for the settings of client mods.</summary>
+    internal const string SampleSettingsFileName = $"{SettingsFile.FileName}.sample";
+
     /// <summary>
     ///     Header on the sample. Says the three things an admin needs before touching it: what it is
     ///     for, that editing it achieves nothing, and that it will be overwritten.
@@ -1332,17 +1338,23 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// </summary>
     private async Task WriteSampleConfigAsync(string modPath)
     {
-        string samplePath = Path.Combine(modPath, SampleConfigFileName);
+        await WriteSampleAsync(modPath, SampleConfigFileName, SampleConfigHeader + DefaultYamlConfig);
+        await WriteSampleAsync(modPath, SampleSettingsFileName, ReadResource(SettingsSampleResource));
+    }
+
+    private async Task WriteSampleAsync(string modPath, string name, string text)
+    {
+        string samplePath = Path.Combine(modPath, name);
 
         try
         {
-            await File.WriteAllTextAsync(samplePath, SampleConfigHeader + DefaultYamlConfig);
+            await File.WriteAllTextAsync(samplePath, text);
             CreatedFileAccess.Apply(samplePath, logger);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             logger.LogDebug("NarcoNet: could not write {Sample} ({Reason}). Reference only; carrying on.",
-                SampleConfigFileName, e.Message);
+                name, e.Message);
         }
     }
 

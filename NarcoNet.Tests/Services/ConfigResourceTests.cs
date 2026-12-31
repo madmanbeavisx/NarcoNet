@@ -24,6 +24,7 @@ public class ConfigResourceTests
         "NarcoNet.Server.Config.header.yaml",
         "NarcoNet.Server.Config.profiles.yaml",
         "NarcoNet.Server.Config.sample-header.txt",
+        "NarcoNet.Server.Config.settings.sample.yaml",
     ];
 
     private static byte[] RawBytes(string name)
@@ -52,6 +53,7 @@ public class ConfigResourceTests
             "NarcoNet.Server.Config.header.yaml",
             "NarcoNet.Server.Config.profiles.yaml",
             "NarcoNet.Server.Config.sample-header.txt",
+            "NarcoNet.Server.Config.settings.sample.yaml",
             "NarcoNet.Server.Generated.narconet.openapi.json",
         ];
 

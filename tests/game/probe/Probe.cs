@@ -5,6 +5,8 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
 
+using SPTushonka.Common.Http;
+
 using UnityEngine;
 
 namespace NarcoNet.Probe;
@@ -14,26 +16,27 @@ namespace NarcoNet.Probe;
 ///     takes a picture of the F12 menu.
 /// </summary>
 [BepInPlugin("com.madmanbeavis.narconet.probe", "AAA Probe", "1.0.0")]
-[BepInDependency("com.mpstark.dynamicmaps")] // So that it is loaded after it.
+[BepInDependency("com.mpstark.dynamicmaps")] // So that it is loaded after them.
+[BepInDependency("com.madmanbeavis.narconet")]
 public sealed class Probe : BasePlugin
 {
     internal static ManualLogSource Out { get; private set; } = null!;
     internal static ConfigEntry<int> Number { get; private set; } = null!;
 
+    private static ConfigFile Maps => ((BasePlugin)IL2CPPChainloader.Instance.Plugins["com.mpstark.dynamicmaps"].Instance).Config;
+    internal static ConfigEntryBase Bosses => Maps.First(entry => entry.Key.Key == "Show Boss Markers").Value;
+    private static ConfigEntryBase Corner => Maps.First(entry => entry.Key.Key == "Mini-map position").Value;
+    internal static string Values => $"bosses={Bosses.GetSerializedValue()} corner={Corner.GetSerializedValue()} number={Number.Value}";
+
     public override void Load()
     {
         Out = Log;
-        ConfigFile maps = ((BasePlugin)IL2CPPChainloader.Instance.Plugins["com.mpstark.dynamicmaps"].Instance).Config;
-        Log.LogInfo($"PROBE loaded with bosses={Find(maps, "Show Boss Markers").GetSerializedValue()} "
-            + $"corner={Find(maps, "Mini-map position").GetSerializedValue()}");
-
         Config.Bind("Section", "Plain", true);
         Number = Config.Bind("Section", "Locked number", 5, new ConfigDescription("text", new AcceptableValueRange<int>(0, 9)));
         Config.Bind("Section", "Hidden one", true);
+        Log.LogInfo($"PROBE loaded {Values}");
         AddComponent<Steps>();
     }
-
-    private static ConfigEntryBase Find(ConfigFile config, string key) => config.First(entry => entry.Key.Key == key).Value;
 }
 
 [BepInPlugin("com.madmanbeavis.narconet.hiddenprobe", "AAB Hidden probe", "1.0.0")]
@@ -42,35 +45,55 @@ public sealed class HiddenProbe : BasePlugin
     public override void Load() => Config.Bind("Section", "One", true);
 }
 
-/// <summary>What happens once the game shows its first screen.</summary>
+/// <summary>What happens once NarcoNet has finished, or has not for a while.</summary>
 public sealed class Steps(IntPtr pointer) : MonoBehaviour(pointer)
 {
+    private const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
     private float _time;
     private int _done;
 
     public void Update()
     {
         _time += Time.unscaledDeltaTime;
-        if (_done == 0 && _time > 8)
+        if (_done == 0 && _time > 5 && (Get(NarcoNet, "_pluginFinished") is true || _time > 60))
         {
-            _done = 1;
+            Next();
+        }
+        else if (_done == 1 && _time > 2)
+        {
+            Next();
+            string same = Environment.GetCommandLineArgs().Contains($"-token={RequestHandler.SessionId}") ? "same" : "OTHER";
+            object? window = Get(Get(NarcoNet, "_uiService")!, "IsAnyWindowActive");
+            Probe.Out.LogInfo($"PROBE synced id={same} window={window} {Probe.Values}");
+
             Probe.Number.Value = 3;
-            Probe.Out.LogInfo($"PROBE locked number is {Probe.Number.Value} after a change to 3");
+            Probe.Bosses.SetSerializedValue("true");
+            Probe.Out.LogInfo($"PROBE changed to 3 and true: {Probe.Values}");
 
             object menu = IL2CPPChainloader.Instance.Plugins["com.bepis.bepinex.configurationmanager"].Instance;
-            menu.GetType().GetProperty("DisplayingWindow", BindingFlags.Instance | BindingFlags.Public)!.SetValue(menu, true);
+            menu.GetType().GetProperty("DisplayingWindow", All)!.SetValue(menu, true);
         }
-
-        if (_done == 1 && _time > 11)
+        else if (_done == 2 && _time > 3)
         {
-            _done = 2;
+            Next();
             ScreenCapture.CaptureScreenshot(Environment.GetEnvironmentVariable("NARCONET_SHOT"));
         }
-
-        if (_done == 2 && _time > 13)
+        else if (_done == 3 && _time > 2)
         {
-            _done = 3;
+            Next();
             Probe.Out.LogInfo("PROBE done");
         }
+    }
+
+    private static object NarcoNet => IL2CPPChainloader.Instance.Plugins["com.madmanbeavis.narconet"].Instance;
+
+    private static object? Get(object from, string name) =>
+        from.GetType().GetField(name, All)?.GetValue(from) ?? from.GetType().GetProperty(name, All)?.GetValue(from);
+
+    private void Next()
+    {
+        _done++;
+        _time = 0;
     }
 }

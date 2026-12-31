@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NarcoNet.Server.Models;
 using NarcoNet.Server.Services;
 using NarcoNet.Utilities;
+using NarcoNet.Utilities.Settings;
 
 namespace NarcoNet.Tests.Services;
 
@@ -139,6 +140,49 @@ public class SampleConfigTests : IDisposable
         Assert.Equal(["66f0123456789abcdef01234"], admin.Members);
         Assert.Equal(["BepInEx/plugins/AdminTool"], admin.Only);
         Assert.Equal(["headless", "admin"], config.ProfileOrder);
+    }
+
+    /// <summary>The settings have a sample too, but never a file that the owner did not make.</summary>
+    [Fact]
+    public async Task The_Settings_Example_Is_Written_And_Not_Served()
+    {
+        NarcoNetConfig config = await LoadAsync("""
+                                                syncPaths:
+                                                  - SPT_Runtime/user/mods
+                                                exclusions: []
+                                                """);
+
+        Assert.True(File.Exists(Path.Combine(ModDir, "settings.yaml.sample")));
+        Assert.False(File.Exists(Path.Combine(ModDir, "settings.yaml")));
+        Assert.Contains(
+            config.Exclusions,
+            e => Glob.CreateNoEnd(e).IsMatch("SPT_Runtime/user/mods/NarcoNet-Server/settings.yaml.sample"));
+    }
+
+    [Fact]
+    public async Task The_Settings_Example_Works_When_Uncommented()
+    {
+        await LoadAsync();
+        string sample = await File.ReadAllTextAsync(Path.Combine(ModDir, "settings.yaml.sample"));
+        Assert.Empty(SettingsReader.Read(sample, ["admin"]).Parts);
+
+        SettingsConfig settings = SettingsReader.Read(
+            Uncomment(Uncomment(sample, "# everyone:"), "# admin:"), ["admin"]);
+
+        Assert.Empty(settings.UnknownGroups);
+        SettingRules everyone = settings.For(null);
+        Assert.Equal(
+            [
+                ("Show Boss Markers", "false", SettingRuleKind.Locked, 1, MenuChoice.Greyed),
+                ("Marker Scale", "1.2", SettingRuleKind.Start, 1, MenuChoice.Shown),
+                ("Mini-map position", "TopRight", SettingRuleKind.Start, 2, MenuChoice.Shown),
+            ],
+            everyone.Settings.Select(rule => (rule.Key, rule.Value, rule.Rule, rule.Round, rule.Menu)));
+        Assert.Equal([new FileMenuRule("some.mod.cfg", MenuChoice.Hidden)], everyone.Files);
+
+        SettingRules admin = settings.For("admin");
+        Assert.Equal(["Marker Scale", "Mini-map position"], admin.Settings.Select(rule => rule.Key));
+        Assert.Equal([new FileMenuRule("some.mod.cfg", MenuChoice.Shown)], admin.Files);
     }
 
     /// <summary>Take the comment marks off one example, from its first line to the first that is not a comment.</summary>

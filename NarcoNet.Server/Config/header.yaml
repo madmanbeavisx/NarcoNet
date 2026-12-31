@@ -90,6 +90,14 @@
 #   - path: BepInEx/config/SomeMod
 #     round: 2
 
+# ═══════════════════════════════════════════════════════════════════════
+# Single settings of client mods — in a file of their own
+# ═══════════════════════════════════════════════════════════════════════
+#
+# To lock one setting, give it a starting value, or hide it in the F12 menu,
+# write a settings.yaml beside this file. settings.yaml.sample shows how. It
+# can differ per group, and changes count without a restart of the server.
+
 syncPaths:
   # Client-side mods (in game root)
   - BepInEx/plugins
@@ -102,8 +110,10 @@ syncPaths:
   # rarely what anyone wants.
   #
   # It is worth turning on when a mod only behaves if the whole server
-  # agrees on its settings — bot difficulty, loot tables, raid timers. Two
-  # ways to do it, and the second is almost always the better one.
+  # agrees on its settings — bot difficulty, loot tables, raid timers. But
+  # look at settings.yaml.sample first: it does this per setting and leaves
+  # the rest of the file to the player. For whole files there are two ways,
+  # and the first is almost always the better one.
   #
   # NarcoNet's own settings file is never synced either way. It holds each
   # player's sync-path choices, so sharing it would hand everyone the same

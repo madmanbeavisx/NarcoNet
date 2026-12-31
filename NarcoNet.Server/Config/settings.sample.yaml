@@ -1,0 +1,56 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  EXAMPLE. NarcoNet never reads this file, and it is written anew at  ║
+# ║  every start. Make your own file named settings.yaml beside it.      ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+#
+# settings.yaml decides about single settings of client mods: the ones a
+# player finds in the F12 menu, and that a mod keeps in BepInEx/config.
+# Everything you do not name stays the player's own.
+#
+#   rule: locked   Your value at every start. If a player changes it, it is
+#                  put back at once.
+#   rule: start    Your value one time, also for players who have the mod
+#                  already. After that it is theirs. Raise 'round' to give
+#                  it to everyone once more.
+#   rule: own      No value. For a group whose players may decide
+#                  something that is locked for everyone.
+#
+#   f12: shown     In the F12 menu as the mod made it.
+#   f12: greyed    The player sees the value but cannot change it. This is
+#                  what a locked setting gets if you write nothing.
+#   f12: hidden    Not in the F12 menu. For one setting, or for a whole mod.
+#
+# 'f12' only decides what the menu shows. A player can still open the .cfg
+# file, so use 'locked' for a value that has to stay. And none of this stops
+# a cheater, who can always change their own game.
+#
+# How to write it:
+#   group  >  file in BepInEx/config  >  section  >  setting
+# Copy the names from the mod's .cfg file. Names with a colon or a # in them
+# need quotes. Write "" for an empty value.
+#
+# 'everyone' is for all players. The other names are those of the profiles in
+# config.yaml, and only say what is different for that group.
+#
+# Changes count without a restart of the server: players get them the next
+# time they start the game. If there is a mistake in the file, the server's log
+# says where, and the last rules that worked stay in use.
+#
+# Take the '# ' off each line below to try it.
+#
+# everyone:
+#   com.mpstark.dynamicmaps.cfg:
+#     "2. Dynamic Markers":
+#       Show Boss Markers: { value: false, rule: locked }
+#       Marker Scale: { value: 1.2, rule: start }
+#     "5. Mini-map":
+#       Mini-map position: { value: TopRight, rule: start, round: 2 }
+#   some.mod.cfg:
+#     f12: hidden
+#
+# admin:
+#   com.mpstark.dynamicmaps.cfg:
+#     "2. Dynamic Markers":
+#       Show Boss Markers: { rule: own, f12: shown }
+#   some.mod.cfg:
+#     f12: shown

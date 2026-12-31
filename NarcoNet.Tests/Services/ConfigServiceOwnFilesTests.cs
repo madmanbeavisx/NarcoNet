@@ -185,6 +185,7 @@ public class ConfigServiceOwnFilesTests : IDisposable
                 "SPT_Runtime/user/mods/NarcoNet-Server/data",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.*.bak",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml.sample",
+                "SPT_Runtime/user/mods/NarcoNet-Server/settings.yaml.sample",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.yaml",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.yml",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.jsonc",

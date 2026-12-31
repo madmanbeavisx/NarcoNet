@@ -48,11 +48,53 @@ start. The standalone client runs outside the game and has to be told who plays:
 `NarcoNet_Data/NarcoNetSync.ini`. Without it you get the files everyone gets, and
 nothing you have through a group is removed.
 
-Everyone has to use NarcoNet 2.1.0 or newer. An older client gets neither a
+Everyone has to use NarcoNet 2.2.0 or newer. An older client gets neither a
 group's files nor first-time files.
 
 A profile ID is not a password. Groups keep admin mods away from ordinary
 players, not from somebody who knows an admin's ID and sets out to get them.
+
+## Settings of client mods and the F12 menu
+
+`settings.yaml`, beside `config.yaml` on the server, decides about single
+settings. `settings.yaml.sample` explains it and is rewritten on every start.
+Players' other settings are left alone, and the `.cfg` files are not synced.
+
+```yaml
+everyone:
+  com.mpstark.dynamicmaps.cfg:          # the file in BepInEx/config
+    "2. Dynamic Markers":               # the section
+      Show Boss Markers: { value: false, rule: locked }
+      Marker Scale: { value: 1.2, rule: start }
+  some.mod.cfg: { f12: hidden }         # the whole mod
+
+admin:                                  # a profile, only the differences
+  com.mpstark.dynamicmaps.cfg:
+    "2. Dynamic Markers":
+      Show Boss Markers: { rule: own }
+```
+
+| Rule | What the player gets |
+|---|---|
+| `locked` | Your value at every start. A change is put back at once. |
+| `start` | Your value one time, then it is theirs. A higher `round` gives it once more. |
+| `own` | No value. For a group that may decide what is locked for everyone. |
+
+With `f12` a setting, or a whole mod, is `shown`, `greyed` (visible but not
+changeable, as locked settings are) or `hidden`.
+
+- Changes count without a restart of the server. Players get them the next time
+  they start the game, which asks for one more restart if a value here changed.
+- With a mistake in the file the last rules that worked stay in use, and the
+  server's log says where it is.
+- Each player gets only the rules that are for them, kept apart per server and
+  per SPT account.
+- Hiding does not protect the `.cfg` file. Use `locked` for a value that has to stay.
+- This is made for the F12 menu that comes with SPT. IntegratedConfigurationManager,
+  another menu, may still show hidden settings. Locked values are put back there too.
+- None of this stops a cheater, who can always change their own game.
+- The values are put in before the mods load by a small patcher in
+  `BepInEx/patchers/MadManBeavis-NarcoNet`. Install it along with the plugin.
 
 ## Philosophy
 
