@@ -1,0 +1,1 @@
+Files listed under `firstTime` in `config.yaml` are given to each player once, for starting settings. What the player changes afterwards stays, and a file they delete does not come back. Raise the entry's `round` to replace everyone's copy once.

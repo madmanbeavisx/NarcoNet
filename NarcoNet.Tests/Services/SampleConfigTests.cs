@@ -118,6 +118,46 @@ public class SampleConfigTests : IDisposable
     }
 
     [Fact]
+    public async Task The_Examples_Work_When_Uncommented()
+    {
+        await LoadAsync();
+        string sample = await File.ReadAllTextAsync(SamplePath);
+
+        foreach (string start in (string[])["# firstTime:", "  # admin:"])
+        {
+            sample = Uncomment(sample, start);
+        }
+
+        NarcoNetConfig config = await LoadAsync(sample);
+
+        Assert.Equal(
+            [new FirstTimeRule("BepInEx/config/SAIN.cfg"), new FirstTimeRule("BepInEx/config/SomeMod", 2)],
+            config.FirstTime);
+
+        ProfileOverride admin = config.Profiles["admin"];
+        Assert.True(admin.FikaAdmins);
+        Assert.Equal(["66f0123456789abcdef01234"], admin.Members);
+        Assert.Equal(["BepInEx/plugins/AdminTool"], admin.Only);
+        Assert.Equal(["headless", "admin"], config.ProfileOrder);
+    }
+
+    /// <summary>Take the comment marks off one example, from its first line to the first that is not a comment.</summary>
+    private static string Uncomment(string yaml, string start)
+    {
+        List<string> lines = [.. yaml.ReplaceLineEndings("\n").Split('\n')];
+        int first = lines.FindIndex(line => line.StartsWith(start, StringComparison.Ordinal));
+        Assert.True(first >= 0, $"The sample has no '{start}' example.");
+
+        for (int i = first; i < lines.Count && lines[i].TrimStart().StartsWith("# ", StringComparison.Ordinal); i++)
+        {
+            int mark = lines[i].IndexOf('#');
+            lines[i] = lines[i].Remove(mark, 2);
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    [Fact]
     public async Task TheSampleIsStillValidConfig()
     {
         // The header is comments, so an admin can copy the whole thing over their config.yaml.

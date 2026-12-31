@@ -19,7 +19,37 @@ to keep everything clean and consistent.
   - Automatic mod/config sync between server and client.
   - Enforce paths the client cannot opt-out
   - Optional paths the client can choose to ignore (NarcoNet_Data/Exclusions.json)
+  - Groups: mods and settings that only some players get, such as your admins
+  - First-time files: starting settings that a player may change afterwards
   - Zero tolerance for desyncs.
+
+## Groups and first-time files
+
+Both are set in the server's `config.yaml`. `config.yaml.sample` beside it is
+rewritten on every start and explains every option.
+
+```yaml
+firstTime:                      # given once, then the player's own
+  - BepInEx/config/SAIN.cfg
+
+profiles:
+  admin:
+    fikaAdmins: true            # everyone in adminIds in Fika's settings
+    members:                    # and these SPT profile IDs
+      - 66f0123456789abcdef01234
+    only:                       # nobody else is offered these
+      - BepInEx/plugins/AdminTool
+```
+
+The server recognises a player by their SPT profile, so there is nothing to set
+on their side. Take someone out of the group and the mod is removed at their next
+start. The standalone client runs outside the game and has to be told who plays:
+`NarcoNetSync --player <profile ID>`, or `player = <profile ID>` in
+`NarcoNet_Data/NarcoNetSync.ini`. Without it you get the files everyone gets, and
+nothing you have through a group is removed.
+
+A profile ID is not a password. Groups keep admin mods away from ordinary
+players, not from somebody who knows an admin's ID and sets out to get them.
 
 ## Philosophy
 

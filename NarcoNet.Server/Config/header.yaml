@@ -69,6 +69,27 @@
 #   enabled: false
 #   maxArchiveSizeMb: 0
 
+# ═══════════════════════════════════════════════════════════════════════
+# firstTime — files a player is given once and then owns
+# ═══════════════════════════════════════════════════════════════════════
+#
+# For starting settings. A player who does not have the file gets your copy
+# at their next start. After that it is theirs: what they change stays,
+# and if they delete it, it does not come back. A player who already has
+# the file keeps the one they have.
+#
+# The file still has to be under one of the sync paths below, and must not
+# be excluded. For a mod's settings that means adding its file from
+# BepInEx/config there. A folder covers everything in it.
+#
+# To give everyone a new copy after all, write a 'round' and raise it by
+# one each time. Each player's copy is then replaced once.
+#
+# firstTime:
+#   - BepInEx/config/SAIN.cfg
+#   - path: BepInEx/config/SomeMod
+#     round: 2
+
 syncPaths:
   # Client-side mods (in game root)
   - BepInEx/plugins

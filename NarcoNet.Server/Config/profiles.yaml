@@ -21,6 +21,10 @@
 # exclusion added for every client does not have to be repeated here.
 # "default" is reserved — it is the configuration above.
 #
+# A profile with 'fikaAdmins' or 'members' is a GROUP. Clients do not pick
+# it: the server puts a player in it by their SPT profile. There is an
+# example at the end of this file.
+#
 # The server lists its profiles at startup and logs which one each client
 # used, so "docker logs" shows whether your headless got this one. You can
 # also check with:  curl -k https://<server>:6969/narconet/profiles
@@ -114,3 +118,38 @@ profiles:
         - BepInEx/plugins/ChouUn.Iof.dll
         - BepInEx/plugins/acidphantasm-stattrack/
         - BepInEx/plugins/InteractableExfilsAPI/
+
+  # ── A group: mods and settings for some players only ──
+  #
+  # fikaAdmins  everyone in 'adminIds' in Fika's settings (fika.jsonc). The
+  #             list is followed while the server runs, so there is no need
+  #             to restart it.
+  # members     SPT profile IDs, with or without Fika. A profile ID is the
+  #             name of the player's file in SPT_Runtime/user/profiles.
+  # only        files for this group and nobody else. Everyone else is not
+  #             offered them and cannot download them, and a player who
+  #             leaves the group loses them at their next start.
+  #
+  # 'only' is not an exclusion. An exclusion tells a client to leave its
+  # copy alone, so a former admin would keep the mod.
+  #
+  # The files still have to be under a sync path. A player is in one group:
+  # the first in this file that has them. A headless always gets "headless".
+  #
+  # THIS IS NOT A LOCK. A profile ID is not a password, and somebody who
+  # knows an admin's ID can ask for the admin's files. Keep passwords and
+  # keys out of anything you sync.
+  #
+  # admin:
+  #   fikaAdmins: true
+  #   members:
+  #     - 66f0123456789abcdef01234
+  #   only:
+  #     - BepInEx/plugins/AdminTool
+  #   exclusions:
+  #     add:
+  #       - BepInEx/plugins/PlayersOnly.dll
+  #   firstTime:
+  #     add:
+  #       - BepInEx/plugins/AdminTool/settings.json
+
