@@ -455,6 +455,9 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
     /// <summary>The names the config may have, the preferred one first.</summary>
     internal static readonly string[] ConfigFileNames = ["config.yaml", "config.yml", "config.jsonc", "config.json"];
 
+    /// <summary>What names the groups and their members, and so never leaves the server.</summary>
+    internal static readonly string[] PrivateFileNames = [.. ConfigFileNames, SettingsFile.FileName];
+
     /// <summary>Everything a config file states, before any of it is validated or defaulted.</summary>
     private sealed record ParsedConfig(
         List<SyncPath> SyncPaths,
@@ -1206,7 +1209,7 @@ public class ConfigService(ILogger<ConfigService> logger, ServerPathService path
 
         // SyncService withholds the config whatever this list says, and a client deletes what the server
         // does not list. On a machine that is both, that would be the server's own config.
-        string[] configs = [.. ConfigFileNames.Select(name => $"{modDir}/{name}")];
+        string[] configs = [.. PrivateFileNames.Select(name => $"{modDir}/{name}")];
         foreach (ProfileOverride profile in profiles.Values)
         {
             profile.ExclusionsToRemove.RemoveAll(

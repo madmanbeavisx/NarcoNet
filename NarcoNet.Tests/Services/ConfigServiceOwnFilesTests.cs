@@ -98,7 +98,7 @@ public class ConfigServiceOwnFilesTests : IDisposable
         // the mod's own files, and a machine that is both does not lose its config.
         List<string> exclusions = await LoadAsync(ServerModsSynced);
 
-        foreach (string name in new[] { "config.yaml", "config.yml", "config.json", "config.jsonc" })
+        foreach (string name in new[] { "config.yaml", "config.yml", "config.json", "config.jsonc", "settings.yaml" })
         {
             Assert.True(Excludes(exclusions, "SPT_Runtime/user/mods/NarcoNet-Server/" + name));
         }
@@ -189,6 +189,7 @@ public class ConfigServiceOwnFilesTests : IDisposable
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.yml",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.jsonc",
                 "SPT_Runtime/user/mods/NarcoNet-Server/config.json",
+                "SPT_Runtime/user/mods/NarcoNet-Server/settings.yaml",
                 NarcoNetConstants.FikaServerSettings,
             ],
             exclusions);
