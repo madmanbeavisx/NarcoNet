@@ -551,6 +551,15 @@ public class NarcoPlugin : BasePlugin
     ///     Apply the rules for first-time and group files to both listings, and queue the removal of
     ///     what came through a group this player has left.
     /// </summary>
+    /// <summary>The server's exclusions together with the files that are never synced.</summary>
+    private static List<Regex> WithOwnFiles(List<string> exclusions) =>
+        exclusions
+            .Prepend(NarcoNetConstants.DataDirectoryName + "/")
+            .Concat(NarcoNetConstants.PluginSettingsFiles)
+            .Concat(NarcoNetConstants.SptClientFiles)
+            .Select(Glob.CreateNoEnd)
+            .ToList();
+
     private void ApplyListingRules(IReadOnlyCollection<string> switchedOff)
     {
         // An older server has neither kind of file, and nothing to keep a record under.
@@ -1425,12 +1434,7 @@ public class NarcoPlugin : BasePlugin
             // legitimately want to sync. It holds the player's F12 choices, and those decide what is
             // installed — letting the server replace it would install mods they declined.
             // ...and SPT's own plugins, which a server without a game install does not have.
-            List<Regex> remoteExclusionRegex = exclusions
-                .Prepend(NarcoNetConstants.DataDirectoryName + "/")
-                .Concat(NarcoNetConstants.PluginSettingsFiles)
-                .Concat(NarcoNetConstants.SptClientFiles)
-                .Select(Glob.CreateNoEnd)
-                .ToList();
+            List<Regex> remoteExclusionRegex = WithOwnFiles(exclusions);
             List<Regex> localExclusionRegex = _localExclusions.Select(Glob.CreateNoEnd).ToList();
 
             // Re-checked when removals are carried out, which can be a session after this comparison.
@@ -1494,6 +1498,32 @@ public class NarcoPlugin : BasePlugin
             {
                 yield return null;
             }
+
+            // Asked again, because the server's rules can change while the game loads: a file that got
+            // its first one since the first answer is missing from the listing, and would look like one
+            // the server dropped. Both answers count, whichever way the rules changed.
+            Task<List<string>> laterExclusionsTask = _server.GetListExclusions();
+            while (!laterExclusionsTask.IsCompleted)
+            {
+                yield return null;
+            }
+
+            if (!laterExclusionsTask.IsCompletedSuccessfully)
+            {
+                Logger.LogError($"Failed to request exclusions again: {laterExclusionsTask.Exception?.InnerException?.Message}");
+                _uiService.UpdateDiagnosticStep("remote_hash", "Error fetching remote hashes", DiagnosticState.Error);
+                ReportFailure(
+                    $"Could not load {_metadata.Name} due to error requesting exclusions. Please ensure the server mod is properly installed and try again."
+                );
+                _pluginFinished = true;
+                yield break;
+            }
+
+            exclusions = [.. exclusions.Union(LoadDelivered(laterExclusionsTask.Result))];
+            _remoteExclusions = exclusions;
+            remoteExclusionRegex = WithOwnFiles(exclusions);
+            _syncService.Exclusions = remoteExclusionRegex;
+            ListingRules.LeaveOut(_localModFiles, remoteExclusionRegex);
 
             try
             {

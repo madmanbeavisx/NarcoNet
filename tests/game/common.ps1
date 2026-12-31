@@ -32,7 +32,7 @@ function Remove-GameFolder([string]$Root) {
 }
 
 # Starts the game and returns its log once it holds the line, or the game has ended or takes too long.
-function Invoke-Game([string]$Root, [string]$Name, [string]$Player, [string]$Address, [string]$Until = 'PROBE done', [int]$TimeoutSeconds = 110) {
+function Invoke-Game([string]$Root, [string]$Name, [string]$Player, [string]$Address, [string]$Until = 'PROBE done', [int]$TimeoutSeconds = 110, [scriptblock]$WhileLoading) {
     $log = "$Root\BepInEx\LogOutput.log"
     if (Test-Path $log) { Remove-Item $log }
     $env:NARCONET_SHOT = "$Root\$Name.png"
@@ -43,6 +43,11 @@ function Invoke-Game([string]$Root, [string]$Name, [string]$Player, [string]$Add
         do {
             Start-Sleep -Milliseconds 500
             $text = (Test-Path $log) ? "$(Get-Content $log -Raw)" : ''
+            if ($WhileLoading -and $text.Contains('NarcoNet plugin loaded')) {
+                Start-Sleep 5 # The first requests are answered by now, and the game's menu is not there yet.
+                & $WhileLoading
+                $WhileLoading = $null
+            }
         } until ($text.Contains($Until) -or $game.HasExited -or (Get-Date) -gt $end)
         if ($Until -eq 'EXIT' -and $game.HasExited) { $text += "`nCHECK the game ended by itself" }
     }

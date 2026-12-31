@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 using NarcoNet.Utilities;
 
 namespace NarcoNet;
@@ -37,6 +39,18 @@ public static class ListingRules
         }
 
         local[standIn] = files.ToDictionary(file => file, _ => new ModFile(string.Empty), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Takes excluded files out of a listing that was made before the exclusions were known.</summary>
+    public static void LeaveOut(SyncPathModFiles local, List<Regex> exclusions)
+    {
+        foreach (Dictionary<string, ModFile> files in local.Values)
+        {
+            foreach (string file in files.Keys.Where(file => Sync.IsExcluded(exclusions, file)).ToList())
+            {
+                files.Remove(file);
+            }
+        }
     }
 
     /// <summary>Apply the rules to both listings.</summary>

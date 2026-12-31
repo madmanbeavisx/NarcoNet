@@ -27,7 +27,8 @@ function Test-Text([string]$Name, [string]$Text, [string[]]$Expected, [string[]]
     else { "ok   $Name" }
 }
 
-function Set-Rules([int]$Number, [string]$Extra = '') {
+function Set-Rules([int]$Number, [string]$Extra = '', [string]$ForEveryone = '') {
+    $script:number = $Number
     @"
 everyone:
   ${maps}:
@@ -40,6 +41,7 @@ everyone:
       Locked number: { value: $Number, rule: locked }
       Hidden one: { f12: hidden }
   com.madmanbeavis.narconet.hiddenprobe.cfg: { f12: hidden }
+$ForEveryone
 admin:
   ${maps}:
     "2. Dynamic Markers":
@@ -62,9 +64,9 @@ function Set-Admins([string[]]$Ids) {
     $fika | ConvertTo-Json -Depth 20 | Set-Content $fikaFile
 }
 
-function Test-Game([string]$Name, [string]$Player, [string[]]$Expected, [string[]]$Unexpected = @(), [string]$Until = 'PROBE done') {
+function Test-Game([string]$Name, [string]$Player, [string[]]$Expected, [string[]]$Unexpected = @(), [string]$Until = 'PROBE done', [scriptblock]$WhileLoading) {
     if ($Only -and $Name -notin $Only.Split(',')) { return }
-    Test-Text $Name (Invoke-Game $game $Name $Player $address $Until) $Expected $Unexpected
+    Test-Text $Name (Invoke-Game $game $Name $Player $address $Until -WhileLoading $WhileLoading) $Expected $Unexpected
 }
 
 # The server's copy, without the user's mods and with accounts that only exist here.
@@ -75,6 +77,10 @@ $copies = @(
 $copies | Receive-Job -Wait -AutoRemoveJob
 New-Item -ItemType Directory $mods, "$runtime\user\profiles", "$root\server\BepInEx\plugins\Synced", "$game\BepInEx\plugins\Synced" -Force | Out-Null
 'x' | Set-Content "$root\server\BepInEx\plugins\Synced\file.txt"; Copy-Item "$root\server\BepInEx\plugins\Synced\file.txt" "$game\BepInEx\plugins\Synced"
+foreach ($folder in "$root\server", $game) {
+    New-Item -ItemType Directory "$folder\BepInEx\config\Synced" | Out-Null
+    foreach ($name in 'whole', 'ruled') { "[S]`nKey = 1" | Set-Content "$folder\BepInEx\config\Synced\$name.cfg" }
+}
 Copy-Item "$SptPath\SPT_Runtime\user\mods\fika-server" $mods -Recurse
 Copy-Item "$repo\NarcoNet.Server\Build\SPT_Runtime\user\mods\NarcoNet-Server" $mods -Recurse
 $account = Get-ChildItem "$SptPath\SPT_Runtime\user\profiles\*.json" | Select-Object -First 1
@@ -88,6 +94,7 @@ Set-Admins $admin
 @"
 syncPaths:
   - BepInEx/plugins/Synced
+  - BepInEx/config/Synced
 exclusions: []
 profiles:
   headless: { exclusions: { add: [] } }
@@ -134,6 +141,11 @@ try {
     Set-Rules 8
     Test-Game 'owner-change' $friend @('PROBE loaded bosses=false corner=TopLeft number=7', 'window=True', 'number=8')
     Test-Game 'owner-change-again' $friend @('PROBE loaded bosses=false corner=TopLeft number=8', 'window=False')
+    # The first rule for a file takes it out of the listing. That is not a file the server dropped.
+    Test-Game 'rule-while-loading' $friend @('window=False') -WhileLoading { Set-Rules $script:number -ForEveryone '  Synced/ruled.cfg: { S: { Key: { value: 1, rule: locked } } }' }
+    if ((-not $Only -or $Only -match 'rule-while-loading') -and (Get-Content "$game\NarcoNet_Data\RemoteHashes_Raw.txt" -Raw) -match 'ruled.cfg') {
+        $failed++; 'FAIL rule-while-loading: the rule was saved too late to test anything'
+    }
     # A raid host has nobody to press a button.
     Copy-Item "$repo\tests\game\headless\bin\Release\NarcoNet.HeadlessProbe.dll" "$game\BepInEx\plugins"
     Test-Game 'headless-first' $host_ @('PROBE loaded', 'number=8', 'The server changed settings of mods here, restarting', 'CHECK the game ended by itself') -Until 'EXIT'

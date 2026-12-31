@@ -400,4 +400,20 @@ public class ListingRulesTests : IDisposable
         Assert.False(readable);
         Assert.Single(reports);
     }
+
+    [Fact]
+    public void A_File_Excluded_While_The_Player_Was_Starting_Is_Left_Alone()
+    {
+        // The server took it out of the listing between two answers, because it got its first rule.
+        const string ruled = Plugins + "/Mod/Mod.cfg";
+        Files local = new()
+        {
+            [Plugins] = new(StringComparer.OrdinalIgnoreCase)
+                { [Common] = new("c"), [ruled.Replace('/', '\\')] = new("mine"), [Tool] = new("t") },
+        };
+
+        ListingRules.LeaveOut(local, [Glob.CreateNoEnd(ruled)]);
+
+        Assert.Equal([Common, Tool], local[Plugins].Keys);
+    }
 }

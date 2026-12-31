@@ -1,6 +1,6 @@
 <#
 Starts the real game with Dynamic Maps and NarcoNet, and looks in the log whether the mod starts with the server's
-values, whether a locked setting is put back, and takes a picture of the F12 menu. Needs no server.
+values, whether a locked setting is put back, and takes a picture of the F12 menu. Needs no server and takes about two and a half minutes.
     foreach ($p in 'NarcoNet.Patcher', 'NarcoNet', 'tests/game/probe') { dotnet build $p -c Release }
     pwsh tests/game/settings-check.ps1
 #>
@@ -24,7 +24,7 @@ New-GameFolder $SptPath $root
 try {
     ConvertTo-Json -Depth 8 @{ format = 1; addresses = @{ $address = $server }; servers = @{ $server = @{ $player = $rules } } } |
         Set-Content "$root\NarcoNet_Data\Settings.json"
-    $text = Invoke-Game $root 'f12' $player $address
+    $text = Invoke-Game $root 'f12' $player $address -TimeoutSeconds 200
     $text -split "`n" | Select-String 'PROBE|is set by the server' | ForEach-Object Line
     $missing = @($expected | Where-Object { -not $text.Contains($_) })
     $missing | ForEach-Object { "missing: $_" }

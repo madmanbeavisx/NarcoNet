@@ -136,3 +136,61 @@ func TestADryRunStoresNothing(t *testing.T) {
 		t.Error("a dry run changes nothing")
 	}
 }
+
+// The owner's first rule for a file takes it out of the listing. Saved while a player is syncing, that
+// must not look like a file the server dropped.
+func TestARuleAddedDuringTheSyncDeletesNothing(t *testing.T) {
+	const ruled = "BepInEx/plugins/Mod/mod.cfg"
+
+	target, err := url.Parse(groupServer(t).URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	proxy, asked := httputil.NewSingleHostReverseProxy(target), 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/narconet/exclusions" {
+			proxy.ServeHTTP(w, r)
+			return
+		}
+
+		asked++
+		w.Header().Set("narconet-server-id", serverName)
+		w.Header().Set("narconet-player", "known")
+		if asked == 1 {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+
+		_, _ = w.Write([]byte(`["` + ruled + `"]`))
+	}))
+	t.Cleanup(server.Close)
+
+	root := t.TempDir()
+	path := filepath.Join(root, filepath.FromSlash(ruled))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(path, []byte("Mine = true"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	previous := Version
+	Version = "2.2.0"
+	defer func() { Version = previous }()
+
+	remove := true
+	options := Options{Server: server.URL, GameDir: root, Player: formerID, Concurrency: 2, DeleteRemoved: &remove, Force: true}
+	if err := Run(t.Context(), options, quietReporter{t}, cannotAsk{}, Always{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if !holds(root, everyones) {
+		t.Error("the rest should have synced")
+	}
+
+	if !holds(root, ruled) {
+		t.Error("the player's settings file was deleted")
+	}
+}

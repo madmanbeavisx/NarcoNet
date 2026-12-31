@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"gitlab.com/flir063-spt/narconet/narconetgo/internal/api"
@@ -187,7 +188,9 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 		rules = newGroupRules(install, narconet, applier, out)
 	}
 
-	exclusions, err := compileExclusions(rules.exclusions(remoteExclusions), localExclusions)
+	remoteExclusions = rules.exclusions(remoteExclusions)
+
+	exclusions, err := compileExclusions(remoteExclusions, localExclusions)
 	if err != nil {
 		return err
 	}
@@ -248,6 +251,22 @@ func Run(ctx context.Context, options Options, out Reporter, ask Chooser, confir
 	if err != nil {
 		return err
 	}
+
+	// Asked again, because the server's rules can change at any moment: a file that got its first one
+	// after the first answer is missing from the listing, and would look like one the server dropped.
+	// Both answers count, whichever way the rules changed.
+	laterExclusions, err := narconet.Exclusions(ctx)
+	if err != nil {
+		return err
+	}
+
+	exclusions, err = compileExclusions(slices.Concat(remoteExclusions, rules.exclusions(laterExclusions)), localExclusions)
+	if err != nil {
+		return err
+	}
+
+	applier.Excluded = exclusions.Remote
+	local = filterRemote(local, compared, exclusions)
 
 	offered := fileset.FromRemote(remoteHashes)
 
