@@ -29,6 +29,10 @@ public static class ListingRules
     /// <param name="playerKnown">Whether the server could tell who is asking.</param>
     /// <param name="recordReadable">False when there was a record and it was damaged.</param>
     /// <param name="existsOnDisk">Whether a file is there, listed or not.</param>
+    /// <param name="switchedOff">
+    ///     Sync paths the server has but was not asked about, because the player switched them off or
+    ///     the server retired them. Their uninstall deals with the files under them.
+    /// </param>
     /// <returns>Files of a group this player is no longer in, which are to be removed.</returns>
     public static List<string> Apply(
         SyncPathModFiles local,
@@ -37,7 +41,8 @@ public static class ListingRules
         string server,
         bool playerKnown,
         bool recordReadable,
-        Func<string, bool> existsOnDisk)
+        Func<string, bool> existsOnDisk,
+        IReadOnlyCollection<string> switchedOff)
     {
         var mine = new Dictionary<string, (string SyncPath, ModFile File)>(StringComparer.OrdinalIgnoreCase);
         foreach ((string syncPath, Dictionary<string, ModFile> files) in local)
@@ -73,9 +78,7 @@ public static class ListingRules
         var lost = new List<string>();
         foreach (string file in record.GroupFiles(server).Where(file => !listed.Contains(file)))
         {
-            // Under a path the server was not asked about, because the player switched it off. Its
-            // uninstall deals with it.
-            if (mine.TryGetValue(file, out (string SyncPath, ModFile) entry) && !remote.ContainsKey(entry.SyncPath))
+            if (IsUnder(switchedOff, file) && !IsUnder(remote.Keys, file))
             {
                 continue;
             }
@@ -184,6 +187,10 @@ public static class ListingRules
 
     private static HashSet<string> Listed(SyncPathModFiles remote) =>
         remote.Values.SelectMany(files => files.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static bool IsUnder(IEnumerable<string> syncPaths, string file) =>
+        syncPaths.Select(path => path.Replace('\\', '/').TrimEnd('/')).Any(path =>
+            Same(path, file) || file.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase));
 
     private static bool Same(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 }

@@ -21,10 +21,22 @@ public class ServerModule
     /// </summary>
     internal string AppliedProfile { get; private set; } = string.Empty;
 
-    public ServerModule(string pluginVersion, string? profile = null)
+    /// <summary>Whether the server could tell which player is asking. False for one that cannot say.</summary>
+    internal bool PlayerKnown { get; private set; }
+
+    /// <summary>What tells this server from another. Empty for one that is older than groups.</summary>
+    internal string ServerId { get; private set; } = string.Empty;
+
+    /// <summary>Where the server is. SPT knows, except in tests.</summary>
+    internal string Host { get => field ?? RequestHandler.Host; init; }
+
+    public ServerModule(string pluginVersion, string? profile = null, string? playerId = null)
     {
         var handler = new HttpClientHandler
         {
+            // Otherwise .NET puts its own, empty, cookie store in place of the header below.
+            UseCookies = false,
+
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
 
             // SPT serves HTTPS with a certificate it signs itself, one per install, so there is no
@@ -43,6 +55,12 @@ public class ServerModule
         {
             _httpClient.DefaultRequestHeaders.Add("narconet-profile", profile!.Trim());
         }
+
+        // The way SPT's own client says who is playing, and on every request for the same reason.
+        if (!string.IsNullOrWhiteSpace(playerId))
+        {
+            _httpClient.DefaultRequestHeaders.Add("Cookie", $"PHPSESSID={playerId!.Trim()}");
+        }
     }
 
     private async Task<string> GetJsonTask(string jsonPath)
@@ -51,10 +69,10 @@ public class ServerModule
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
 #if NARCONET_DEBUG_LOGGING
-            NarcoPlugin.Logger.LogDebug($"GetJsonTask: Requesting {RequestHandler.Host}{jsonPath}");
+            NarcoPlugin.Logger.LogDebug($"GetJsonTask: Requesting {Host}{jsonPath}");
 #endif
-            HttpResponseMessage response = await _httpClient.GetAsync($"{RequestHandler.Host}{jsonPath}", cts.Token);
-            CaptureAppliedProfile(response);
+            HttpResponseMessage response = await _httpClient.GetAsync($"{Host}{jsonPath}", cts.Token);
+            CaptureAnswer(response);
             response.EnsureSuccessStatusCode();
             string jsonResponse = await response.Content.ReadAsStringAsync();
             return jsonResponse;
@@ -64,7 +82,7 @@ public class ServerModule
             NarcoPlugin.Logger.LogError($"Request failed for {jsonPath}");
             NarcoPlugin.Logger.LogError($"  Exception Type: {e.GetType().FullName}");
             NarcoPlugin.Logger.LogError($"  Message: {(string.IsNullOrEmpty(e.Message) ? "<empty>" : e.Message)}");
-            NarcoPlugin.Logger.LogError($"  URL: {RequestHandler.Host}{jsonPath}");
+            NarcoPlugin.Logger.LogError($"  URL: {Host}{jsonPath}");
 
             if (e is HttpRequestException)
             {
@@ -84,11 +102,16 @@ public class ServerModule
         }
     }
 
-    private void CaptureAppliedProfile(HttpResponseMessage response)
+    private void CaptureAnswer(HttpResponseMessage response)
     {
-        AppliedProfile = response.Headers.TryGetValues("narconet-profile-applied", out var values)
-            ? values.FirstOrDefault()?.Trim() ?? string.Empty
-            : string.Empty;
+        AppliedProfile = Header("narconet-profile-applied");
+        PlayerKnown = Header("narconet-player") == "known";
+        ServerId = Header("narconet-server-id");
+
+        string Header(string name) =>
+            response.Headers.TryGetValues(name, out var values)
+                ? values.FirstOrDefault()?.Trim() ?? string.Empty
+                : string.Empty;
     }
 
     /// <summary>
@@ -136,7 +159,7 @@ public class ServerModule
                     string encodedPath = Uri.EscapeDataString(file.Replace("\\", "/"));
 
                     // Use SendAsync with ResponseHeadersRead to get headers before streaming
-                    using var request = new HttpRequestMessage(HttpMethod.Get, $"{RequestHandler.Host}/narconet/fetch/{encodedPath}");
+                    using var request = new HttpRequestMessage(HttpMethod.Get, $"{Host}/narconet/fetch/{encodedPath}");
                     using HttpResponseMessage response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                     response.EnsureSuccessStatusCode();
 

@@ -10,6 +10,7 @@ using EFT.UI;
 using NarcoNet.Services;
 using NarcoNet.UI;
 using NarcoNet.Utilities;
+using SPTushonka.Common.Http;
 using UnityEngine;
 
 namespace NarcoNet;
@@ -36,6 +37,8 @@ public class NarcoPlugin : BasePlugin
     private static readonly string LocalExclusionsPath = Path.Combine(NarcoNetDir, "Exclusions.json");
     // Shared with the standalone client, which reads and writes the same file.
     private static readonly string InstalledFilesPath = Path.Combine(NarcoNetDir, "InstalledFiles.json");
+    // Shared as well.
+    private static readonly string DeliveredPath = Path.Combine(NarcoNetDir, "Delivered.json");
     public static readonly ManualLogSource Logger = BepInEx.Logging.Logger.CreateLogSource(NarcoNetConstants.ProductName);
 
     private readonly BepInPlugin _metadata = MetadataHelper.GetMetadata(typeof(NarcoPlugin));
@@ -62,6 +65,9 @@ public class NarcoPlugin : BasePlugin
     ///     player's own mods from one NarcoNet put there. See <see cref="InstalledFiles"/>.
     /// </summary>
     private InstalledFiles _installed = new();
+
+    /// <summary>What each server gave this player once, and what came through a group.</summary>
+    private Delivered _delivered = new();
 
     /// <summary>Sync paths being taken out this run: unticked by the player, or retired by the server.</summary>
     private List<SyncPath> _uninstalling = [];
@@ -149,7 +155,7 @@ public class NarcoPlugin : BasePlugin
         // Resolved before the first request: the profile has to be on every call, including the
         // very first one, or the server describes this client as something it is not.
         _profile = _configService.ResolveProfile();
-        _server = new ServerModule(_metadata.Version.ToString(), _profile.Name);
+        _server = new ServerModule(_metadata.Version.ToString(), _profile.Name, RequestHandler.SessionId);
         _syncService = new ClientSyncService(Logger, _server);
         _initService = new ClientInitializationService();
     }
@@ -217,9 +223,7 @@ public class NarcoPlugin : BasePlugin
                 _addedFiles[syncPath.Path]
                     .Select(file => $"ADDED {file} [enforced]")
                     .Concat(_updatedFiles[syncPath.Path].Select(file => $"UPDATED {file} [enforced]"))
-                    .Concat(_configService.DeleteRemovedFiles.Value
-                        ? _removedFiles[syncPath.Path].Select(file => $"REMOVED {file} [enforced]")
-                        : [])
+                    .Concat(_removedFiles[syncPath.Path].Select(file => $"REMOVED {file} [enforced]"))
                     .Concat(_createdDirectories[syncPath.Path].Select(file => $@"CREATED {file}\ [enforced]"))
             )
             .ToList();
@@ -252,10 +256,16 @@ public class NarcoPlugin : BasePlugin
     ///     Used when the user checks "Keep deleted files" — non-enforced removals are skipped
     ///     while enforced removals are still applied.
     /// </summary>
-    private SyncPathFileList FilterEnforcedRemovals() =>
-        EnabledSyncPaths.ToDictionary(
+    private SyncPathFileList FilterEnforcedRemovals() => EnforcedOnly(_removedFiles);
+
+    /// <summary>
+    ///     The changes on paths the player has no say over. The others stay in it, empty, since the
+    ///     apply phase looks up every path.
+    /// </summary>
+    private SyncPathFileList EnforcedOnly(SyncPathFileList changes) =>
+        ProcessedSyncPaths.ToDictionary(
             sp => sp.Path,
-            sp => sp.Enforced ? _removedFiles[sp.Path] : new List<string>(),
+            sp => sp.Enforced ? changes[sp.Path] : [],
             StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -363,7 +373,7 @@ public class NarcoPlugin : BasePlugin
 
         return new Sync.UninstallSet(
             new HashSet<string>(_uninstalling.Select(sp => sp.Path), StringComparer.OrdinalIgnoreCase),
-            _installed.Owns);
+            (syncPath, file) => syncPath == ListingRules.GroupPath || _installed.Owns(syncPath, file));
     }
 
     /// <summary>
@@ -372,7 +382,8 @@ public class NarcoPlugin : BasePlugin
     ///     Called only once the sync has finished, so a run that failed partway leaves the previous
     ///     record standing rather than claiming files it never installed.
     /// </summary>
-    private void SaveInstalledRecord()
+    /// <param name="fetched">The files this run downloaded, which leaves out any the player declined.</param>
+    private void SaveInstalledRecord(IReadOnlySet<string> fetched)
     {
         foreach (SyncPath syncPath in ProcessedSyncPaths)
         {
@@ -398,7 +409,53 @@ public class NarcoPlugin : BasePlugin
         }
 
         InstalledFiles.Save(InstalledFilesPath, _installed, Logger.LogWarning);
+
+        if (_server.ServerId.Length > 0)
+        {
+            ListingRules.Note(_remoteModFiles, fetched, _delivered, _server.ServerId, _server.PlayerKnown, IsOnDisk);
+            Delivered.Save(DeliveredPath, _delivered, Logger.LogWarning);
+        }
     }
+
+    /// <summary>
+    ///     Apply the rules for first-time and group files to both listings, and queue the removal of
+    ///     what came through a group this player has left.
+    /// </summary>
+    private void ApplyListingRules(IReadOnlyCollection<string> switchedOff)
+    {
+        // An older server has neither kind of file, and nothing to keep a record under.
+        if (_server.ServerId.Length == 0)
+        {
+            return;
+        }
+
+        _delivered = Delivered.Load(DeliveredPath, Logger.LogWarning, out bool readable);
+
+        List<string> lost = ListingRules.Apply(
+            _localModFiles, _remoteModFiles, _delivered, _server.ServerId, _server.PlayerKnown, readable, IsOnDisk, switchedOff);
+
+        if (lost.Count == 0)
+        {
+            return;
+        }
+
+        Logger.LogInfo($"NarcoNet: removing {lost.Count} file(s) that are only for a group you are no longer in.");
+
+        // Taken out the way a retired path is: enforced, so it does not depend on whether this player
+        // lets NarcoNet delete files, and exempt from the guard against emptied paths.
+        _uninstalling.Add(new SyncPath(ListingRules.GroupPath, "Mods you no longer have access to", Enforced: true));
+        _localModFiles[ListingRules.GroupPath] =
+            lost.ToDictionary(file => file, _ => new ModFile(string.Empty), StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    ///     An excluded file counts as absent. Its removal would be refused, and asking for it again
+    ///     on every start would have a raid host restart forever.
+    /// </summary>
+    private bool IsOnDisk(string file) =>
+        InstallPath.TryResolve(Directory.GetCurrentDirectory(), file, out string fullPath)
+        && File.Exists(fullPath)
+        && !Sync.IsExcluded(_syncService.Exclusions, file);
 
     /// <summary>
     ///     Analyzes differences between local and remote files, then shows update UI or silently syncs
@@ -416,12 +473,15 @@ public class NarcoPlugin : BasePlugin
             UninstallSet()
         );
 
+        // Kept from an earlier run in this session, if the player started one from the console.
+        _optional = _required = _noRestart = null;
+
         if (UpdateCount <= 0)
         {
             // Nothing to do, but the record still has to be written. An install that upgraded to
             // this version already in step would otherwise never get one, and every later untick
             // would find nothing it was allowed to remove.
-            SaveInstalledRecord();
+            SaveInstalledRecord(new HashSet<string>());
             return;
         }
         if (SilentMode)
@@ -447,31 +507,19 @@ public class NarcoPlugin : BasePlugin
     /// </summary>
     private void SkipUpdatingMods()
     {
-        SyncPathFileList enforcedAddedFiles = EnabledSyncPaths.ToDictionary(
-            syncPath => syncPath.Path,
-            syncPath => syncPath.Enforced ? _addedFiles[syncPath.Path] : [],
-            StringComparer.OrdinalIgnoreCase
-        );
-
-        SyncPathFileList enforcedUpdatedFiles = EnabledSyncPaths.ToDictionary(
-            syncPath => syncPath.Path,
-            syncPath => syncPath.Enforced ? _updatedFiles[syncPath.Path] : [],
-            StringComparer.OrdinalIgnoreCase
-        );
-
-        SyncPathFileList enforcedCreatedDirectories = EnabledSyncPaths.ToDictionary(
-            syncPath => syncPath.Path,
-            syncPath => syncPath.Enforced ? _createdDirectories[syncPath.Path] : [],
-            StringComparer.OrdinalIgnoreCase
-        );
+        SyncPathFileList enforcedAddedFiles = EnforcedOnly(_addedFiles);
+        SyncPathFileList enforcedUpdatedFiles = EnforcedOnly(_updatedFiles);
+        SyncPathFileList enforcedCreatedDirectories = EnforcedOnly(_createdDirectories);
+        SyncPathFileList enforcedRemovedFiles = FilterEnforcedRemovals();
 
         if (
             enforcedAddedFiles.Values.Any(files => files.Count != 0)
             || enforcedUpdatedFiles.Values.Any(files => files.Count != 0)
             || enforcedCreatedDirectories.Values.Any(files => files.Count != 0)
+            || enforcedRemovedFiles.Values.Any(files => files.Count != 0)
         )
         {
-            Task.Run(() => SyncMods(enforcedAddedFiles, enforcedUpdatedFiles, enforcedCreatedDirectories, FilterEnforcedRemovals()));
+            Task.Run(() => SyncMods(enforcedAddedFiles, enforcedUpdatedFiles, enforcedCreatedDirectories, enforcedRemovedFiles));
         }
         else
         {
@@ -523,7 +571,9 @@ public class NarcoPlugin : BasePlugin
                 // The downloads are done and the removals are either carried out or staged, so what
                 // the server offered is now what this install holds. A cancelled run deliberately
                 // skips this and keeps the previous record.
-                SaveInstalledRecord();
+                SaveInstalledRecord(filesToAdd.Values.Concat(filesToUpdate.Values)
+                    .SelectMany(files => files)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase));
 
                 if (NoRestartMode)
                 {
@@ -888,6 +938,13 @@ public class NarcoPlugin : BasePlugin
     /// </summary>
     private string DescribeProfile()
     {
+        // The server puts a player in a group by who they are, so it is never the name asked for.
+        if (_server is { PlayerKnown: true, AppliedProfile.Length: > 0 }
+            && !string.Equals(_server.AppliedProfile, _profile.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Group '{_server.AppliedProfile}'";
+        }
+
         if (_profile.Name.Length == 0)
         {
             return "Standard client (no profile)";
@@ -1295,6 +1352,14 @@ public class NarcoPlugin : BasePlugin
                 }
 
                 _remoteModFiles = remoteHashes;
+
+                // Before the empty listings below, which are not the server's answer, and before the
+                // exclusions: a file the player excluded is still one the server offers them.
+                ApplyListingRules(
+                [
+                    .. syncPaths.Select(sp => sp.Path)
+                        .Except(EnabledSyncPaths.Select(sp => sp.Path), StringComparer.OrdinalIgnoreCase),
+                ]);
 
                 // A path being uninstalled was never requested, so the server said nothing about
                 // it. An explicit empty listing is what the comparison expects; a missing key is

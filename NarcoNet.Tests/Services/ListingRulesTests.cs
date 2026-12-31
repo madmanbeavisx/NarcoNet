@@ -46,7 +46,8 @@ public class ListingRulesTests : IDisposable
             ? new() { [Plugins] = new Dictionary<string, ModFile>(listed) { [Common] = Always("c") } }
             : [];
 
-        List<string> groupRemovals = ListingRules.Apply(local, remote, _record, server, known, _readable, _disk.ContainsKey);
+        List<string> groupRemovals = ListingRules.Apply(
+            local, remote, _record, server, known, _readable, _disk.ContainsKey, ask ? [] : [Plugins]);
         _readable = true;
 
         if (!ask)
@@ -277,6 +278,16 @@ public class ListingRulesTests : IDisposable
         // Left to the uninstall of that path, which goes by its own record.
         Assert.Empty(outcome.GroupRemovals);
         Assert.Contains(Tool, outcome.Removed);
+    }
+
+    [Fact]
+    public void A_Path_That_Is_Gone_With_The_Group_Takes_Its_Files_Along()
+    {
+        _record.SetGroupFiles(Server, ["Admin/tool.exe", "AdminNotes/mine.txt"]);
+
+        List<string> lost = ListingRules.Apply([], [], _record, Server, true, true, _ => true, ["AdminNotes"]);
+
+        Assert.Equal(["Admin/tool.exe"], lost);
     }
 
     [Fact]

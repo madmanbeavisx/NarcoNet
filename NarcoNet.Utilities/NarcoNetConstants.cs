@@ -40,10 +40,13 @@ public static class NarcoNetConstants
     ///     <em>not</em> synced until asked for. An older client reads that as an ordinary path and
     ///     installs the mod the admin was offering rather than imposing — quietly, on everyone.
     ///
+    ///     2.1.0 introduced groups and first-time files. An older client does not say who is playing,
+    ///     and would overwrite a player's own settings with the first-time ones on every start.
+    ///
     ///     Anything below is served NarcoNet's own plugin folder and nothing else, so its only
     ///     available move is to update itself and restart. See NarcoNetHttpListener.
     /// </summary>
-    public const string MinimumCompatibleClient = "1.5.0";
+    public const string MinimumCompatibleClient = "2.1.0";
 
     /// <summary>
     ///     Marks a file the client renamed because it could not be replaced in place — it was still
