@@ -97,7 +97,14 @@ public class NarcoPlugin : BasePlugin
     /// <summary>How often to look for settings that mods add while the game runs.</summary>
     private const float SettingsCheckSeconds = 5f;
 
-    private readonly SettingsKeeper _settings = new(Directory.GetCurrentDirectory(), LoadedMods, Logger.LogInfo);
+    /// <summary>
+    ///     The folder with BepInEx in it, found as the patcher finds it: the two share their files, also
+    ///     when the game was started from somewhere else.
+    /// </summary>
+    private static readonly string SettingsRoot =
+        Path.GetDirectoryName(BepInEx.Paths.BepInExRootPath) ?? Directory.GetCurrentDirectory();
+
+    private readonly SettingsKeeper _settings = new(SettingsRoot, LoadedMods, Logger.LogInfo);
     private float _nextSettingsCheck;
 
     /// <summary>Set when this run brought other values for settings, which some mods only read at their start.</summary>
@@ -162,7 +169,7 @@ public class NarcoPlugin : BasePlugin
         try
         {
             if (LaunchArguments.Read(Environment.GetCommandLineArgs()) is { Address: { } address, Player: { } player }
-                && StoredRules.Load(Path.Combine(NarcoNetDir, StoredRules.FileName), Logger.LogWarning, out _).ServerAt(address) is { } server)
+                && StoredRules.Load(Path.Combine(SettingsRoot, NarcoNetConstants.DataDirectoryName, StoredRules.FileName), Logger.LogWarning, out _).ServerAt(address) is { } server)
             {
                 _settings.Begin(server, player);
             }
@@ -198,7 +205,7 @@ public class NarcoPlugin : BasePlugin
             }
 
             if (rules.Settings.Any(rule => rule.Value is not null)
-                && !File.Exists(Path.Combine(Directory.GetCurrentDirectory(), NarcoNetConstants.PatcherFile)))
+                && !File.Exists(Path.Combine(SettingsRoot, NarcoNetConstants.PatcherFile)))
             {
                 Logger.LogWarning(
                     $"'{NarcoNetConstants.PatcherFile}' is missing. Mods that read their settings only at their start "

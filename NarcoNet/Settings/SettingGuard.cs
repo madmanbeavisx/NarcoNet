@@ -25,8 +25,6 @@ internal sealed class SettingGuard
     /// <summary>Replaced as a whole, since a mod may change its settings on any thread.</summary>
     private volatile Dictionary<ConfigDefinition, SettingRule> _locked = [];
 
-    private int _seen;
-
     public SettingGuard(ModSettings mod, Action<string> log)
     {
         _mod = mod;
@@ -51,18 +49,9 @@ internal sealed class SettingGuard
         KeepAll();
     }
 
-    /// <summary>Keeps settings that the mod added since the last time.</summary>
-    public void LookAgain()
+    /// <summary>Also for settings that the mod added since the last time.</summary>
+    public void KeepAll()
     {
-        if (_mod.Config.Count != _seen)
-        {
-            KeepAll();
-        }
-    }
-
-    private void KeepAll()
-    {
-        _seen = _mod.Config.Count;
         foreach (ConfigDefinition definition in _locked.Keys)
         {
             if (_mod.Config.ContainsKey(definition))

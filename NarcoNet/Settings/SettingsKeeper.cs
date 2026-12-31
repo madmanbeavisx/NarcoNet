@@ -18,7 +18,12 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
     private readonly string _storedFile = Path.Combine(gameRoot, NarcoNetConstants.DataDirectoryName, StoredRules.FileName);
     private readonly string _receivedFile = Path.Combine(gameRoot, NarcoNetConstants.DataDirectoryName, ReceivedValues.FileName);
 
-    private readonly List<SettingGuard> _guards = [];
+    private readonly MenuMarks _marks = new(MenuMarks.DrawGreyed, log);
+
+    /// <summary>The loaded mods, each with the number of settings it had when they were last looked at.</summary>
+    private readonly Dictionary<ConfigFile, int> _seen = [];
+    private readonly Dictionary<ConfigFile, SettingGuard> _guards = [];
+    private SettingRules _rules = SettingRules.Empty;
 
     /// <summary>Guards the locked values of the stored rules, once all mods have loaded.</summary>
     public void Begin(string server, string player)
@@ -57,9 +62,21 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
     /// <summary>Keeps settings that mods added since the last call.</summary>
     public void LookAgain()
     {
-        foreach (SettingGuard guard in _guards)
+        if (_rules.Settings.Count == 0 && _rules.Files.Count == 0)
         {
-            guard.LookAgain();
+            return;
+        }
+
+        foreach (ModSettings mod in mods())
+        {
+            if (mod.Config.Count != _seen.GetValueOrDefault(mod.Config))
+            {
+                Mark(mod);
+                if (_guards.TryGetValue(mod.Config, out SettingGuard? guard))
+                {
+                    guard.KeepAll();
+                }
+            }
         }
     }
 
@@ -141,22 +158,41 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
 
     private void Keep(SettingRules rules, IReadOnlyList<ModSettings> loaded)
     {
+        _rules = rules;
         ILookup<string, SettingRule> locked = rules.Settings
             .Where(rule => rule is { Rule: SettingRuleKind.Locked, Value: not null })
             .ToLookup(rule => rule.File, StringComparer.OrdinalIgnoreCase);
 
         foreach (ModSettings mod in loaded)
         {
-            if (locked.Contains(mod.File) && _guards.All(guard => guard.Mod.Config != mod.Config))
+            if (locked.Contains(mod.File) && !_guards.ContainsKey(mod.Config))
             {
-                _guards.Add(new SettingGuard(mod, log));
+                _guards.Add(mod.Config, new SettingGuard(mod, log));
             }
+
+            Mark(mod);
         }
 
-        foreach (SettingGuard guard in _guards)
+        foreach (SettingGuard guard in _guards.Values)
         {
             guard.Use([.. locked[guard.Mod.File]]);
         }
+    }
+
+    private void Mark(ModSettings mod)
+    {
+        _seen[mod.Config] = mod.Config.Count;
+
+        // The player's own choice of what to sync always stays in reach.
+        if (NarcoNetConstants.PluginSettingsFiles.Contains(
+            $"{NarcoNetConstants.ClientConfigDirectory}/{mod.File}", StringComparer.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        bool IsOfMod(string file) => file.Equals(mod.File, StringComparison.OrdinalIgnoreCase);
+        _marks.Use(mod, [.. _rules.Settings.Where(rule => IsOfMod(rule.File))],
+            _rules.Files.FirstOrDefault(rule => IsOfMod(rule.File))?.Menu ?? MenuChoice.Shown);
     }
 
     /// <summary>What the owner decided about a setting's value, without what the player sees of it.</summary>
