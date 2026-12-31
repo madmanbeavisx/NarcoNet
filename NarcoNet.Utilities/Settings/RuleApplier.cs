@@ -10,6 +10,7 @@ public sealed record AppliedChange(SettingRule Rule);
 ///     as it is, and the others are still done: nothing here may keep the game from starting.
 /// </summary>
 /// <param name="configFolder">BepInEx/config</param>
+/// <param name="log">Receives warnings when a setting or file is skipped.</param>
 public sealed class RuleApplier(string configFolder, Action<string> log)
 {
     private const string TemporaryExtension = ".narconet.tmp";
@@ -18,6 +19,7 @@ public sealed class RuleApplier(string configFolder, Action<string> log)
     private static readonly byte[] Mark = [0xEF, 0xBB, 0xBF];
 
     /// <summary>Writes locked values, and starting values that are due.</summary>
+    /// <param name="rules">The server's setting rules to consider.</param>
     /// <param name="roundOf">The round of a starting value that the player already got, or 0.</param>
     /// <returns>
     ///     The rules that were carried out, and those that changed a value that was there. A setting that

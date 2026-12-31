@@ -8,6 +8,8 @@ public static class StartupSettings
     ///     nothing if the game is started without the launcher or for a server that was never synced.
     /// </summary>
     /// <param name="gameRoot">The folder with BepInEx and NarcoNet_Data.</param>
+    /// <param name="arguments">The command-line arguments the game was launched with.</param>
+    /// <param name="log">Receives warnings if stored settings cannot be applied.</param>
     public static void Apply(string gameRoot, IReadOnlyList<string> arguments, Action<string> log)
     {
         try

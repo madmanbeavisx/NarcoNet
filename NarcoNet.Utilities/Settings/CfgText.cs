@@ -4,8 +4,15 @@ namespace NarcoNet.Utilities.Settings;
 
 /// <summary>A setting in a file of BepInEx, with what the file says about it.</summary>
 /// <param name="Section">Empty for settings before the first section.</param>
+/// <param name="Key">The name of the setting.</param>
+/// <param name="Value">The current serialized value.</param>
+/// <param name="Description">The description comment lines above the setting.</param>
 /// <param name="Type">The name of its .NET type, or empty.</param>
+/// <param name="Default">The declared default value, or null.</param>
+/// <param name="Choices">Acceptable discrete values, or empty.</param>
 /// <param name="Several">Whether more than one of the choices can be set.</param>
+/// <param name="Min">Lower bound of an acceptable range, or null.</param>
+/// <param name="Max">Upper bound of an acceptable range, or null.</param>
 public sealed record CfgEntry(string Section, string Key, string Value, string Description, string Type,
     string? Default, IReadOnlyList<string> Choices, bool Several, string? Min, string? Max);
 

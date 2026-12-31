@@ -129,6 +129,7 @@ public static class ProfileResolver
     ///     compared as a whole: that would take back the player's other settings. It goes on the
     ///     exclusion list, since a client removes what the server does not list.
     /// </summary>
+    /// <param name="profile">The resolved profile to enrich with settings rules.</param>
     /// <param name="settings">Null when settings.yaml could never be read.</param>
     public static ResolvedProfile WithSettings(ResolvedProfile profile, SettingsConfig? settings)
     {

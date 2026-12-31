@@ -17,6 +17,8 @@ public sealed class StoredRules
     private readonly Dictionary<string, string> _addresses = [];
     private readonly Dictionary<string, Dictionary<string, SettingRules>> _servers = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <param name="path">Path to the stored Settings.json file.</param>
+    /// <param name="log">Receives warnings if the file cannot be read.</param>
     /// <param name="readable">False for a damaged file, or one that is in use. The rules are then empty.</param>
     public static StoredRules Load(string path, Action<string> log, out bool readable)
     {

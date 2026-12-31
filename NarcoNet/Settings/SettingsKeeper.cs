@@ -6,7 +6,9 @@ using NarcoNet.Utilities.Settings;
 namespace NarcoNet.Settings;
 
 /// <summary>One loaded mod's settings.</summary>
+/// <param name="Mod">The loaded plugin's display name or GUID.</param>
 /// <param name="File">In the folder BepInEx/config, with forward slashes.</param>
+/// <param name="Config">The BepInEx configuration file held by the mod.</param>
 public sealed record ModSettings(string Mod, string File, ConfigFile Config);
 
 /// <summary>
@@ -36,7 +38,10 @@ public sealed class SettingsKeeper(string gameRoot, Func<IReadOnlyList<ModSettin
     }
 
     /// <summary>Stores the rules that a sync brought and applies them.</summary>
+    /// <param name="server">The server ID that sent these rules.</param>
     /// <param name="address">Where the game reached the server.</param>
+    /// <param name="player">The player profile ID these rules apply to.</param>
+    /// <param name="rules">The setting rules received from the server.</param>
     /// <returns>
     ///     Whether something the owner changed gave a setting here another value, which some mods only
     ///     read at their start. A value that was merely put back does not count.

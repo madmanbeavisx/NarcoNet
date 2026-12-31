@@ -17,7 +17,10 @@ public static class ServerSettingsTakeover
     ///     The starting values this PC was given, with the old plugin's notes. Null means that starting
     ///     values have to wait, see <see cref="ReceivedValues.Load"/>.
     /// </summary>
+    /// <param name="gameRoot">The folder with BepInEx and NarcoNet_Data.</param>
+    /// <param name="server">The server ID whose starting values are tracked.</param>
     /// <param name="managerId">Null if there is nothing to take over.</param>
+    /// <param name="log">Receives warnings when notes cannot be read or written.</param>
     public static ReceivedValues? LoadNotes(string gameRoot, string server, string? managerId, Action<string> log)
     {
         string file = Path.Combine(gameRoot, NarcoNetConstants.DataDirectoryName, ReceivedValues.FileName);
@@ -73,6 +76,8 @@ public static class ServerSettingsTakeover
     ///     The old plugin's files that can go. Empty if they belong to another server, or if the server
     ///     still sends them.
     /// </summary>
+    /// <param name="gameRoot">The folder with BepInEx and NarcoNet_Data.</param>
+    /// <param name="managerId">The manager ID whose old plugin files may be removed.</param>
     /// <param name="isListed">Whether the server still has a file, by its path in the game folder.</param>
     public static IReadOnlyList<string> FilesToRemove(string gameRoot, string managerId, Func<string, bool> isListed)
     {
@@ -119,9 +124,16 @@ public static class ServerSettingsTakeover
             return []; // Damaged for good, which the old plugin took for an empty one as well.
         }
 
-        return from one in list ?? []
-               where one is { File: not null, Section: not null, Key: not null } && Same(one.Server, managerId)
-               select new SettingRule(one.File, one.Section, one.Key, null, SettingRuleKind.Start, one.Round, MenuChoice.Shown);
+        List<SettingRule> rules = [];
+        foreach (Received? one in list ?? [])
+        {
+            if (one is { File: { } file, Section: { } section, Key: { } key } && Same(one.Server, managerId))
+            {
+                rules.Add(new SettingRule(file, section, key, null, SettingRuleKind.Start, one.Round, MenuChoice.Shown));
+            }
+        }
+
+        return rules;
     }
 
     private static bool Same(string? left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);

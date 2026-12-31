@@ -137,7 +137,13 @@ public class FileWatcherService : IDisposable
 
     private void OnFileSystemEvent(object sender, FileSystemEventArgs e)
     {
-        if (IsOwnDiagnostics(e.FullPath))
+        // A directory has no content hash of its own: creating, deleting, or renaming one raises
+        // Created/Deleted/Renamed, and any change to a file inside raises its own event. On Windows,
+        // NTFS also emits Changed on a directory when its write time flushes (e.g., when a child
+        // folder such as data/ is created or when a directory is first walked), which would
+        // spuriously invalidate a freshly computed cache.
+        if (IsOwnDiagnostics(e.FullPath)
+            || (e.ChangeType == WatcherChangeTypes.Changed && Directory.Exists(e.FullPath)))
         {
             return;
         }

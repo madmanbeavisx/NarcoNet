@@ -10,8 +10,7 @@
         <IsPackable>false</IsPackable>
         <DeployAfterBuild>false</DeployAfterBuild>
 
-        <!-- Not a mod assembly: none of the solution-wide shipping conventions apply. -->
-        <GenerateDocumentationFile>false</GenerateDocumentationFile>
+        <!-- IDE0005 requires GenerateDocumentationFile=true (inherited from Directory.Build.props). -->
         <NoWarn>$(NoWarn);CS1591</NoWarn>
     </PropertyGroup>
 
@@ -24,7 +23,7 @@
     <ItemGroup>
         <!-- Same version NarcoNet.Server already depends on, so the generator introduces no new
              third-party dependency into the tree. -->
-        <PackageReference Include="YamlDotNet" Version="16.2.1" />
+        <PackageReference Include="YamlDotNet" Version="18.1.2" />
     </ItemGroup>
 
     <ItemGroup>

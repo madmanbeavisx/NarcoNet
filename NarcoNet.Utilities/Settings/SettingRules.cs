@@ -25,8 +25,12 @@ public enum MenuChoice
 
 /// <summary>One setting of a client mod that the server decides something about.</summary>
 /// <param name="File">In the folder BepInEx/config, with forward slashes.</param>
+/// <param name="Section">The section name inside the cfg file.</param>
+/// <param name="Key">The setting key inside the section.</param>
 /// <param name="Value">Null when the value is the player's own.</param>
+/// <param name="Rule">Whether the value is the player's own, a starting value, or locked.</param>
 /// <param name="Round">A starting value is given again when this is higher than what the player got before.</param>
+/// <param name="Menu">How the setting appears in the F12 configuration menu.</param>
 public sealed record SettingRule(string File, string Section, string Key, string? Value,
     SettingRuleKind Rule, int Round, MenuChoice Menu);
 
@@ -34,6 +38,9 @@ public sealed record SettingRule(string File, string Section, string Key, string
 public sealed record FileMenuRule(string File, MenuChoice Menu);
 
 /// <summary>Everything the server decides about one player's settings.</summary>
+/// <param name="Format">The schema format version.</param>
+/// <param name="Settings">Per-setting rules for this player.</param>
+/// <param name="Files">File-wide F12 menu choices for settings without a rule of their own.</param>
 /// <param name="TakesOver">The ID of an SPT Server Manager whose Server Settings plugin NarcoNet replaces.</param>
 public sealed record SettingRules(int Format, IReadOnlyList<SettingRule> Settings,
     IReadOnlyList<FileMenuRule> Files, string? TakesOver = null)

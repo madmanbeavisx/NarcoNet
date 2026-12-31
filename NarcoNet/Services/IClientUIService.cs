@@ -43,6 +43,7 @@ public interface IClientUIService
     /// <summary>
     ///     Shows the restart required window
     /// </summary>
+    /// <param name="onRestart">Invoked when the player confirms the restart</param>
     /// <param name="message">In place of the usual one</param>
     void ShowRestartWindow(Action onRestart, string? message = null);
 

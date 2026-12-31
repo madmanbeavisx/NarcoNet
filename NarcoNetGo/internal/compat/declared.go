@@ -15,6 +15,7 @@ const pluginRoot = "BepInEx/plugins/"
 var narcoNetPlugins = []string{
 	"com.madmanbeavis.narconet",
 	"com.madmanbeavis.narconet.client",
+	"com.madmanbeavis.narconet.patcher",
 }
 
 // alwaysPresent are the plugins a client has whatever this server serves.

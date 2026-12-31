@@ -154,6 +154,76 @@ public class SettingsReaderTests
     }
 
     [Fact]
+    public void Reads_What_The_Manager_Writes()
+    {
+        // Exact format emitted by SPT Server Manager's NarcoNetRules.Of(...)
+        const string managerYaml = """
+            # Made by SPT Server Manager on its page "Client mods". Change it there, not here.
+            takesOver: "0123456789abcdef0123456789abcdef"
+            everyone:
+              "com.mpstark.dynamicmaps.cfg":
+                f12: hidden
+                "2. Dynamic Markers":
+                  "Show Boss Markers": { value: "false", rule: locked }
+                  "Icon size": { value: "1.20", rule: start, round: 3, f12: shown }
+                  "Custom label": { value: "a \"b\" \\ c", rule: locked, f12: greyed }
+                  "Empty": { value: "", rule: start, round: 1 }
+              "some.mod.cfg": { f12: hidden }
+            admin:
+              "com.mpstark.dynamicmaps.cfg":
+                f12: shown
+                "2. Dynamic Markers":
+                  "Show Boss Markers": { rule: own, f12: shown }
+                  "Icon size": { value: "2.0", rule: start, round: 4 }
+              "some.mod.cfg": { f12: shown }
+            """;
+
+        SettingsConfig config = Read(managerYaml);
+        Assert.Empty(config.UnknownGroups);
+
+        SettingRules everyone = config.For(null);
+        Assert.Equal("0123456789abcdef0123456789abcdef", everyone.TakesOver);
+        Assert.Equal(
+        [
+            new SettingRule(Maps, Markers, "Show Boss Markers", "false", SettingRuleKind.Locked, 1, MenuChoice.Hidden),
+            new SettingRule(Maps, Markers, "Icon size", "1.20", SettingRuleKind.Start, 3, MenuChoice.Shown),
+            new SettingRule(Maps, Markers, "Custom label", "a \"b\" \\ c", SettingRuleKind.Locked, 1, MenuChoice.Greyed),
+            new SettingRule(Maps, Markers, "Empty", "", SettingRuleKind.Start, 1, MenuChoice.Hidden),
+        ], everyone.Settings);
+        Assert.Equal(
+        [
+            new FileMenuRule(Maps, MenuChoice.Hidden),
+            new FileMenuRule("some.mod.cfg", MenuChoice.Hidden),
+        ], everyone.Files);
+
+        SettingRules admin = config.For("admin");
+        Assert.Equal("0123456789abcdef0123456789abcdef", admin.TakesOver);
+        Assert.Equal(
+        [
+            new SettingRule(Maps, Markers, "Show Boss Markers", null, SettingRuleKind.Own, 1, MenuChoice.Shown),
+            new SettingRule(Maps, Markers, "Icon size", "2.0", SettingRuleKind.Start, 4, MenuChoice.Shown),
+            new SettingRule(Maps, Markers, "Custom label", "a \"b\" \\ c", SettingRuleKind.Locked, 1, MenuChoice.Greyed),
+            new SettingRule(Maps, Markers, "Empty", "", SettingRuleKind.Start, 1, MenuChoice.Shown),
+        ], admin.Settings);
+        Assert.Equal(
+        [
+            new FileMenuRule(Maps, MenuChoice.Shown),
+            new FileMenuRule("some.mod.cfg", MenuChoice.Shown),
+        ], admin.Files);
+
+        // Exact format emitted by NarcoNetRules.Nothing(managerId)
+        const string nothingYaml = """
+            # Made by SPT Server Manager on its page "Client mods". Change it there, not here.
+            takesOver: "0123456789abcdef0123456789abcdef"
+            """;
+
+        SettingRules nothing = Read(nothingYaml).For(null);
+        Assert.Equal("0123456789abcdef0123456789abcdef", nothing.TakesOver);
+        Assert.Empty(nothing.Settings);
+        Assert.Empty(nothing.Files);
+    }
+
+    [Fact]
     public void An_Unknown_Group_Is_Left_Out_And_Named()
     {
         SettingsConfig config = Read(Example + "\ntesters:\n  a.cfg: { S: { K: { value: 1, rule: locked } } }\n");

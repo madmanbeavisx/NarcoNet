@@ -14,6 +14,7 @@ const (
 	BepInExDir       = "BepInEx"
 	ConfigDir        = "BepInEx/config"
 	PluginDir        = "BepInEx/plugins/MadManBeavis-NarcoNet"
+	PatcherDir       = "BepInEx/patchers/MadManBeavis-NarcoNet"
 	DataDir          = "NarcoNet_Data"
 	PendingUpdateDir = "NarcoNet_Data/PendingUpdates"
 	PendingManifest  = "NarcoNet_Data/PendingUpdates.json"
@@ -30,8 +31,8 @@ const (
 	// StoredSettings is what each server decides about mod settings, read by the patcher.
 	StoredSettings = "NarcoNet_Data/Settings.json"
 
-	LauncherConfig  = "SPT_Runtime/user/Launcher/LauncherSettings.json"
-	GameExecutable  = "EscapeFromTarkov.exe"
+	LauncherConfig = "SPT_Runtime/user/Launcher/LauncherSettings.json"
+	GameExecutable = "EscapeFromTarkov.exe"
 
 	// FikaHeadlessPlugin is what makes an install a raid host. A glob: the file is versioned.
 	FikaHeadlessPlugin = "BepInEx/plugins/Fika/Fika.Headless*"
@@ -157,7 +158,9 @@ func (i Install) SafePath(relative string) (string, error) {
 	}
 
 	// "." is the game root itself, which nothing should be asked to write or delete.
-	if within == "." || within == ".." || strings.HasPrefix(within, ".."+string(os.PathSeparator)) {
+	// filepath.IsAbs(within) catches Windows volume-qualified paths (e.g. "C:\...") that
+	// filepath.Join embeds under i.Root and filepath.Rel returns verbatim.
+	if within == "." || within == ".." || strings.HasPrefix(within, ".."+string(os.PathSeparator)) || filepath.IsAbs(within) {
 		return "", &EscapesInstallError{Relative: relative, Root: i.Root}
 	}
 

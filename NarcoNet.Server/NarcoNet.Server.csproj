@@ -59,7 +59,13 @@
             <PrivateAssets>all</PrivateAssets>
             <ExcludeAssets>runtime</ExcludeAssets>
         </PackageReference>
-        <PackageReference Include="YamlDotNet" Version="16.2.1">
+        <!-- Lift transitive Microsoft.Extensions.Validation from SPTushonka.Server.Core 5.0.0 past GHSA-rqwp-67g9-2w53;
+             excluded from runtime just like the SPTushonka packages so it is never shipped in the mod folder. -->
+        <PackageReference Include="Microsoft.Extensions.Validation" Version="10.0.16">
+            <PrivateAssets>all</PrivateAssets>
+            <ExcludeAssets>runtime</ExcludeAssets>
+        </PackageReference>
+        <PackageReference Include="YamlDotNet" Version="18.1.2">
             <PrivateAssets>none</PrivateAssets>
         </PackageReference>
     </ItemGroup>

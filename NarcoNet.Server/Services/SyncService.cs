@@ -437,7 +437,7 @@ public class SyncService
 #endif
             bool active = isActive(syncPath);
 
-            List<(string Disk, string Unix)> mine = Claim(files, baseDir, syncPath, active, claimed, collisions);
+            List<(string Disk, string Unix)> mine = Claim(files, syncPath, active, claimed, collisions);
 
             // An inactive path still claims, so an enclosing catch-all does not serve its files. It
             // has nothing to hash, and a collision under it reaches no client, so neither happens.
@@ -486,7 +486,6 @@ public class SyncService
     /// </summary>
     private List<(string Disk, string Unix)> Claim(
         List<string> files,
-        string baseDir,
         SyncPath syncPath,
         bool active,
         Dictionary<string, string> claimed,
